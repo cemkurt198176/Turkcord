@@ -1,11 +1,11 @@
 // Trusted main-renderer boundary. All positions are in Windows logical pixels.
-export const GRID_WINDOW = 'signalhouse-float-grid';
+export const GRID_WINDOW = 'turkcord-float-grid';
 export const MAX_FLOAT_WINDOWS = 25;
 export const FLOAT_ACTIONS = Object.freeze(['bounds', 'move', 'shape', 'show', 'hide', 'close']);
 export const isFloatingWindowName = (name) =>
   name === GRID_WINDOW ||
   (typeof name === 'string' &&
-    /^signalhouse-float-tile-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(name));
+    /^turkcord-float-tile-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(name));
 
 export function checkedBounds(value) {
   if (

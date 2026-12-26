@@ -92,7 +92,7 @@ def verify(exe):
         settings.board.share_synthetic(a)
         settings.board.wait_screen(b,settings.board.member(b,a))
         settings.leave(a)
-        check('Resharing honors saved global off state',not settings.grid_visible(a) and a.js("JSON.parse(localStorage.getItem('signalhouse.v1.floatingCall')).viewerEnabled===false"))
+        check('Resharing honors saved global off state',not settings.grid_visible(a) and a.js("JSON.parse(localStorage.getItem('turkcord.v1.floatingCall')).viewerEnabled===false"))
         settings.revisit(a)
         check('The switch remains off after revisiting the main app',settings.share_menu(a,label).get('checked')=='false')
         assert settings.click_menu(a,label)

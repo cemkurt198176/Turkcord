@@ -9,7 +9,11 @@ const {
   createPrivateKey,
 } = require('node:crypto');
 const { validAttachmentSize } = require('./app/attachment-limits.mjs');
+const { previousNamespace } = require('./profile-compat.cjs');
 
+// V1 peers verify this exact domain and chain each signature into the next
+// event. Changing it would invalidate old history and split mixed-version rooms.
+const HISTORY_DOMAIN = previousNamespace + '.history.v1';
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const SEGMENT = '[A-Za-z0-9_.:-]{1,160}';
 const SCOPE = new RegExp('^(?:dm/' + SEGMENT + '|server/' + SEGMENT + '/' + SEGMENT + ')$');
@@ -77,7 +81,7 @@ function checkedPayload(op, raw) {
 function canonical(event) {
   // Fixed field order and normalized payload. The domain/version is part of the signed bytes.
   return JSON.stringify([
-    'signalhouse.history.v1',
+    HISTORY_DOMAIN,
     event.scope,
     event.origin,
     event.actor,
@@ -242,7 +246,7 @@ class HistoryStore {
     );
     const identity = this.identity();
     const proof = JSON.stringify([
-      'signalhouse.rendezvous.v1',
+      'turkcord.rendezvous.v1',
       audience,
       nonce,
       expiresAt,

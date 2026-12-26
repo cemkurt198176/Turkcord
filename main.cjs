@@ -30,11 +30,12 @@ const {
 } = require('node:fs');
 
 const { LocalAccounts } = require('./accounts.cjs');
+const { createProfileMigration } = require('./profile-compat.cjs');
 const { captureStillAvailable, appResource, createDiagnostics } = require('./desktop-safety.cjs');
 const { createUpdater, confirmStartup } = require('./updates.cjs');
 const updateConfig = require('./update-config.json');
-let accounts, updater;
-let origin = 'app://login.signalhouse';
+let accounts, updater, profileMigration;
+let origin = 'app://login.turkcord';
 const appRoot = path.join(__dirname, 'app');
 const portableRoot = process.defaultApp ? __dirname : path.dirname(process.execPath);
 const qaPath = process.argv.find((arg) => arg.startsWith('--test-profile='));
@@ -120,7 +121,7 @@ function recordStability(event, details) {
 }
 const { outsideDisplays } = require('./app/share-preview.mjs');
 const callWindows = () =>
-  [['main', mainWindow], ['signalhouse-call', callPopout], ...floatingWindows].filter(
+  [['main', mainWindow], ['turkcord-call', callPopout], ...floatingWindows].filter(
     ([, win]) => win && !win.isDestroyed()
   );
 let trackDisplayCoverage = false,
@@ -628,6 +629,7 @@ function registerDesktop() {
           throw Error('Geçersiz oturum işlemi.');
       }
       try {
+        await profileMigration.migrate(accounts.host);
         accounts.remember(choice.remember === true);
       } catch (error) {
         accounts.lock();
@@ -879,6 +881,7 @@ async function start() {
     new ProfileVault(dataDir),
     qaPath && !directoryUrl ? null : reserveUsername
   );
+  profileMigration = createProfileMigration(dataDir, accounts.state.accounts);
   accounts.restore();
   origin = 'app://' + accounts.host;
   app.on('child-process-gone', (_event, details) => {
@@ -912,6 +915,8 @@ async function start() {
     'assets/brand/startup.mp3',
   ]);
   protocol.handle('app', async (request) => {
+    const transfer = profileMigration.page(request.url);
+    if (transfer) return transfer;
     if (!fromApp(request.url)) return new Response('', { status: 403 });
     try {
       const name = decodeURIComponent(new URL(request.url).pathname).slice(1) || 'index.html';
@@ -1005,7 +1010,7 @@ async function start() {
     if (accounts.active && url === origin + '/whiteboard-source.html' && sourceBoard.canOpen(frameName))
       return { action: 'allow', overrideBrowserWindowOptions: sourceBoard.options() };
     if (!accounts.active || url !== origin + '/call-popout.html') return { action: 'deny' };
-    if (frameName === 'signalhouse-call')
+    if (frameName === 'turkcord-call')
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
@@ -1044,8 +1049,8 @@ async function start() {
         minHeight: 28,
         width: 480,
         height: 320,
-        transparent: frameName === 'signalhouse-float-grid',
-        backgroundColor: frameName === 'signalhouse-float-grid' ? '#00000000' : '#151418',
+        transparent: frameName === 'turkcord-float-grid',
+        backgroundColor: frameName === 'turkcord-float-grid' ? '#00000000' : '#151418',
         roundedCorners: false,
         hasShadow: false,
         webPreferences: {
@@ -1085,7 +1090,7 @@ async function start() {
       for (const event of ['show', 'restore', 'resize', 'move'])
         child.on(event, () => restoreFloatingRegion(child));
       child.webContents.on('content-bounds-updated', (event) => event.preventDefault());
-      if (name === 'signalhouse-float-tile-00000000-0000-4000-8000-000000000016')
+      if (name === 'turkcord-float-tile-00000000-0000-4000-8000-000000000016')
         sourceBoard.addToolWindow(child);
       else child.setContentProtection(protectCapture);
       child.removeMenu();
@@ -1172,10 +1177,13 @@ async function start() {
     mainWindow = null;
   });
   try {
+    await profileMigration.migrate('login.turkcord', true);
+    if (accounts.active) await profileMigration.migrate(accounts.host, true);
     await mainWindow.loadURL(origin + (accounts.active ? '/index.html' : '/login.html'));
     // Acknowledge the upgraded build only once it has loaded a real page.
     // GitHub availability and network startup must not delay this handshake.
-    if (!qaPath && !process.defaultApp) await confirmStartup(process.argv).catch(() => {});
+    if (!qaPath && !process.defaultApp) await confirmStartup(process.argv);
+    await profileMigration.confirmStartup();
     if (updater) {
       void updater.check();
       const timer = setInterval(() => void updater.check(), 4 * 60 * 60 * 1000);

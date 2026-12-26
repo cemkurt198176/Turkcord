@@ -29,8 +29,9 @@ DEFAULT_EXE = packaged_executable()
 
 
 class Window:
-    def __init__(self, client):
+    def __init__(self, client, namespace='turkcord'):
         self.client = client
+        self.namespace = namespace
         self.serial = 0
         self.on_event = None
 
@@ -74,7 +75,8 @@ class Window:
                 'form.elements.namedItem(k).value=v; form.requestSubmit();})()')
 
     def gate(self):
-        self.wait("location.hostname==='login.signalhouse' && document.querySelector('form')?.hidden===false")
+        self.wait("location.hostname===" + json.dumps('login.' + self.namespace) +
+                  " && document.querySelector('form')?.hidden===false")
         assert self.js("desktop.accountStart().then(()=>false,()=>true)")
         assert self.js("(()=>{try{desktop.history.run('scopes');return false;}catch{return true;}})()")
 
@@ -82,7 +84,7 @@ class Window:
         self.wait("location.pathname==='/index.html' && !!document.querySelector('[aria-label=\"Profil ve durum\"]')")
         identity = self.js('desktop.accountStart()')
         assert identity['username'] == handle
-        assert self.js('location.hostname') == identity['id'] + '.signalhouse'
+        assert self.js('location.hostname') == identity['id'] + '.' + self.namespace
         assert set(identity) == {'id', 'peerId', 'deviceId', 'username', 'name'}
         return identity
 
@@ -93,7 +95,7 @@ class Window:
 
 
 @contextmanager
-def launch(exe, profile, extra_args=(), stderr=subprocess.DEVNULL, remembered=False):
+def launch(exe, profile, extra_args=(), stderr=subprocess.DEVNULL, remembered=False, namespace='turkcord'):
     with socket.socket() as available:
         available.bind(('127.0.0.1', 0))
         port = available.getsockname()[1]
@@ -106,14 +108,14 @@ def launch(exe, profile, extra_args=(), stderr=subprocess.DEVNULL, remembered=Fa
         while time.monotonic() < deadline and proc.poll() is None:
             try:
                 pages = json.load(urlopen(f'http://127.0.0.1:{port}/json/list', timeout=1))
-                page = next(p for p in pages if (p['url'].startswith('app://') and p['url'].endswith('/index.html') if remembered else p['url'] == 'app://login.signalhouse/login.html'))
+                page = next(p for p in pages if (p['url'].startswith('app://') and p['url'].endswith('/index.html') if remembered else p['url'] == f'app://login.{namespace}/login.html'))
                 break
             except (OSError, StopIteration):
                 time.sleep(.12)
         else:
             raise RuntimeError('The packaged login window did not appear')
         client = websocket.create_connection(page['webSocketDebuggerUrl'], timeout=8, suppress_origin=True)
-        window = Window(client)
+        window = Window(client, namespace)
         window.process_id = proc.pid
         if not remembered:
             window.gate()
@@ -137,7 +139,7 @@ def launch(exe, profile, extra_args=(), stderr=subprocess.DEVNULL, remembered=Fa
 def verify(exe):
     passed = []
     first, next_password, second = [secrets.token_urlsafe(24) for _ in range(3)]
-    with tempfile.TemporaryDirectory(prefix='signalhouse-qa-login-') as temp:
+    with tempfile.TemporaryDirectory(prefix='turkcord-qa-login-') as temp:
         profile = Path(temp)
         with launch(exe, profile) as w:
             assert w.js('desktop.accountStatus()') == dict(hasUsers=False, hasLegacy=False)

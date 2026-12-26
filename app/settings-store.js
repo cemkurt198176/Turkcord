@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'signalhouse.settings.v1';
+const STORAGE_KEY = 'turkcord.settings.v1';
 
 export const defaults = Object.freeze({
   profilePrivacy: 'shared',

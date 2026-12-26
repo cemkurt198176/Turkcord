@@ -8,7 +8,7 @@ function setup() {
   const storage = { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) };
   const own = crypto.randomUUID(),
     peer = { peerId: crypto.randomUUID(), username: 'other', name: 'Other' };
-  storage.setItem('signalhouse.v1.profile', JSON.stringify({ peerId: own }));
+  storage.setItem('turkcord.v1.profile', JSON.stringify({ peerId: own }));
   const service = new LocalSocialService(storage),
     events = new EventTarget();
   let listener,
@@ -148,7 +148,7 @@ test('space publication omits conversation data and sends only changed owner met
   const h = setup();
   t.after(() => h.connection.close());
   const id = crypto.randomUUID();
-  h.storage.setItem('signalhouse.v1.servers', JSON.stringify([{ id, name: 'Local space' }]));
+  h.storage.setItem('turkcord.v1.servers', JSON.stringify([{ id, name: 'Local space' }]));
   h.service.server(id);
   h.service.send('server/' + id + '/genel', { text: 'personal text' });
   await h.connection.flush();
@@ -165,7 +165,7 @@ test('owner publication preserves role order, channel constraints, member overri
     id = crypto.randomUUID(),
     peer = h.peer.peerId,
     banned = crypto.randomUUID();
-  h.storage.setItem('signalhouse.v1.servers', JSON.stringify([{ id, name: 'Policy' }]));
+  h.storage.setItem('turkcord.v1.servers', JSON.stringify([{ id, name: 'Policy' }]));
   s.server(id);
   s.change((state) => {
     const room = state.serverInfo[id];
@@ -205,7 +205,7 @@ test('invalid owner policy produces a suspended publication with no channel disc
   const h = setup();
   t.after(() => h.connection.close());
   const id = crypto.randomUUID();
-  h.storage.setItem('signalhouse.v1.servers', JSON.stringify([{ id, name: 'Private' }]));
+  h.storage.setItem('turkcord.v1.servers', JSON.stringify([{ id, name: 'Private' }]));
   h.service.server(id);
   h.service.change((s) => {
     s.serverInfo[id].channels[0].viewerRoles = ['missing-role'];

@@ -165,7 +165,7 @@ export function mountSocial({
     revealed = new Set(),
     remotePreviews = new Map();
   let visibleRows = [];
-  let memberVisible = localStorage.getItem('signalhouse.members.visible') !== 'false';
+  let memberVisible = localStorage.getItem('turkcord.members.visible') !== 'false';
   const self = (s) => {
     const p = profileForServer(getProfile(), home ? undefined : (s || service.read()).serverInfo[serverId]);
     return {
@@ -367,7 +367,7 @@ export function mountSocial({
       .filter((group) => canManageSpace(server) || channels.some((c) => categoryOf(c) === group.id))
       .map((group) => {
         const key = group.storageKey || group.id;
-        const collapsed = localStorage.getItem('signalhouse.collapsed.' + serverId + key) === 'true';
+        const collapsed = localStorage.getItem('turkcord.collapsed.' + serverId + key) === 'true';
         return (
           `<div class="sh-channel-heading" data-category="${x(group.id)}"><button ${click('collapse', keyAttr(key))}>${x(group.name)} ${icon(collapsed ? 'right' : 'down', 13)}</button>${canManageSpace(server) ? ib('new-channel', 'Kanal Oluştur', 'plus', keyAttr(group.id === 'voice' ? 'voice' : 'text') + ` data-category="${x(group.id)}"`) : ''}</div>` +
           (collapsed
@@ -1760,7 +1760,7 @@ export function mountSocial({
           closeThread();
           memberVisible = !memberVisible;
           aside = '';
-          localStorage.setItem('signalhouse.members.visible', String(memberVisible));
+          localStorage.setItem('turkcord.members.visible', String(memberVisible));
           render();
           return;
         case 'pins':
@@ -1846,7 +1846,7 @@ export function mountSocial({
           return;
         }
         case 'collapse': {
-          const key = 'signalhouse.collapsed.' + serverId + id;
+          const key = 'turkcord.collapsed.' + serverId + id;
           localStorage.setItem(key, String(localStorage.getItem(key) !== 'true'));
           render();
           return;

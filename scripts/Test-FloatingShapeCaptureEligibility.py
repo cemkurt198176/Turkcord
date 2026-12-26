@@ -17,7 +17,7 @@ floating = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(floating)
 qa = floating.qa
 board = floating.board
-GRID = 'signalhouse-float-grid'
+GRID = 'turkcord-float-grid'
 
 
 def native_windows(parent, toolbar_fraction=None):
@@ -171,7 +171,7 @@ def run(exe, report, baseline):
             # The normal grid and detached media window must both remain screenshot eligible.
             feed = floating.tiles(grid)[0]
             floating.click(grid, '[data-feed="' + feed + '"] [data-float-action=detach]')
-            detached = qa.eventually(lambda: next((name for name in floating.child_names(a) if name.startswith('signalhouse-float-tile-')), None),
+            detached = qa.eventually(lambda: next((name for name in floating.child_names(a) if name.startswith('turkcord-float-tile-')), None),
                                      'separate native floating media window')
             with floating.child(a, detached) as tile:
                 tile.wait("!!document.querySelector('.detached-feed video')?.videoWidth")

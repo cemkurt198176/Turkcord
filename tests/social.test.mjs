@@ -37,19 +37,19 @@ test('one-time migration removes the shipped roster, joined rooms, seeded chat a
   const { api, storage, reopen } = setup(false);
   storage.setItem(socialKey, JSON.stringify(createLegacyFixture()));
   storage.setItem(
-    'signalhouse.v1.servers',
+    'turkcord.v1.servers',
     JSON.stringify([
       { id: 'atlas', name: 'Atlas Kulübü' },
       { id: 'cove', name: 'Sessiz Koy' },
     ])
   );
-  storage.setItem('signalhouse.v1.guildUnread', '{"atlas":3}');
+  storage.setItem('turkcord.v1.guildUnread', '{"atlas":3}');
   const s = api.read();
   for (const key of ['people', 'relations', 'serverInfo', 'messages', 'drafts', 'addressRequests'])
     assert.deepEqual(s[key], {});
   assert.deepEqual(s.conversations, []);
-  assert.deepEqual(JSON.parse(storage.getItem('signalhouse.v1.servers')), []);
-  assert.deepEqual(JSON.parse(storage.getItem('signalhouse.v1.guildUnread')), {});
+  assert.deepEqual(JSON.parse(storage.getItem('turkcord.v1.servers')), []);
+  assert.deepEqual(JSON.parse(storage.getItem('turkcord.v1.guildUnread')), {});
   assert.deepEqual(reopen().read(), s);
 });
 
@@ -75,7 +75,7 @@ test('mixed legacy migration preserves user-authored messages, drafts, attachmen
   old.relations.hazel = 'outgoing';
   old.requestNotes = { hazel: 'note' };
   storage.setItem(socialKey, JSON.stringify(old));
-  storage.setItem('signalhouse.v1.servers', JSON.stringify([{ id: 'personal', name: 'Personal' }]));
+  storage.setItem('turkcord.v1.servers', JSON.stringify([{ id: 'personal', name: 'Personal' }]));
   const s = api.read();
   assert.deepEqual(Object.keys(s.serverInfo).sort(), ['atlas', 'personal']);
   assert.deepEqual(s.serverInfo.atlas.members, []);
@@ -83,7 +83,7 @@ test('mixed legacy migration preserves user-authored messages, drafts, attachmen
     s.serverInfo.atlas.channels.map((c) => c.id),
     ['genel']
   );
-  const rooms = JSON.parse(storage.getItem('signalhouse.v1.servers'));
+  const rooms = JSON.parse(storage.getItem('turkcord.v1.servers'));
   assert.equal(rooms[0].name, 'Personal');
   assert.equal(rooms[1].name, 'Kurtarılan yerel alan');
   assert.equal(s.messages['dm/dm-defne'][0].attachment.key, 'binary');
@@ -259,8 +259,8 @@ test('authenticated dispatch binds a handle to its peer and both parties use the
     b = setup(false),
     owner = crypto.randomUUID(),
     visitor = crypto.randomUUID();
-  a.storage.setItem('signalhouse.v1.profile', JSON.stringify({ peerId: owner }));
-  b.storage.setItem('signalhouse.v1.profile', JSON.stringify({ peerId: visitor }));
+  a.storage.setItem('turkcord.v1.profile', JSON.stringify({ peerId: owner }));
+  b.storage.setItem('turkcord.v1.profile', JSON.stringify({ peerId: visitor }));
   a.api.request('visitor', 'Merhaba');
   assert.throws(() => a.api.confirmDispatched('visitor', visitor));
   a.api.recordPeer({ peerId: visitor, username: 'visitor', name: 'Visitor' });
@@ -281,7 +281,7 @@ test('queued invitations need authenticated grants, honor read-only channels and
   const { api, storage } = setup(false);
   const own = crypto.randomUUID(),
     owner = crypto.randomUUID();
-  storage.setItem('signalhouse.v1.profile', JSON.stringify({ peerId: own }));
+  storage.setItem('turkcord.v1.profile', JSON.stringify({ peerId: own }));
   const space = { id: crypto.randomUUID(), owner, name: 'Granted space' };
   const grant = {
     revision: 1,
@@ -318,7 +318,7 @@ test('a shared group receives identical thread IDs and a newer removal prevents 
     own = crypto.randomUUID(),
     other = crypto.randomUUID(),
     group = crypto.randomUUID();
-  storage.setItem('signalhouse.v1.profile', JSON.stringify({ peerId: own }));
+  storage.setItem('turkcord.v1.profile', JSON.stringify({ peerId: own }));
   const event = { id: group, name: 'Friends', members: [own, other], revision: 1 };
   assert.throws(() => api.applyGroupGrant(event));
   api.recordPeer({ peerId: other, name: 'Person', username: 'person' });
@@ -361,7 +361,7 @@ test('legacy cleanup preserves unknown identities without colors and their genui
   old.messages['dm/mine'] = [{ id: 'actual', author: 'imported', at: 10, text: 'Keep this conversation' }];
   storage.setItem(socialKey, JSON.stringify(old));
   storage.setItem(
-    'signalhouse.v1.inbox',
+    'turkcord.v1.inbox',
     JSON.stringify([
       { id: 'real', personName: 'Mira', destination: { type: 'home', conversationId: 'mine' } },
     ])
@@ -370,5 +370,5 @@ test('legacy cleanup preserves unknown identities without colors and their genui
   assert.deepEqual(s.people, { imported: old.people.imported });
   assert.equal(s.messages['dm/mine'][0].text, 'Keep this conversation');
   assert.equal(s.conversations[0].id, 'mine');
-  assert.equal(JSON.parse(storage.getItem('signalhouse.v1.inbox'))[0].id, 'real');
+  assert.equal(JSON.parse(storage.getItem('turkcord.v1.inbox'))[0].id, 'real');
 });

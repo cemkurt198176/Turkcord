@@ -6,7 +6,7 @@ const { tmpdir } = require('node:os');
 const { LocalAccounts } = require('../accounts.cjs');
 function dir(t) {
   const root = fs.realpathSync(tmpdir());
-  const folder = fs.mkdtempSync(join(root, 'signalhouse-identity-test-'));
+  const folder = fs.mkdtempSync(join(root, 'turkcord-identity-test-'));
   t.after(() => {
     const target = fs.realpathSync(folder);
     assert.equal(dirname(target), root);
@@ -21,11 +21,11 @@ test('new directories start locked and empty; verifier, name and stable IDs surv
   const folder = dir(t),
     first = new LocalAccounts(folder);
   assert.deepEqual(first.status, { hasUsers: false, hasLegacy: false });
-  assert.equal(first.host, 'login.signalhouse');
+  assert.equal(first.host, 'login.turkcord');
   assert.throws(() => first.identity);
   await assert.rejects(first.register('A', 'a', 'short'));
   const alice = await first.register('Ada', 'ada', password);
-  assert.equal(first.host, alice.id + '.signalhouse');
+  assert.equal(first.host, alice.id + '.turkcord');
   assert.equal(Object.keys(alice).includes('verifier'), false);
   assert.equal(Object.values(alice).includes(password), false);
   assert.ok(!fs.readFileSync(first.file, 'utf8').includes(password));
@@ -88,7 +88,7 @@ test('legacy migration requires a file-held single-use code and preserves origin
     another
   );
   assert.equal(other.id, 'default');
-  assert.equal(a.host, 'signalhouse');
+  assert.equal(a.host, 'turkcord');
   assert.ok(!fs.existsSync(a.upgrades));
   assert.equal(a.status.hasLegacy, false);
 });
@@ -102,7 +102,7 @@ test('older orphaned origin is recoverable without exposing its contents at star
   const reopened = new LocalAccounts(folder),
     code = JSON.parse(fs.readFileSync(first.upgrades, 'utf8'))[0].setupCode;
   await reopened.enroll(code, 'Restored', 'restored', password);
-  assert.equal(reopened.host, 'signalhouse');
+  assert.equal(reopened.host, 'turkcord');
 });
 
 test('invalid protected registry fails closed; simultaneous credential writes cannot overwrite another operation', async (t) => {

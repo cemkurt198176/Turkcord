@@ -17,7 +17,7 @@ test('device challenge is domain-separated and binds the service, expiry and non
     const bytes = (p) =>
       Buffer.from(
         JSON.stringify([
-          'signalhouse.rendezvous.v1',
+          'turkcord.rendezvous.v1',
           p.audience,
           p.nonce,
           p.expiresAt,

@@ -13,7 +13,7 @@ test('new templates create only local owner and empty channels and keep channel 
     const service = new LocalSocialService(storage);
     service.read();
     storage.setItem(
-      'signalhouse.v1.servers',
+      'turkcord.v1.servers',
       JSON.stringify([{ id: 'qa', templateId: template.id, audience: 'friends' }])
     );
     const room = service.server('qa'),

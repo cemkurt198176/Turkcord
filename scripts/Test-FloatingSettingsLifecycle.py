@@ -136,7 +136,7 @@ def run(exe, report, baseline):
             room=board.voice_room(a,[])
             # Reproduce the old saved invisible envelope and accidentally unchecked setting.
             old={'enabled':bool(baseline),'preset':'custom','pattern':PATTERN,'gridBounds':LEGACY}
-            a.js("localStorage.setItem('signalhouse.v1.floatingCall',JSON.stringify("+json.dumps(old)+"))")
+            a.js("localStorage.setItem('turkcord.v1.floatingCall',JSON.stringify("+json.dumps(old)+"))")
         with qa.opened(exe,profile,'settings.qa',password,new=False) as a:
             join_existing(a,room)
             board.share_synthetic(a)
@@ -169,7 +169,7 @@ def run(exe, report, baseline):
                 closed=bounds(a)
                 report['geometry']['afterSettingsClose']=closed
                 check(report,'Closing settings retains the new size and position',same(closed,resized) and same(footprint(a,grid),resized))
-                stored=a.js("JSON.parse(localStorage.getItem('signalhouse.v1.floatingCall'))")
+                stored=a.js("JSON.parse(localStorage.getItem('turkcord.v1.floatingCall'))")
                 report['savedShape']={'bounds':stored.get('gridBounds'),'pattern':stored.get('pattern')}
                 check(report,'Selected custom cells and resized dimensions are saved',same(stored['gridBounds'],resized) and set(stored['pattern']['cells'])==set(CELLS))
             # Disable and re-enable the viewer through the screen context menu.

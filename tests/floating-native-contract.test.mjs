@@ -11,8 +11,8 @@ import {
 
 test('floating windows can use negative monitor origins but cannot be lost off screen', () => {
   assert.ok(isFloatingWindowName(GRID_WINDOW));
-  assert.ok(isFloatingWindowName('signalhouse-float-tile-12345678-1234-abcd-1234-123456789abc'));
-  assert.equal(isFloatingWindowName('signalhouse-call'), false);
+  assert.ok(isFloatingWindowName('turkcord-float-tile-12345678-1234-abcd-1234-123456789abc'));
+  assert.equal(isFloatingWindowName('turkcord-call'), false);
   assert.equal(FLOAT_ACTIONS.includes('top'), false);
   const area = { x: -1920, y: 0, width: 1920, height: 1040 };
   assert.deepEqual(constrainFloatingBounds({ x: -2100, y: 1400, width: 460, height: 28 }, area), {

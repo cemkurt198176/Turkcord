@@ -231,7 +231,7 @@ async function run() {
   host.webContents.setWindowOpenHandler(({ frameName }) =>
     boards.canOpen(frameName)
       ? { action: 'allow', overrideBrowserWindowOptions: boards.options() }
-      : frameName.startsWith('signalhouse-float')
+      : frameName.startsWith('turkcord-float')
         ? {
             action: 'allow',
             overrideBrowserWindowOptions: {
@@ -245,10 +245,10 @@ async function run() {
         : { action: 'deny' }
   );
   host.webContents.on('did-create-window', (child, details) => {
-    if (details.frameName.startsWith('signalhouse-float')) {
+    if (details.frameName.startsWith('turkcord-float')) {
       floatingWindows.set(details.frameName, child);
       boards.addFloatWindow(child);
-      if (details.frameName === 'signalhouse-float-tile-00000000-0000-4000-8000-000000000016')
+      if (details.frameName === 'turkcord-float-tile-00000000-0000-4000-8000-000000000016')
         boards.addToolWindow(child);
     } else boards.attach(details.frameName, child);
   });
@@ -538,7 +538,7 @@ async function run() {
     }});
     viewer.open();
   })()`);
-  const grid = () => floatingWindows.get('signalhouse-float-grid');
+  const grid = () => floatingWindows.get('turkcord-float-grid');
   const boardControl = '.float-bar [data-float-action=whiteboard]',
     brushControl = '.float-bar [data-float-action=brushes]';
   const click = (win, selector) =>
@@ -583,7 +583,7 @@ async function run() {
   async function detachedBrush() {
     for (const [name, win] of floatingWindows) {
       if (
-        name.startsWith('signalhouse-float-tile-') &&
+        name.startsWith('turkcord-float-tile-') &&
         !win.isDestroyed() &&
         (await dom(win, "!!document.querySelector('.float-brush-detached')"))
       )

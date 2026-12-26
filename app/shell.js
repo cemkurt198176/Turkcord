@@ -468,14 +468,14 @@ function serverItem(s) {
     serverMenu(b, s);
   };
   b.draggable = true;
-  b.ondragstart = (e) => e.dataTransfer.setData('application/x-signalhouse-server', s.id);
+  b.ondragstart = (e) => e.dataTransfer.setData('application/x-turkcord-server', s.id);
   b.ondragover = (e) => {
-    if (e.dataTransfer.types.includes('application/x-signalhouse-server')) e.preventDefault();
+    if (e.dataTransfer.types.includes('application/x-turkcord-server')) e.preventDefault();
   };
   b.ondrop = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const source = e.dataTransfer.getData('application/x-signalhouse-server');
+    const source = e.dataTransfer.getData('application/x-turkcord-server');
     if (source === s.id || !listServers().some((v) => v.id === source)) return;
     const existing = read('folders', []).find((f) => f.members.includes(s.id));
     if (existing) moveServer(source, existing.id);
@@ -530,11 +530,11 @@ function renderRail() {
       ]);
     };
     btn.ondragover = (e) => {
-      if (e.dataTransfer.types.includes('application/x-signalhouse-server')) e.preventDefault();
+      if (e.dataTransfer.types.includes('application/x-turkcord-server')) e.preventDefault();
     };
     btn.ondrop = (e) => {
       e.preventDefault();
-      const id = e.dataTransfer.getData('application/x-signalhouse-server');
+      const id = e.dataTransfer.getData('application/x-turkcord-server');
       if (servers.some((s) => s.id === id)) moveServer(id, f.id);
     };
     group.append(btn);

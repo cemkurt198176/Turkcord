@@ -203,7 +203,7 @@ def drag_preview_out(grid, parent, grid_name, feed, report):
     start_x=sx+direction*18
     pointer_screen(grid,parent,grid_name,start_x,sy,'mouseMoved')
     probe['source']=grid.js('qaDetachPointer')
-    preview_name=qa.eventually(lambda:next((n for n in child_names(parent) if n.startswith('signalhouse-float-tile-')),None),
+    preview_name=qa.eventually(lambda:next((n for n in child_names(parent) if n.startswith('turkcord-float-tile-')),None),
                                'drag lifts a real native preview before exiting the grid')
     probe['name']=preview_name
     with child(parent,preview_name) as preview:
@@ -352,7 +352,7 @@ def set_transparency(grid, controls, percent):
 
 
 def run(exe, report):
-    grid_name = 'signalhouse-float-grid'
+    grid_name = 'turkcord-float-grid'
     with tempfile.TemporaryDirectory(prefix='turkcord-floating-qa-') as tmp, ExitStack() as stack:
         base = Path(tmp)
         pw = secrets.token_urlsafe(27)
@@ -484,7 +484,7 @@ def run(exe, report):
               'viewerObjects':len(board.objects(board.whiteboard_state(b,remote_key)))}
             qa.eventually(lambda:board.same_objects((a,b),('self:screen',remote_key),1),
                           'drawing from the floating window reaches the other desktop peer',10)
-            assert not any(name.startswith('signalhouse-float-tile-') for name in child_names(a)), 'whiteboard ink gesture detached the underlying tile'
+            assert not any(name.startswith('turkcord-float-tile-') for name in child_names(a)), 'whiteboard ink gesture detached the underlying tile'
             click(a,'[data-whiteboard-toggle]')
             qa.eventually(lambda:not board.whiteboard_state(a,'self:screen') and not board.whiteboard_state(b,remote_key),
                           'closing board clears shared session even while grid is shown')
@@ -632,7 +632,7 @@ def run(exe, report):
             # Explicitly detach another tile, then close only that detached child.
             second = tiles(grid)[0]
             click(grid, '[data-feed="' + second + '"] [data-float-action=detach]')
-            another = qa.eventually(lambda: next((n for n in child_names(a) if n.startswith('signalhouse-float-tile-')), None),
+            another = qa.eventually(lambda: next((n for n in child_names(a) if n.startswith('turkcord-float-tile-')), None),
                                     'explicit independent tile')
             with child(a, another) as detached:
                 click(detached, '[data-float-action=close]')
@@ -679,7 +679,7 @@ def run(exe, report):
         qa.eventually(lambda: not child_names(a), 'ending the call closes every floating native window')
         assert not a.js("import('./calls.js').then(m=>m.call.active)")
         report['passed'].append('Ending the call releases the dynamic viewer and closes every related native grid/window.')
-        stored = a.js("JSON.parse(localStorage.getItem('signalhouse.v1.floatingCall'))")
+        stored = a.js("JSON.parse(localStorage.getItem('turkcord.v1.floatingCall'))")
         assert isinstance(stored, dict) and stored.get('viewerEnabled') is True
         report['persistentPreference'] = True
 

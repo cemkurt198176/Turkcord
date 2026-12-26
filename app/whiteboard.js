@@ -217,7 +217,7 @@ class WhiteboardOverlay {
     this.key = item.key;
     this.item = item;
     this.sourcePreview =
-      this.key === SELF_BOARD && !item.sourceSurface && this.win.name.startsWith('signalhouse-float-');
+      this.key === SELF_BOARD && !item.sourceSurface && this.win.name.startsWith('turkcord-float-');
     const profile = getProfile(),
       profileKey = profile.peerId || profile.username || 'local';
     const pressureKey = 'turkcord.whiteboard.pressure.' + profileKey;
@@ -460,7 +460,7 @@ class WhiteboardOverlay {
     this.controls.append(this.toolbar, this.presetPanel);
     const surface = item.sourceSurface
       ? 'source'
-      : this.win.name.startsWith('signalhouse-float')
+      : this.win.name.startsWith('turkcord-float')
         ? 'floating'
         : 'call';
     this.placement = new ToolbarPlacement(

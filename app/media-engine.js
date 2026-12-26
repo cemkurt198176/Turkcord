@@ -7,11 +7,11 @@ import { normalizeChord, keyChord } from './desktop-shortcuts.mjs';
 import { forgetWhiteboardSource } from './whiteboard-source.js';
 import { releaseSharePreview } from './share-preview.mjs';
 
-const STORAGE_KEY = 'signalhouse.media.v1';
+const STORAGE_KEY = 'turkcord.media.v1';
 const changes = new EventTarget();
 const speechSources = new Set();
 const captureCleanup = new WeakMap();
-const diagnosticsKey = 'signalhouse.media.diagnostics';
+const diagnosticsKey = 'turkcord.media.diagnostics';
 
 export function logMediaEvent(event, details = {}) {
   if (!readMediaPreferences().diagnostics) return;
@@ -243,7 +243,7 @@ export async function createMicrophone({ onLevel, onEnd, onDeviceError } = {}) {
   try {
     await context.resume();
     await context.audioWorklet.addModule(new URL('./microphone-worklet.js', import.meta.url));
-    processor = new AudioWorkletNode(context, 'signalhouse-microphone', {
+    processor = new AudioWorkletNode(context, 'turkcord-microphone', {
       outputChannelCount: [1],
       processorOptions: { ...prefs, pressed: false, muted: false },
     });

@@ -6,8 +6,8 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const root = process.env.TURKCORD_BOARD_TEST_ROOT || path.resolve(__dirname, '..');
-const GRID = 'signalhouse-float-grid',
-  PILL = 'signalhouse-float-tile-00000000-0000-4000-8000-000000000016';
+const GRID = 'turkcord-float-grid',
+  PILL = 'turkcord-float-tile-00000000-0000-4000-8000-000000000016';
 const action = (name) => '[data-float-action="' + name + '"]',
   sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 protocol.registerSchemesAsPrivileged([

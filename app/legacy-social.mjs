@@ -1,5 +1,5 @@
-export const socialKey = 'signalhouse.social.v1';
-const prefix = 'signalhouse.v1.';
+export const socialKey = 'turkcord.social.v1';
+const prefix = 'turkcord.v1.';
 const migrated = new WeakSet();
 
 // Version-one templates used fixed identifiers. Real spaces and messages used UUIDs.

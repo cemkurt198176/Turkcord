@@ -14,7 +14,7 @@ const { HistoryStore, FRAME_BUDGET } = native;
 const room = 'server/shared/chat',
   elsewhere = 'server/private/chat';
 function setup(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'signalhouse-journal-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'turkcord-journal-test-'));
   const live = new Set();
   function open(name, actor = randomUUID()) {
     const file = join(dir, name + '.sqlite'),
@@ -105,6 +105,35 @@ function connect(left, right, { scope = room, members, origins, authorizes, dela
   return { sides, endpoints, ready: Promise.all(sides.map((s) => s.ready)), close: () => sides[0].close() };
 }
 
+test('a signed v1 message survives the rename, restart and forwarding without being re-signed', (t) => {
+  // Captured from a disposable in-memory store before the rename. Keep the original signature.
+  const event = {
+    v: 1,
+    scope: room,
+    origin: '5906f980-627c-40fa-963f-59ed2902892c',
+    actor: 'a7fbc8e7-2b6c-4f6f-993f-b3f949ac0ff5',
+    publicKey: 'MCowBQYDK2VwAyEAvpVCYOrgYnUqFs8MsKsYW09z8TatskLjv2bjSdAuIb0=',
+    seq: 1,
+    previous: '',
+    clock: 1,
+    at: 1798291009016,
+    target: 'a7fbc8e7-2b6c-4f6f-993f-b3f949ac0ff5:5906f980-627c-40fa-963f-59ed2902892c:1',
+    op: 'create',
+    payload: { text: 'Before the rename' },
+    signature: 'VF/8lLWwLwZqBAF4HtSxZcyy4OdJRBVAvEIIUJXEpjaip/OdRZcuLM8bQxK3NEIwL9jz5RGMjitgUxZiarEwCw==',
+  };
+  const env = setup(t),
+    receiver = env.open('receiver');
+  assert.equal(receiver.apply(room, [event]), 1);
+  env.close(receiver);
+  const reopened = env.open('receiver', receiver.actor),
+    peer = env.open('peer');
+  const newId = add(reopened, 'After the rename');
+  transfer(reopened, peer);
+  assert.deepEqual(journal(peer, event.origin), [event]);
+  assert.equal(peer.message(room, event.target).text, event.payload.text);
+  assert.equal(peer.message(room, newId).text, 'After the rename');
+});
 test('contiguous durable cursors, atomic failure, exact duplicates, signature and scope validation', (t) => {
   const env = setup(t),
     a = env.open('a'),
@@ -318,7 +347,7 @@ test('desktop IPC and normal social entry points persist real messages and isola
   const data = new Map(),
     storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
   session = me;
-  storage.setItem('signalhouse.v1.profile', JSON.stringify({ peerId: me.peerId }));
+  storage.setItem('turkcord.v1.profile', JSON.stringify({ peerId: me.peerId }));
   const social = new LocalSocialService(storage, { history });
   assert.deepEqual(social.read().messages, {});
   social.recordPeer({ peerId: friend, username: 'friend', name: 'Friend' });

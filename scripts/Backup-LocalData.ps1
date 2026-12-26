@@ -41,11 +41,10 @@ function Confirm-Offline {
         $running = Get-Process -Id $owner.pid -ErrorAction SilentlyContinue
         if ($running -and (!$running.Path -or $running.Path -eq $owner.exe)) {throw 'Close Turkcord completely before making a backup.'}
     }
-    # An older build next to the standard data directory may not publish the PID file.
-    foreach ($name in @('Turkcord','SignalHouse')) {
-        $expectedExe = Join-Path $appDir ($name + '.exe')
-        foreach ($candidate in @(Get-Process -Name $name -ErrorAction SilentlyContinue)) {
-            if ($candidate.Path -eq $expectedExe) {throw 'Close Turkcord completely before making a backup.'}
+    # Older or renamed portable builds may not publish a PID file.
+    foreach ($exe in Get-ChildItem -LiteralPath $appDir -File -Filter '*.exe') {
+        foreach ($candidate in @(Get-Process -Name $exe.BaseName -ErrorAction SilentlyContinue)) {
+            if ($candidate.Path -eq $exe.FullName) {throw 'Close Turkcord completely before making a backup.'}
         }
     }
 }

@@ -33,7 +33,7 @@ import {
   viewerBrushPanel,
 } from './whiteboard.js';
 
-const GRID = 'signalhouse-float-grid',
+const GRID = 'turkcord-float-grid',
   BRUSHES = 'local:brushes';
 const PRESETS = [
   ['auto', 'Otomatik'],
@@ -492,7 +492,7 @@ export function createFloatingViewer({
     const name =
       mode === 'grid'
         ? GRID
-        : 'signalhouse-float-tile-' +
+        : 'turkcord-float-tile-' +
           (key === BRUSHES ? '00000000-0000-4000-8000-000000000016' : crypto.randomUUID());
     const child = window.open(
       new URL('call-popout.html', location.href).href,

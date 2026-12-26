@@ -27,7 +27,7 @@ def verify():
     helper=exe.with_name('Backup-LocalData.ps1').resolve(strict=True)
     passwords=[secrets.token_urlsafe(27) for _ in range(2)]
     ids=[]
-    with tempfile.TemporaryDirectory(prefix='signalhouse-backup-qa-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='turkcord-backup-qa-') as tmp:
         base=Path(tmp)
         source=base/'original'/'data'
         source.mkdir(parents=True)

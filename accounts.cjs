@@ -5,6 +5,7 @@ const { existsSync, readFileSync, writeFileSync, renameSync, unlinkSync } = requ
 const { join } = require('node:path');
 const { randomUUID, randomBytes, scrypt, timingSafeEqual } = require('node:crypto');
 const { promisify } = require('node:util');
+const { previousNamespace } = require('./profile-compat.cjs');
 
 const derive = promisify(scrypt);
 const work = Object.freeze({ N: 131072, r: 8, p: 1, maxmem: 192 * 1024 * 1024 });
@@ -104,7 +105,7 @@ class LocalAccounts {
     const legacy =
       old?.accounts ??
       (existsSync(join(folder, 'web', 'Local Storage', 'leveldb')) ||
-      existsSync(join(folder, 'web', 'IndexedDB', 'app_signalhouse_0.indexeddb.leveldb'))
+      existsSync(join(folder, 'web', 'IndexedDB', 'app_' + previousNamespace + '_0.indexeddb.leveldb'))
         ? [{ id: 'default', name: '', username: '' }]
         : []);
     const rows = legacy.map((a) => {
@@ -141,10 +142,10 @@ class LocalAccounts {
   }
   get host() {
     return !this.active
-      ? 'login.signalhouse'
+      ? 'login.turkcord'
       : this.active.id === 'default'
-        ? 'signalhouse'
-        : this.active.id + '.signalhouse';
+        ? 'turkcord'
+        : this.active.id + '.turkcord';
   }
   get identity() {
     if (!this.active) throw Error('Önce oturum aç.');

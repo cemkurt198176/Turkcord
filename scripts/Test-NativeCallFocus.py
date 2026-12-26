@@ -112,7 +112,7 @@ def verify(exe):
             w.js("document.querySelector('.call-dock [aria-label=\"Mikrofon\"]')?.click();window.dispatchEvent(new Event('call-change'));")
             assert w.js("testPopout.document.querySelector('.floating-tile').dataset.feed==='self:camera'")
             # Independently regress the corner-edge tie on a real native grid.
-            grid_name='signalhouse-float-grid'
+            grid_name='turkcord-float-grid'
             with floating.child(w,grid_name) as grid:
                 current=floating.native(w,grid_name,'bounds')
                 area=current['workArea']

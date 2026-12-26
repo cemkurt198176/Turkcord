@@ -21,7 +21,7 @@ let opening;
 async function table(mode, operation) {
   if (!opening)
     opening = new Promise((resolve, reject) => {
-      const req = indexedDB.open('signalhouse-peer-files', 1);
+      const req = indexedDB.open('turkcord-peer-files', 1);
       req.onupgradeneeded = () => req.result.createObjectStore('blocks');
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => {

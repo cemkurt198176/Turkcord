@@ -18,7 +18,7 @@ const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const compare = (a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 function directId(storage, state, peerId) {
-  const own = JSON.parse(storage.getItem('signalhouse.v1.profile'))?.peerId,
+  const own = JSON.parse(storage.getItem('turkcord.v1.profile'))?.peerId,
     peer = state.people[peerId]?.peerId;
   return uuid.test(own) && uuid.test(peer) ? [own, peer].sort().join(':') : id();
 }
@@ -139,7 +139,7 @@ export class LocalSocialService {
       Object.hasOwn(Object.prototype, handle)
     )
       throw Error('Eş kimliği geçersiz.');
-    const own = JSON.parse(this.storage.getItem('signalhouse.v1.profile'))?.peerId;
+    const own = JSON.parse(this.storage.getItem('turkcord.v1.profile'))?.peerId;
     if (peerId === own) throw Error('Kendi kimliğin zaten bu cihazda.');
     this.change((s) => {
       s.people[peerId] = {
@@ -215,7 +215,7 @@ export class LocalSocialService {
       };
     });
     if (safeChannels.some((ch) => ch.parent && !seen.has(ch.parent))) throw Error('Konu kanalı bulunamadı.');
-    const own = JSON.parse(this.storage.getItem('signalhouse.v1.profile'))?.peerId;
+    const own = JSON.parse(this.storage.getItem('turkcord.v1.profile'))?.peerId;
     if (!uuid.test(own)) throw Error('Yerel profil kimliği yok.');
     const spaceId = space.id;
     this.change((s) => {
@@ -263,7 +263,7 @@ export class LocalSocialService {
       members.some((p) => !uuid.test(p))
     )
       throw Error('Geçersiz grup üyeliği.');
-    const own = JSON.parse(this.storage.getItem('signalhouse.v1.profile'))?.peerId;
+    const own = JSON.parse(this.storage.getItem('turkcord.v1.profile'))?.peerId;
     this.change((s) => {
       if (revision <= (s.groupVersions?.[groupId] || 0)) return;
       const group = s.conversations.find((c) => c.id === groupId);
@@ -580,7 +580,7 @@ export class LocalSocialService {
   }
 
   server(id) {
-    const records = JSON.parse(this.storage.getItem('signalhouse.v1.servers') || '[]');
+    const records = JSON.parse(this.storage.getItem('turkcord.v1.servers') || '[]');
     const record = records.find((item) => item.id === id);
     const room = this.change(
       (s) =>
@@ -608,7 +608,7 @@ export class LocalSocialService {
 
 function openBlobs() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open('signalhouse-attachments', 1);
+    const req = indexedDB.open('turkcord-attachments', 1);
     req.onupgradeneeded = () => req.result.createObjectStore('files');
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);

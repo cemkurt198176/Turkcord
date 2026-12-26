@@ -32,7 +32,7 @@ def attached(parent, grid, name):
 def detach(parent, grid):
     floating.settle_tile(grid, FEED)
     floating.click(grid, DETACH)
-    return qa.eventually(lambda: next((n for n in floating.child_names(parent) if n.startswith('signalhouse-float-tile-')), None),
+    return qa.eventually(lambda: next((n for n in floating.child_names(parent) if n.startswith('turkcord-float-tile-')), None),
                          'independent shared screen window')
 
 

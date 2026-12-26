@@ -92,8 +92,6 @@ These tests exercise local peers and synthetic media. Check a real internet call
 | `coordination/` | Separately deployed directory and relay service |
 | `scripts/`, `tests/` | Packaging, backup, integration and unit tests |
 
-Some internal identifiers retain the legacy SignalHouse name. Changing profile origins, storage keys or protocol identifiers without migration can disconnect existing profiles from their history.
-
 ## Profiles, updates and diagnostics
 
 Keep the portable folder together in a user-writable location. Exit Turkcord from the tray and run `Backup-LocalData.ps1` beside the executable to make a private backup. Local messages, attachments and backups can contain readable personal data. Never commit or distribute a profile.
@@ -102,11 +100,15 @@ For v1.0 or earlier, download the [latest Windows ZIP](https://github.com/cemkur
 
 From v1.01 onward, the packaged app checks at startup and every four hours. **Daha sonra** keeps a **Şimdi güncelle** button visible across sign-in. Finish any call before installing. The app verifies the release signature and ZIP, closes, installs and restarts. If the new process exits before loading its first window, the installer restores the previous files. If the new process remains open without confirming startup, the installer leaves the previous files in a `.tc-update-*` folder for recovery. Keep that folder until you confirm the app works.
 
+Starting with v1.03, Turkcord moves each profile's local settings and attachments into its own Turkcord storage area when that account opens. The first sign-in may take longer if you have large attachments. Leave the app open and keep your usual backup until you have checked your accounts. If a previously selected microphone, camera or speaker is unavailable, choose it again in settings.
+
+The migration checks the copied files before removing the original records. It leaves account IDs and signed chat history intact. Developers can test an upgrade with disposable profiles by running `python scripts/Test-ProfileMigration.py "C:\path\to\v1.02\Turkcord.exe"` after building the current version.
+
 If a display disappears during capture, select the desired display again. The local file `data/diagnostics/stability.jsonl` keeps up to 64 display-removal and abnormal GPU or renderer events with time, version and call state. It contains no chat text, media or contact names. For a system restart, compare its timestamps with Windows Reliability Monitor and Event Viewer on the affected PC. A hard shutdown may prevent logging.
 
 ## Publish a release
 
-The same repository holds the source and the Windows release. For each release, update `package.json` and `package-lock.json` together, add a dated entry to [CHANGELOG.md](CHANGELOG.md), run the tests, build and check the ZIP, then commit the reviewed changes. Package version `1.0.2` appears as **Turkcord v1.02** on GitHub. The next patch is `1.0.3`, or **Turkcord v1.03**.
+The same repository holds the source and the Windows release. For each release, update `package.json` and `package-lock.json` together, add a dated entry to [CHANGELOG.md](CHANGELOG.md), run the tests, build and check the ZIP, then commit the reviewed changes. Package version `1.0.3` appears as **Turkcord v1.03** on GitHub.
 
 The maintainer runs these commands from a clean `main` branch on the signing computer. The first validates and signs locally. The second pushes the commit and annotated tag, uploads the Windows ZIP and signed `update.json` to a draft, then publishes it after GitHub confirms the file sizes and checksums.
 

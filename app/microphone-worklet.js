@@ -41,4 +41,4 @@ class MicrophoneProcessor extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor('signalhouse-microphone', MicrophoneProcessor);
+registerProcessor('turkcord-microphone', MicrophoneProcessor);

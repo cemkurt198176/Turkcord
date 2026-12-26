@@ -14,7 +14,7 @@ spec = importlib.util.spec_from_file_location('shape_qa', HERE / 'Test-FloatingS
 shape_qa = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(shape_qa)
 floating, qa, board = shape_qa.floating, shape_qa.qa, shape_qa.board
-GRID = 'signalhouse-float-grid'
+GRID = 'turkcord-float-grid'
 DIRECTIONS = ('n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw')
 KEYS = ('x', 'y', 'width', 'height')
 
@@ -145,7 +145,7 @@ def run(exe, report, baseline):
                 report['irregularRegion']=probe['native']
                 feed=floating.tiles(grid)[0]
                 floating.click(grid,'[data-feed="'+feed+'"] [data-float-action=detach]')
-                name=qa.eventually(lambda:next((n for n in floating.child_names(a) if n.startswith('signalhouse-float-tile-')),None),'native detached tile')
+                name=qa.eventually(lambda:next((n for n in floating.child_names(a) if n.startswith('turkcord-float-tile-')),None),'native detached tile')
                 with floating.child(a,name) as tile:
                     tile.wait("!!document.querySelector('.detached-feed video')?.videoWidth")
                     detached={'x':small['x'],'y':small['y'],'width':min(360,small['width']),'height':min(230,small['height'])}

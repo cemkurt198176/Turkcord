@@ -1,5 +1,5 @@
 import { migrateLegacySocial, socialKey } from './legacy-social.mjs';
-const prefix = 'signalhouse.v1.';
+const prefix = 'turkcord.v1.';
 export const defaults = {
   profile: {
     id: 'local',

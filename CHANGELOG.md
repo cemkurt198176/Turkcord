@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.03 — 2026-12-26
+
+- Move saved settings, local attachments and cached file blocks into separate Turkcord storage for each account. The first sign-in checks the copied files before clearing the previous records. Leave the app open while it finishes.
+- Keep account identities and signed message history intact, including conversations with friends still on v1.02.
+- Use Turkcord names for calls, floating windows, whiteboard tools, the microphone processor and desktop sign-in.
+- If an audio or camera device is no longer selected after the update, choose it again in settings.
+
 ## v1.02 — 2026-12-26
 
 - Get the app and its source from the same [Turkcord repository](https://github.com/cemkurt198176/Turkcord). The [Windows ZIP](https://github.com/cemkurt198176/Turkcord/releases/latest/download/Turkcord-Portable-Windows-x64.zip) always points to the latest release.

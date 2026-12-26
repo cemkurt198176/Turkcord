@@ -85,12 +85,12 @@ function receive(service, event) {
 
 async function prepareSpaceCommands(service) {
   const s = service.stored(),
-    catalog = JSON.parse(service.storage.getItem('signalhouse.v1.servers')) || [];
+    catalog = JSON.parse(service.storage.getItem('turkcord.v1.servers')) || [];
   for (const entry of catalog) {
     const spaceId = entry.id,
       room = s.serverInfo[spaceId];
     if (!uuid.test(spaceId) || !room || room.joinedByGrant || (room.owner && room.owner !== 'me')) continue;
-    const owner = JSON.parse(service.storage.getItem('signalhouse.v1.profile'))?.peerId;
+    const owner = JSON.parse(service.storage.getItem('turkcord.v1.profile'))?.peerId;
     let body;
     try {
       body = ownerCatalog(spaceId, entry.name, owner, room);
