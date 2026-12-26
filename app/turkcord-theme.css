@@ -1,0 +1,111 @@
+/* Shared application colors. Presence, device meters, warnings and user artwork have separate roles. */
+:root {
+  --tc-primary: #b95355;
+  --tc-rail-active: #bf5050;
+  --tc-pressed: #c44949;
+  --tc-checked: #cc4444;
+  --tc-primary-hover: #a44245;
+  --tc-on-primary: #fff;
+  --tc-canvas: #211e20;
+  --tc-navigation: #151416;
+  --tc-panel: #282427;
+  --tc-inset: #1b181b;
+  --tc-raised: #332d30;
+  --tc-hover: #3a3235;
+  --tc-line: #443a3e;
+  --tc-control-edge: #86777b;
+  --tc-text: #f7f2f1;
+  --tc-soft: #d3c8ca;
+  --tc-muted: #b4a9ad;
+  --tc-tint: #462b2f;
+  --tc-tint-hover: #563237;
+  --tc-tint-text: #ffb6b3;
+  --tc-link: #f3a5a3;
+  --tc-focus: #f7aeaa;
+  --tc-track: #837378;
+}
+:root[data-settings-theme='light'] {
+  --tc-canvas: #fdfaf9;
+  --tc-navigation: #f2eceb;
+  --tc-panel: #f8f2f1;
+  --tc-inset: #fff;
+  --tc-raised: #e9e1e1;
+  --tc-hover: #e1d6d6;
+  --tc-line: #d4c6c8;
+  --tc-control-edge: #8d767a;
+  --tc-text: #2b2327;
+  --tc-soft: #493e43;
+  --tc-muted: #65575d;
+  --tc-tint: #f6dedc;
+  --tc-tint-hover: #ebcdca;
+  --tc-tint-text: #802f35;
+  --tc-link: #8d343a;
+  --tc-focus: #90363d;
+  --tc-track: #8d767a;
+}
+:root[data-settings-theme='midnight'] {
+  --tc-canvas: #101013;
+  --tc-navigation: #08080b;
+  --tc-panel: #181619;
+  --tc-inset: #111013;
+  --tc-raised: #282327;
+  --tc-hover: #332a2e;
+  --tc-line: #3d3338;
+}
+:root[data-settings-theme='ash'] {
+  --tc-canvas: #403c40;
+  --tc-navigation: #302d30;
+  --tc-panel: #494449;
+  --tc-inset: #363236;
+  --tc-raised: #554f54;
+  --tc-hover: #5d555a;
+  --tc-line: #60565c;
+  --tc-muted: #e0d1d6;
+  --tc-control-edge: #baa3ad;
+}
+:root[data-message-display='compact'] .sh-message:not(.sh-system) {
+  padding-left: 16px;
+  min-height: 0;
+  margin-top: 3px;
+}
+:root[data-message-display='compact'] .sh-author-av {
+  display: none;
+}
+:root[data-message-display='compact'] .sh-message:not(.sh-system) .sh-author {
+  display: inline-flex;
+  gap: 6px;
+  margin-right: 8px;
+}
+:root[data-message-display='compact'] .sh-message:not(.sh-system) .sh-msg-text {
+  display: inline;
+}
+:root[data-high-contrast='true'] {
+  --tc-control-edge: currentColor;
+  --tc-focus: #ffe16b;
+}
+:root[data-high-contrast='true'][data-settings-theme='light'] {
+  --tc-focus: #4a181d;
+}
+.sg-dialog-body .peer-field {
+  display: grid;
+  gap: 0.35rem;
+  margin-block: 0.8rem;
+}
+.sg-dialog-body .peer-field:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.sg-dialog-body .peer-field input[type='checkbox'] {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: none;
+  accent-color: var(--tc-primary);
+}
+.peer-fingerprint {
+  display: block;
+  overflow-wrap: anywhere;
+  user-select: all;
+  margin-block: 0.6rem;
+}

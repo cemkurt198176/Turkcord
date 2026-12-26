@@ -1,0 +1,1166 @@
+import { getPreferences } from './settings-store.js';
+import { peerState } from './embedded-peers.js';
+import { hasDirectoryAdapter } from './rendezvous.js';
+import { openSpaceInvitePicker } from './space-invite.js';
+import { snapshotSpace, instantiateSpace } from './space-templates.js';
+import {
+  getSocialService,
+  saveAttachment,
+  loadAttachment,
+  removeAttachment,
+  attachmentInUse,
+} from './social-service.mjs';
+import { getProfile, listServers, saveServers } from './state.js';
+import { emblemImage } from './brand.js';
+import { readSpaceIcon } from './space-icon.mjs';
+import {
+  memberRoles,
+  serverPermissions,
+  serverCan,
+  assignRole,
+  removeRole,
+  moderateMember,
+  joinServer,
+  recordAudit,
+  createLocalInvite,
+  autoModMatch,
+} from './server-policy.js';
+
+const pages = [
+  ['overview', 'Sunucu Profili'],
+  ['tag', 'Sunucu Etiketi'],
+  ['onboarding', 'Katılım'],
+  ['emoji', 'Emoji'],
+  ['stickers', 'Çıkartmalar'],
+  ['sounds', 'Ses Paneli'],
+  ['members', 'Üyeler'],
+  ['roles', 'Rolleri Yönet'],
+  ['invites', 'Davetler'],
+  ['access', 'Erişim'],
+  ['integrations', 'Entegrasyonlar'],
+  ['moderation', 'Güvenlik Kurulumu'],
+  ['audit', 'Denetim Kaydı'],
+  ['bans', 'Yasaklar'],
+  ['automod', 'AutoMod'],
+  ['community', 'Topluluğu Etkinleştir'],
+  ['template', 'Sunucu Şablonu'],
+];
+const auditNames = {
+  join: 'Sunucuya katıldı',
+  kick: 'Sunucudan atıldı',
+  ban: 'Yasaklandı',
+  unban: 'Yasak kaldırıldı',
+  voiceMute: 'Sunucuda susturuldu',
+  voiceUnmute: 'Sunucuda susturma kaldırıldı',
+  voiceDeafen: 'Sunucuda sağırlaştırıldı',
+  voiceUndeafen: 'Sunucuda sağırlaştırma kaldırıldı',
+  timeout: 'Zaman aşımı uygulandı',
+  untimeout: 'Zaman aşımı kaldırıldı',
+  role: 'Rol düzenlendi',
+  assign: 'Rol atandı',
+  removeRole: 'Rol silindi',
+  quality: 'Ses ve yayın kalitesi kaydedildi',
+  welcome: 'Karşılama ayarları kaydedildi',
+  profile: 'Sunucu profili güncellendi',
+};
+function node(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function button(text, run, cls = 'st-btn') {
+  const b = node('button', cls, text);
+  b.type = 'button';
+  b.onclick = run;
+  return b;
+}
+function textField(value, max = 100) {
+  const i = node('input', 'st-field');
+  i.value = value || '';
+  i.maxLength = max;
+  return i;
+}
+function select(items, value) {
+  const s = node('select', 'st-select');
+  for (const [id, title] of items) {
+    const opt = node('option', null, title);
+    opt.value = id;
+    s.append(opt);
+  }
+  s.value = value ?? items[0]?.[0] ?? '';
+  return s;
+}
+function label(text, control) {
+  const l = node('label', 'sgs-field', text);
+  l.append(control);
+  return l;
+}
+function submit(form, text, run, error) {
+  const b = node('button', 'st-btn st-primary', text);
+  b.type = 'submit';
+  form.append(b);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await run();
+    } catch (ex) {
+      error.textContent = ex.message;
+    }
+  };
+  return b;
+}
+function check(text, initial) {
+  const l = node('label', 'sgs-check'),
+    i = node('input');
+  i.type = 'checkbox';
+  i.checked = Boolean(initial);
+  l.append(i, document.createTextNode(text));
+  return { l, i };
+}
+let openServer = null;
+export function openServerSettings(serverId, { section = 'overview', onClose } = {}) {
+  openServer?.();
+  const service = getSocialService();
+  if (!service.read().serverInfo[serverId]) service.server(serverId);
+  const room = service.read().serverInfo[serverId];
+  if (room.joinedByGrant && room.owner !== 'me') return;
+  const oldFocus = document.activeElement,
+    layer = node('div', 'st-overlay sgs-layer'),
+    box = node('div', 'st-modal sgs-full');
+  const nav = node('nav', 'st-nav'),
+    guildTitle = node('strong', 'sgs-guild'),
+    links = node('div', 'st-sidebar-list');
+  nav.append(guildTitle, links);
+  const main = node('div', 'st-main'),
+    head = node('div', 'st-header'),
+    title = node('strong');
+  const closeButton = button('×', close, 'st-close');
+  closeButton.setAttribute('aria-label', 'Kapat');
+  head.append(title, closeButton);
+  const scroll = node('div', 'st-scroll'),
+    body = node('div', 'st-content sgs-body');
+  scroll.append(body);
+  main.append(head, scroll);
+  box.append(nav, main);
+  box.tabIndex = -1;
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-label', 'Sunucu Ayarları');
+  layer.append(box);
+  const siblings = [...document.body.children].filter((n) => n instanceof HTMLElement && !n.inert);
+  siblings.forEach((n) => (n.inert = true));
+  document.body.append(layer);
+  let page = pages.some(([k]) => k === section) ? section : 'overview',
+    roleId = '',
+    selectedMember = '';
+  const alert = node('p', 'st-error');
+  alert.setAttribute('role', 'alert');
+  let timer = 0,
+    confirmCard = null;
+  const previewUrls = new Set();
+  let previewAudio = null;
+  function clearPreviews() {
+    previewAudio?.pause();
+    previewAudio = null;
+    for (const url of previewUrls) URL.revokeObjectURL(url);
+    previewUrls.clear();
+  }
+  function notify(message) {
+    clearTimeout(timer);
+    alert.textContent = message;
+    timer = setTimeout(() => (alert.textContent = ''), 4000);
+  }
+  function close() {
+    if (!layer.isConnected) return;
+    clearPreviews();
+    clearTimeout(timer);
+    openServer = null;
+    layer.remove();
+    siblings.forEach((n) => (n.inert = false));
+    document.removeEventListener('keydown', keys, true);
+    if (oldFocus instanceof HTMLElement) oldFocus.focus();
+    window.dispatchEvent(new Event('social-change'));
+    onClose?.();
+  }
+  function keys(e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (confirmCard) {
+        confirmCard.remove();
+        confirmCard = null;
+        box.inert = false;
+        box.focus();
+      } else close();
+    }
+    if (e.key === 'Tab') {
+      const list = [
+        ...(confirmCard || box).querySelectorAll('button:not(:disabled),input,select,textarea'),
+      ].filter((n) => n.getClientRects().length);
+      if (!e.shiftKey && document.activeElement === list.at(-1)) {
+        e.preventDefault();
+        list[0]?.focus();
+      }
+      if (e.shiftKey && (document.activeElement === box || document.activeElement === list[0])) {
+        e.preventDefault();
+        list.at(-1)?.focus();
+      }
+    }
+  }
+  function confirm(title, description, action) {
+    const overlay = node('div', 'st-dialog-layer'),
+      d = node('div', 'st-dialog');
+    confirmCard = overlay;
+    box.inert = true;
+    d.setAttribute('role', 'alertdialog');
+    d.setAttribute('aria-modal', 'true');
+    d.setAttribute('aria-label', title);
+    const cancel = button('Vazgeç', () => {
+      overlay.remove();
+      confirmCard = null;
+      box.inert = false;
+      box.focus();
+    });
+    const ok = button(
+      title,
+      () => {
+        overlay.remove();
+        confirmCard = null;
+        box.inert = false;
+        try {
+          action();
+        } catch (e) {
+          notify(e.message);
+        }
+      },
+      'st-btn st-primary'
+    );
+    const actions = node('div', 'st-dialog-actions');
+    actions.append(cancel, ok);
+    d.append(node('h2', null, title), node('p', null, description), actions);
+    overlay.append(d);
+    layer.append(overlay);
+    cancel.focus();
+  }
+  function update(fn) {
+    service.change((s) => {
+      const room = s.serverInfo[serverId];
+      if (!room || (room.joinedByGrant && room.owner !== 'me')) throw Error('Bu sunucuyu yönetme iznin yok.');
+      return fn(room, s);
+    });
+    window.dispatchEvent(new Event('social-change'));
+    window.dispatchEvent(new Event('rendezvous-spaces'));
+  }
+  function group(title) {
+    const g = node('section', 'st-section');
+    g.append(node('h2', null, title));
+    body.append(g);
+    return g;
+  }
+  function line(parent, title, ...items) {
+    const r = node('div', 'st-row'),
+      controls = node('div', 'st-row-controls');
+    controls.append(...items);
+    r.append(node('span', 'st-row-label', title), controls);
+    parent.append(r);
+    return r;
+  }
+  function refresh(keep = true) {
+    const y = keep ? scroll.scrollTop : 0,
+      s = service.read(),
+      srv = s.serverInfo[serverId],
+      meta = listServers().find((g) => g.id === serverId);
+    if (!srv || !meta) {
+      close();
+      return;
+    }
+    clearPreviews();
+    guildTitle.textContent = meta.name;
+    header();
+    body.replaceChildren();
+    body.append(alert);
+    const prev = links.scrollTop;
+    links.replaceChildren();
+    for (const [id, name] of pages)
+      links.append(
+        button(
+          name,
+          () => {
+            page = id;
+            refresh(false);
+          },
+          'st-navitem' + (page === id ? ' st-active' : '')
+        )
+      );
+    links.scrollTop = prev;
+    links.querySelector('.st-active')?.scrollIntoView({ block: 'nearest' });
+    const fn = {
+      overview,
+      roles,
+      members,
+      moderation,
+      onboarding,
+      audit,
+      tag,
+      emoji: assets,
+      stickers: assets,
+      sounds: assets,
+      invites,
+      access: accessPage,
+      integrations,
+      bans,
+      automod,
+      community,
+      template,
+    }[page];
+    fn(s, srv, meta);
+    scroll.scrollTop = y;
+  }
+  function header() {
+    title.textContent = pages.find(([id]) => id === page)?.[1];
+  }
+  function overview(s, srv, meta) {
+    const sec = group('Sunucu Profili'),
+      f = node('form', 'sgs-form'),
+      name = textField(meta.name),
+      desc = node('textarea', 'st-field');
+    name.required = true;
+    desc.maxLength = 1024;
+    desc.value = srv.bio || '';
+    f.append(label('Ad', name), label('Açıklama', desc));
+    sec.append(f);
+    for (const [key, text] of [
+      ['icon', 'Simge'],
+      ['banner', 'Afiş'],
+    ]) {
+      if (/^data:image\//.test(meta[key] || '')) {
+        const img = node('img', 'st-server-preview');
+        img.alt = text;
+        img.src = meta[key];
+        f.append(img);
+      } else if (key === 'icon' && meta.emblem) {
+        const img = emblemImage(meta.emblem);
+        img.classList.add('st-server-preview');
+        img.alt = text;
+        f.append(img);
+      }
+      const file = node('input', 'st-field');
+      file.type = 'file';
+      file.accept = 'image/png,image/jpeg,image/gif,image/webp';
+      file.name = key;
+      f.append(label(text, file));
+      if (meta[key] || (key === 'icon' && meta.emblem)) {
+        const omit = check('Kaldır · ' + text, false);
+        omit.i.name = 'remove-' + key;
+        f.append(omit.l);
+      }
+    }
+    submit(
+      f,
+      'Değişiklikleri Kaydet',
+      async () => {
+        if (!name.value.trim()) throw Error('Bir sunucu adı gir.');
+        const fields = { name: name.value.trim() };
+        for (const field of ['icon', 'banner']) {
+          const file = f.elements.namedItem(field)?.files?.[0];
+          if (f.elements.namedItem('remove-' + field)?.checked) {
+            fields[field] = '';
+            if (field === 'icon') fields.emblem = '';
+            continue;
+          }
+          if (!file) continue;
+          if (field === 'icon') {
+            fields.icon = await readSpaceIcon(file);
+            fields.emblem = '';
+            continue;
+          }
+          if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.type))
+            throw Error('Desteklenen bir görsel biçimi seç.');
+          fields[field] = await new Promise((ok, fail) => {
+            const reader = new FileReader();
+            reader.onload = () => ok(reader.result);
+            reader.onerror = fail;
+            reader.readAsDataURL(file);
+          });
+          const img = new Image();
+          img.src = fields[field];
+          try {
+            await img.decode();
+          } catch {
+            throw Error('Görsel okunamadı.');
+          }
+        }
+        saveServers(listServers().map((g) => (g.id === serverId ? { ...g, ...fields } : g)));
+        update((server) => {
+          server.bio = desc.value.trim();
+          recordAudit(server, 'profile', fields.name);
+        });
+        refresh();
+        notify('Sunucu profili kaydedildi.');
+      },
+      alert
+    );
+    quality(s, srv);
+  }
+  function roles(s, srv) {
+    const section = group('Roller'),
+      search = textField('');
+    search.type = 'search';
+    search.placeholder = 'Rolleri Ara';
+    search.setAttribute('aria-label', 'Rolleri Ara');
+    section.append(
+      search,
+      button('Rol Oluştur', () => {
+        roleId = 'new';
+        refresh();
+      })
+    );
+    const options = [
+      ['@everyone', '@everyone'],
+      ...srv.roles.map((r) => [r.id, r.name]),
+      ['new', 'Yeni Rol'],
+    ];
+    if (!options.some(([k]) => k === roleId)) roleId = '@everyone';
+    const picker = select(options, roleId);
+    picker.onchange = () => {
+      roleId = picker.value;
+      refresh();
+    };
+    section.append(label('Rol', picker));
+    search.oninput = () => {
+      for (const opt of picker.options)
+        opt.hidden =
+          opt.value !== 'new' &&
+          !opt.textContent.toLocaleLowerCase('tr').includes(search.value.toLocaleLowerCase('tr'));
+    };
+    const role = srv.roles.find((r) => r.id === roleId),
+      everyone = roleId === '@everyone',
+      f = node('form', 'sgs-form'),
+      name = textField(role?.name || '');
+    const color = node('input', 'st-color');
+    color.type = 'color';
+    color.value = role?.color || '#b95355';
+    if (!everyone) {
+      name.required = true;
+      f.append(label('Rol Adı', name), label('Rol Rengi', color));
+    }
+    const controls = {};
+    for (const [key, text] of Object.entries(serverPermissions)) {
+      const value = everyone
+        ? (srv.everyone?.[key] ?? ['view', 'send', 'react', 'connect', 'speak', 'stream'].includes(key))
+        : (role?.permissions?.[key] ??
+          (key === 'manageChannels' && role?.manage ? true : undefined) ??
+          srv.everyone?.[key] ??
+          ['view', 'send', 'react', 'connect', 'speak', 'stream'].includes(key));
+      const toggle = check(text, value);
+      controls[key] = toggle.i;
+      f.append(toggle.l);
+    }
+    section.append(f);
+    submit(
+      f,
+      'Rolü Kaydet',
+      () => {
+        const perms = Object.fromEntries(Object.entries(controls).map(([k, input]) => [k, input.checked]));
+        if (!everyone && !name.value.trim()) throw Error('Bir rol adı gir.');
+        update((server) => {
+          if (everyone) server.everyone = perms;
+          else {
+            const id = roleId === 'new' ? crypto.randomUUID() : roleId,
+              newRole = {
+                id,
+                name: name.value.trim(),
+                permissions: perms,
+                manage: perms.manageChannels,
+                color: color.value,
+              };
+            const index = server.roles.findIndex((r) => r.id === id);
+            if (index >= 0) server.roles[index] = newRole;
+            else server.roles.push(newRole);
+            roleId = id;
+          }
+          recordAudit(server, 'role', everyone ? '@everyone' : name.value.trim());
+        });
+        refresh();
+        notify('Rol kaydedildi.');
+      },
+      alert
+    );
+    if (role)
+      section.append(
+        button('Rolü Sil', () =>
+          confirm('Rolü Sil', role.name + ' rolü tüm üye ve kanal atamalarından kaldırılacak.', () => {
+            update((server) => {
+              removeRole(server, role.id);
+              recordAudit(server, 'removeRole', role.name);
+            });
+            roleId = '@everyone';
+            refresh();
+          })
+        )
+      );
+  }
+  function members(s, srv) {
+    const sec = group('Üyeler');
+    if (!srv.members.length) {
+      sec.append(node('p', 'st-help', 'Bu sunucuda başka üye bulunmuyor.'));
+      return;
+    }
+    for (const id of srv.members) {
+      const p = id === 'me' ? getProfile() : s.people[id];
+      if (!p) continue;
+      if (id === (srv.owner || 'me')) {
+        line(sec, p.name, node('span', 'st-value', 'Sunucu sahibi'));
+        continue;
+      }
+      const picker = node('details'),
+        summary = node('summary', 'st-btn'),
+        current = memberRoles(srv, id);
+      summary.textContent = current.map((role) => role.name).join(', ') || '@everyone';
+      picker.append(summary);
+      for (const role of srv.roles) {
+        const choice = check(
+          role.name,
+          current.some((r) => r.id === role.id)
+        );
+        picker.append(choice.l);
+        choice.i.addEventListener('change', () => {
+          update((server) => {
+            const ids = memberRoles(server, id)
+              .map((r) => r.id)
+              .filter((r) => r !== role.id);
+            if (choice.i.checked) ids.push(role.id);
+            assignRole(server, id, ids);
+            summary.textContent =
+              memberRoles(server, id)
+                .map((r) => r.name)
+                .join(', ') || '@everyone';
+            recordAudit(server, 'assign', id);
+          });
+        });
+      }
+      line(
+        sec,
+        p.name,
+        picker,
+        button('İzinleri Gör', () => {
+          selectedMember = id;
+          page = 'moderation';
+          refresh(false);
+        })
+      );
+    }
+  }
+  function moderation(s, srv) {
+    const setup = group('Güvenlik Kurulumu');
+    const verified = select(
+      [
+        ['none', 'Yok'],
+        ['low', 'Düşük'],
+        ['medium', 'Orta'],
+        ['high', 'Yüksek'],
+        ['highest', 'En yüksek'],
+      ],
+      srv.verification || 'none'
+    );
+    verified.setAttribute('aria-label', 'Doğrulama Seviyesi');
+    verified.onchange = () => {
+      update((server) => {
+        server.verification = verified.value;
+        recordAudit(server, 'Doğrulama seviyesi güncellendi', verified.selectedOptions[0].text);
+      });
+      notify('Doğrulama seviyesi kaydedildi.');
+    };
+    line(setup, 'Doğrulama Seviyesi', verified);
+    const sec = group('Üye Yönetimi');
+    if (srv.members.length) {
+      if (!srv.members.includes(selectedMember)) selectedMember = srv.members[0];
+      const id = selectedMember,
+        n = s.people[id]?.name || id,
+        picker = select(
+          srv.members.map((k) => [k, s.people[k]?.name || k]),
+          id
+        );
+      picker.onchange = () => {
+        selectedMember = picker.value;
+        refresh();
+      };
+      sec.append(label('Üye', picker));
+      const timeout = (srv.timeouts?.[id] || 0) > Date.now();
+      if (timeout)
+        line(
+          sec,
+          'Zaman aşımı bitişi',
+          node('span', 'st-value', new Date(srv.timeouts[id]).toLocaleString('tr'))
+        );
+      const duration = select(
+        [
+          [1, '1 dakika'],
+          [5, '5 dakika'],
+          [10, '10 dakika'],
+          [60, '1 saat'],
+          [1440, '1 gün'],
+          [10080, '1 hafta'],
+        ],
+        10
+      );
+      duration.setAttribute('aria-label', 'Zaman aşımı süresi');
+      line(
+        sec,
+        'Zaman Aşımı',
+        ...(timeout ? [] : [duration]),
+        button(timeout ? 'Kaldır' : 'Uygula', () => {
+          update((server) =>
+            moderateMember(server, id, timeout ? 'untimeout' : 'timeout', Number(duration.value))
+          );
+          refresh();
+        })
+      );
+      for (const [action, text] of [
+        ['kick', 'Sunucudan At'],
+        ['ban', 'Yasakla'],
+      ])
+        line(
+          sec,
+          text,
+          button(text, () =>
+            confirm(text, n + ' için bu moderasyon işlemi uygulanacak.', () => {
+              update((server) => moderateMember(server, id, action));
+              refresh();
+            })
+          )
+        );
+      const ch = select(
+          srv.channels.map((c) => [c.id, c.name]),
+          srv.channels[0]?.id
+        ),
+        result = node('div', 'sgs-perms');
+      ch.setAttribute('aria-label', 'Kanal');
+      const sync = () => {
+        result.replaceChildren();
+        for (const [k, l] of Object.entries(serverPermissions))
+          line(
+            result,
+            l,
+            node('span', 'st-value', serverCan(srv, id, k, ch.value) ? 'İzin verildi' : 'İzin yok')
+          );
+      };
+      sec.append(label('Geçerli Kanal İzinleri', ch), result);
+      ch.onchange = sync;
+      sync();
+    }
+  }
+  function bans(s, srv) {
+    const bans = group('Yasaklar');
+    bans.append(node('p', 'st-help', (srv.bans?.length || 0) + ' yasaklı kullanıcı'));
+    for (const id of srv.bans || [])
+      line(
+        bans,
+        s.people[id]?.name || id,
+        button('Yasağı Kaldır', () => {
+          update((server) => moderateMember(server, id, 'unban'));
+          refresh();
+        })
+      );
+  }
+  function onboarding(s, srv) {
+    const sec = group('Katılım'),
+      f = node('form', 'sgs-form'),
+      w = srv.welcome || {},
+      enabled = check('Yeni üyeleri karşıla', w.enabled);
+    const channels = srv.channels
+        .filter((c) => ['text', 'announcement'].includes(c.type))
+        .map((c) => [c.id, c.name]),
+      ch = select(channels, w.channel || channels[0]?.[0]);
+    const safeRoles = srv.roles.filter(
+      (r) => !r.manage && !['manageChannels', 'manageMessages', 'moderate'].some((p) => r.permissions?.[p])
+    );
+    const role = select([['', '@everyone'], ...safeRoles.map((r) => [r.id, r.name])], w.role || ''),
+      msg = node('textarea', 'st-field');
+    msg.maxLength = 400;
+    msg.value = w.message ?? 'Hoş geldin, {üye}!';
+    f.append(
+      enabled.l,
+      label('Karşılama Kanalı', ch),
+      label('Başlangıç Rolü', role),
+      label('Karşılama Mesajı', msg)
+    );
+    sec.append(f);
+    submit(
+      f,
+      'Değişiklikleri Kaydet',
+      () => {
+        if (enabled.i.checked && !ch.value) throw Error('Önce bir metin kanalı oluştur.');
+        update((server) => {
+          server.welcome = {
+            enabled: enabled.i.checked,
+            channel: ch.value,
+            role: role.value,
+            message: msg.value.trim(),
+          };
+          recordAudit(server, 'welcome', ch.selectedOptions[0]?.text || '');
+        });
+        notify('Katılım ayarları kaydedildi.');
+      },
+      alert
+    );
+  }
+  function quality(s, srv) {
+    const section = group('Ses ve Yayın Kalitesi'),
+      f = node('form', 'sgs-form'),
+      prefs = srv.quality || {};
+    const limits = (values, unit, saved) =>
+      select([[0, 'Sınır yok'], ...values.map((x) => [x, x + unit])], saved ?? 0);
+    const bitrate = limits([24, 32, 48, 64, 96, 128, 256, 384], ' kbps', prefs.bitrateKbps),
+      height = limits([480, 720, 1080, 1440, 2160], 'p', prefs.height),
+      fps = limits([15, 30, 60], ' FPS', prefs.fps);
+    bitrate.name = 'bitrateKbps';
+    height.name = 'height';
+    fps.name = 'fps';
+    f.append(label('Ses Bit Hızı', bitrate), label('Yayın Çözünürlüğü', height), label('Kare Hızı', fps));
+    section.append(f);
+    submit(
+      f,
+      'Değişiklikleri Kaydet',
+      () => {
+        update((server) => {
+          server.quality = { bitrateKbps: +bitrate.value, height: +height.value, fps: +fps.value };
+          recordAudit(
+            server,
+            'quality',
+            [bitrate, height, fps].map((s) => s.selectedOptions[0].textContent).join(' / ')
+          );
+        });
+        notify('Kalite tercihleri kaydedildi.');
+      },
+      alert
+    );
+  }
+  function tag(s, srv) {
+    const sec = group('Sunucu Etiketi'),
+      f = node('form', 'sgs-form'),
+      t = textField(srv.tag || '', 4);
+    f.append(label('Etiket', t));
+    sec.append(f);
+    submit(
+      f,
+      'Değişiklikleri Kaydet',
+      () => {
+        update((server) => {
+          server.tag = t.value.trim();
+          recordAudit(server, 'Sunucu etiketi güncellendi', server.tag);
+        });
+        refresh();
+        notify('Sunucu etiketi kaydedildi.');
+      },
+      alert
+    );
+    if (srv.tag) line(sec, 'Önizleme', node('strong', 'st-value', srv.tag));
+  }
+  function assets(s, srv) {
+    const kind = page,
+      dict = {
+        emoji: ['Emoji', 'Emoji Yükle'],
+        stickers: ['Çıkartmalar', 'Çıkartma Yükle'],
+        sounds: ['Ses Paneli', 'Ses Yükle'],
+      };
+    const audio = kind === 'sounds',
+      [heading, upload] = dict[kind],
+      sec = group(heading),
+      f = node('form', 'sgs-form');
+    const name = textField('', 40),
+      file = node('input', 'st-field');
+    name.required = true;
+    file.type = 'file';
+    file.required = true;
+    file.accept = audio ? 'audio/*' : 'image/png,image/jpeg,image/gif,image/webp';
+    f.append(label('Ad', name), label('Dosya', file));
+    sec.append(f);
+    const save = submit(
+      f,
+      upload,
+      async () => {
+        if (save.disabled) return;
+        const title = name.value.trim(),
+          blob = file.files[0];
+        if (!title || !blob) throw Error('Ad ve dosya seç.');
+        if (
+          audio
+            ? !blob.type.startsWith('audio/')
+            : !['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(blob.type)
+        )
+          throw Error('Desteklenen bir dosya türü seç.');
+        save.disabled = true;
+        try {
+          const attachment = await saveAttachment(blob);
+          try {
+            update((server) => {
+              server.assets ??= {};
+              (server.assets[kind] ??= []).push({ id: crypto.randomUUID(), name: title, attachment });
+              recordAudit(server, 'Öğe yüklendi', title);
+            });
+          } catch (e) {
+            await removeAttachment(attachment.key);
+            throw e;
+          }
+        } finally {
+          save.disabled = false;
+        }
+        refresh();
+        notify('Dosya kaydedildi.');
+      },
+      alert
+    );
+    for (const asset of srv.assets?.[kind] || []) {
+      const inline = node('div', 'sgs-asset'),
+        preview = button(audio ? 'Dinle' : 'Önizleme', async () => {
+          try {
+            const bytes = await loadAttachment(asset.attachment.key);
+            if (!bytes) throw Error('Dosya bulunamadı.');
+            if (!inline.isConnected) return;
+            const url = URL.createObjectURL(bytes);
+            previewUrls.add(url);
+            if (audio) {
+              previewAudio?.pause();
+              previewAudio = new Audio(url);
+              await previewAudio.play();
+            } else {
+              const img = node('img', 'sgs-preview');
+              img.alt = asset.name;
+              img.src = url;
+              inline.replaceChildren(img);
+            }
+          } catch (e) {
+            notify(e.message);
+          }
+        });
+      const remove = button('Kaldır', () =>
+        confirm('Öğeyi Kaldır', asset.name + ' sunucu koleksiyonundan kaldırılacak.', () => {
+          update((server) => {
+            server.assets[kind] = server.assets[kind].filter((a) => a.id !== asset.id);
+            recordAudit(server, 'Öğe kaldırıldı', asset.name);
+          });
+          if (!attachmentInUse(service.read(), asset.attachment.key))
+            void removeAttachment(asset.attachment.key).catch(() => notify('Dosya depodan kaldırılamadı.'));
+          refresh();
+        })
+      );
+      line(sec, asset.name, preview, remove);
+      sec.append(inline);
+    }
+  }
+  function invites(s, srv) {
+    const sec = group('Davetler'),
+      f = node('form', 'sgs-form');
+    line(
+      sec,
+      'Davetler',
+      button(srv.invitesPaused ? 'Davetleri Sürdür' : 'Davetleri Duraklat', () => {
+        update((server) => (server.invitesPaused = !server.invitesPaused));
+        refresh();
+      })
+    );
+    if (peerState() && !hasDirectoryAdapter()) {
+      const create = button(
+        'Davet Oluştur',
+        () => {
+          close();
+          openSpaceInvitePicker(serverId);
+        },
+        'st-btn st-primary'
+      );
+      create.disabled = !!srv.invitesPaused;
+      sec.append(
+        create,
+        node(
+          'p',
+          'st-help',
+          'Kişisel davetler arkadaşının alan izinlerine bağlıdır. Kısa bağlantıyı veya çevrimdışı bağlantıyı paylaşabilirsin.'
+        )
+      );
+      return;
+    }
+    const duration = select(
+        [
+          [60, '1 saat'],
+          [1440, '1 gün'],
+          [10080, '7 gün'],
+          [0, 'Süresiz'],
+        ],
+        1440
+      ),
+      uses = select(
+        [
+          [0, 'Sınırsız'],
+          [1, '1'],
+          [5, '5'],
+          [10, '10'],
+        ],
+        0
+      );
+    f.append(label('Davet Süresi', duration), label('Kullanım Sınırı', uses));
+    sec.append(f);
+    submit(
+      f,
+      'Davet Oluştur',
+      () => {
+        update((server) => createLocalInvite(server, { minutes: +duration.value, maxUses: +uses.value }));
+        refresh();
+      },
+      alert
+    ).disabled = !!srv.invitesPaused;
+    for (const invite of srv.invites || []) {
+      const prefs = getPreferences(),
+        hidden = prefs.streamer && prefs.streamerHideInvites;
+      const code = node('code', 'st-value', hidden ? '••••••••' : invite.id);
+      line(
+        sec,
+        invite.uses + ' kullanım',
+        code,
+        button('Kopyala', async () => {
+          try {
+            await navigator.clipboard.writeText(invite.id);
+            notify('Davet kodu kopyalandı.');
+          } catch {
+            notify('Davet kodu kopyalanamadı.');
+          }
+        }),
+        button('İptal Et', () => {
+          update((server) => (server.invites = server.invites.filter((i) => i.id !== invite.id)));
+          refresh();
+        })
+      );
+    }
+  }
+  function accessPage(s, srv) {
+    const sec = group('Erişim'),
+      f = node('form', 'sgs-form');
+    const mode = select(
+      [
+        ['invite', 'Davet ile'],
+        ['review', 'Başvuru ile'],
+      ],
+      srv.admission || 'invite'
+    );
+    f.append(label('Üye Katılımı', mode));
+    sec.append(f);
+    submit(
+      f,
+      'Değişiklikleri Kaydet',
+      () => {
+        update((server) => {
+          server.admission = mode.value;
+          recordAudit(server, 'Erişim ayarları güncellendi', mode.selectedOptions[0].text);
+        });
+        refresh();
+      },
+      alert
+    );
+    if (srv.admission !== 'review') return;
+    const pending = srv.applications || [];
+    for (const id of pending)
+      line(
+        sec,
+        s.people[id]?.name || id,
+        ...[
+          ['Kabul Et', true],
+          ['Reddet', false],
+        ].map(([title, accept]) =>
+          button(title, () => {
+            update((server, state) => {
+              if (accept) joinServer(state, serverId, id);
+              server.applications = server.applications.filter((v) => v !== id);
+              recordAudit(server, accept ? 'Başvuru onaylandı' : 'Başvuru reddedildi', id);
+            });
+            refresh();
+          })
+        )
+      );
+  }
+  function integrations(s, srv) {
+    const sec = group('Entegrasyonlar'),
+      f = node('form', 'sgs-form'),
+      name = textField('', 60);
+    name.required = true;
+    const channels = srv.channels.filter((c) => ['text', 'announcement'].includes(c.type));
+    const channel = select(
+      channels.map((c) => [c.id, c.name]),
+      channels[0]?.id
+    );
+    f.append(label('Yerel Entegrasyon Adı', name), label('Bildirim Kanalı', channel));
+    sec.append(f);
+    submit(
+      f,
+      'Entegrasyon Ekle',
+      () => {
+        if (!name.value.trim() || !channel.value) throw Error('Bir ad ve metin kanalı seç.');
+        update((server) => {
+          (server.integrations ??= []).push({
+            id: crypto.randomUUID(),
+            name: name.value.trim(),
+            channel: channel.value,
+          });
+          recordAudit(server, 'Entegrasyon eklendi', name.value.trim());
+        });
+        refresh();
+      },
+      alert
+    );
+    for (const integration of srv.integrations || [])
+      line(
+        sec,
+        integration.name,
+        button('Kaldır', () => {
+          update(
+            (server) =>
+              (server.integrations = server.integrations.filter((item) => item.id !== integration.id))
+          );
+          refresh();
+        })
+      );
+  }
+  function automod(s, srv) {
+    const sec = group('AutoMod'),
+      f = node('form', 'sgs-form'),
+      enabled = check('Anahtar kelime kuralını etkinleştir', srv.autoMod?.enabled);
+    const words = node('textarea', 'st-field');
+    words.value = (srv.autoMod?.words || []).join('\n');
+    words.maxLength = 2000;
+    f.append(enabled.l, label('Engellenecek kelimeler (her satıra bir tane)', words));
+    sec.append(f);
+    submit(
+      f,
+      'Kuralı Kaydet',
+      () => {
+        const terms = [
+          ...new Set(
+            words.value
+              .split(/\r?\n/)
+              .map((x) => x.trim())
+              .filter(Boolean)
+          ),
+        ];
+        if (enabled.i.checked && !terms.length) throw Error('En az bir kelime gir.');
+        update((server) => {
+          server.autoMod = { enabled: enabled.i.checked, words: terms };
+          recordAudit(server, 'AutoMod kuralı güncellendi', terms.length + ' kelime');
+        });
+        refresh();
+      },
+      alert
+    );
+    const test = textField('', 500),
+      result = node('output', 'st-value');
+    sec.append(label('Kuralı Dene', test), result);
+    test.oninput = () => {
+      result.textContent = test.value
+        ? autoModMatch(srv, test.value, 'fixture')
+          ? 'Mesaj engellenecek'
+          : 'Mesaja izin verilecek'
+        : '';
+    };
+  }
+  function community(s, srv) {
+    const sec = group('Topluluğu Etkinleştir'),
+      f = node('form', 'sgs-form'),
+      enabled = check('Topluluk sunucusu', srv.community?.enabled);
+    const candidates = srv.channels
+        .filter((c) => ['text', 'announcement'].includes(c.type))
+        .map((c) => [c.id, c.name]),
+      rules = select(candidates, srv.community?.rules || candidates[0]?.[0]),
+      news = select(candidates, srv.community?.news || candidates.at(-1)?.[0]);
+    f.append(enabled.l, label('Kurallar Kanalı', rules), label('Topluluk Güncellemeleri Kanalı', news));
+    sec.append(f);
+    submit(
+      f,
+      'Değişiklikleri Kaydet',
+      () => {
+        if (enabled.i.checked && (!rules.value || !news.value)) throw Error('Bir metin kanalı oluştur.');
+        update((server) => {
+          server.community = { enabled: enabled.i.checked, rules: rules.value, news: news.value };
+          recordAudit(server, 'Topluluk ayarı güncellendi', enabled.i.checked ? 'Etkin' : 'Kapalı');
+        });
+        refresh();
+      },
+      alert
+    );
+    if (srv.community?.enabled) line(sec, 'Topluluk Durumu', node('span', 'st-value', 'Etkin'));
+  }
+  function template(s, srv, meta) {
+    const sec = group('Sunucu Şablonu'),
+      f = node('form', 'sgs-form'),
+      name = textField(meta.name + ' Şablonu');
+    name.required = true;
+    f.append(label('Şablon Adı', name));
+    sec.append(f);
+    submit(
+      f,
+      'Şablon Oluştur',
+      () => {
+        if (!name.value.trim()) throw Error('Bir ad gir.');
+        update((server) => {
+          server.template = { name: name.value.trim(), ...snapshotSpace(server) };
+          recordAudit(server, 'Şablon oluşturuldu', name.value.trim());
+        });
+        refresh();
+      },
+      alert
+    );
+    const t = srv.template;
+    if (!t) return;
+    const use = node('form', 'sgs-form'),
+      target = textField(t.name);
+    target.required = true;
+    use.append(label('Yeni Sunucu Adı', target));
+    sec.append(use);
+    submit(
+      use,
+      'Şablondan Sunucu Oluştur',
+      () => {
+        if (!target.value.trim()) throw Error('Bir ad gir.');
+        const id = crypto.randomUUID(),
+          record = { id, name: target.value.trim(), color: meta.color, icon: '' };
+        service.change((state) => (state.serverInfo[id] = instantiateSpace(t)));
+        try {
+          saveServers([...listServers(), record]);
+        } catch (e) {
+          service.change((state) => {
+            delete state.serverInfo[id];
+          });
+          throw e;
+        }
+        notify('Yeni sunucu oluşturuldu.');
+      },
+      alert
+    );
+    line(
+      sec,
+      t.name,
+      node('span', 'st-value', t.channels.length + ' kanal · ' + t.roles.length + ' rol'),
+      button('Şablonu Kaldır', () => {
+        update((server) => delete server.template);
+        refresh();
+      })
+    );
+  }
+  function audit(s, srv) {
+    const g = group('Denetim Kaydı');
+    for (const e of srv.audit || [])
+      line(
+        g,
+        auditNames[e.event] || e.event,
+        node('span', 'st-value', s.people[e.subject]?.name || e.subject),
+        node('time', 'st-help', new Date(e.at).toLocaleString('tr'))
+      );
+    if (!srv.audit?.length) g.append(node('p', 'st-help', 'Henüz bir yönetim işlemi yok.'));
+  }
+  openServer = close;
+  document.addEventListener('keydown', keys, true);
+  layer.onmousedown = (e) => {
+    if (e.target === layer) close();
+  };
+  refresh(false);
+  box.focus();
+  return close;
+}

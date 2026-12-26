@@ -1,0 +1,5 @@
+{
+  "name": "libsodium",
+  "private": true,
+  "exports": "./libsodium.cjs"
+}

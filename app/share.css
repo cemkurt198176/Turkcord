@@ -1,0 +1,213 @@
+/* Quality controls shared by the source picker and the running stream. */
+.share-picker .share-tabs-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.share-source-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  gap: 16px;
+}
+.share-grid::-webkit-scrollbar {
+  width: 10px;
+}
+.share-grid::-webkit-scrollbar-thumb {
+  background: var(--tc-muted);
+  border: 2px solid var(--tc-panel);
+  border-radius: 6px;
+}
+.share-source-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.share-pages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.share-pages[hidden] {
+  display: none;
+}
+.share-pages .sg-action {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+}
+.share-pages .sg-action:first-child .sg-icon {
+  transform: rotate(180deg);
+}
+.share-pages [aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+.share-page-number {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--tc-muted);
+}
+@media (max-width: 620px) {
+  .share-source-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .share-picker > .sg-dialog-body {
+    padding: 14px;
+  }
+  .share-picker .share-foot {
+    flex-wrap: wrap;
+  }
+}
+.share-tabs-bar .share-tabs {
+  flex: 1;
+}
+.share-picker .sg-dialog-head {
+  visibility: hidden;
+}
+.share-picker .stream-quality-controls {
+  flex: none;
+}
+.stream-quality-controls .share-foot {
+  padding: 14px 0 0;
+  gap: 12px;
+}
+.stream-summary {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  color: var(--tc-text);
+}
+.stream-summary strong {
+  font-size: 15px;
+}
+.stream-summary .share-feedback,
+.stream-metrics,
+.stream-room-limit {
+  color: var(--tc-muted);
+  font-size: 13px;
+}
+.stream-quality-controls .share-quality {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+.stream-quality-controls .share-quality button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.stream-quality-panel {
+  background: var(--tc-inset);
+  color: var(--tc-text);
+  border: 1px solid var(--tc-line);
+  border-radius: 11px;
+  margin-top: 12px;
+  padding: 14px;
+  max-height: min(37vh, 320px);
+  overflow: auto;
+}
+.stream-quality-panel[hidden],
+.stream-audio-option[hidden],
+.stream-error:empty {
+  display: none;
+}
+.stream-choice-group {
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.stream-choice-group legend {
+  padding: 0 0 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.stream-choices {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.stream-choice {
+  position: relative;
+  flex: 1 1 auto;
+  margin: 0;
+  cursor: pointer;
+}
+.stream-choice input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.stream-choice span {
+  display: block;
+  text-align: center;
+  font-size: 14px;
+  padding: 7px 10px;
+  border-radius: 5px;
+  background: var(--tc-panel);
+  color: var(--tc-soft);
+  border: 1px solid transparent;
+}
+.stream-choice input:checked + span {
+  color: var(--tc-on-primary);
+  background: var(--tc-primary-hover);
+}
+.stream-choice input:focus-visible + span {
+  outline: 2px solid var(--tc-text);
+  outline-offset: 1px;
+}
+.stream-choice input:disabled + span {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.stream-room-limit {
+  display: block;
+  margin-bottom: 8px;
+}
+.stream-audio-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.stream-audio-option input {
+  width: auto;
+  accent-color: var(--tc-primary);
+}
+.stream-error {
+  color: var(--tc-text);
+  font-size: 14px;
+  margin: 8px 0 0;
+}
+.live-stream-quality {
+  width: min(490px, 92vw);
+}
+.live-stream-quality .sg-dialog-body {
+  overflow: auto;
+}
+.live-stream-quality .share-foot {
+  padding: 0;
+}
+.live-stream-quality .stream-quality-panel {
+  max-height: none;
+}
+.stream-metrics {
+  display: grid;
+  gap: 3px;
+  margin-top: 12px;
+  max-height: 6em;
+  overflow: auto;
+}
+.stream-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}

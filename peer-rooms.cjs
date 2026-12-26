@@ -1,0 +1,578 @@
+// A room policy is signed by its owner. Membership changes and a recipient’s
+// decision to join are separate events that can arrive in either order.
+
+'use strict';
+const { DatabaseSync } = require('node:sqlite');
+const { sign, verify } = require('node:crypto');
+const { endpoint, digest, publicKey, actor, eventKey } = require('./peer-contract.cjs');
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const segment = /^[a-zA-Z0-9_-]{1,100}$/;
+const kinds = new Set(['group', 'text', 'announcement', 'voice', 'stage', 'video', 'forum', 'thread']);
+const PERMANENT = Number.MAX_SAFE_INTEGER;
+const ARCHIVE_LIMIT = 128;
+const { RoomProofs, cleanAnchors, stableAnchors, writerId } = require('./peer-room-proofs.cjs');
+const { cleanAppearanceFields, cleanSpaceAppearance, newestAppearance } = require('./app/space-icon.mjs');
+function check(ok) {
+  if (!ok) throw Error('Geçersiz alan üyeliği veya izin belgesi.');
+}
+function roomId(owner, source) {
+  const h = digest('turkcord.room.v1/' + owner + '/' + source);
+  return [h.slice(0, 8), h.slice(8, 12), '8' + h.slice(13, 16), 'b' + h.slice(17, 20), h.slice(20, 32)].join(
+    '-'
+  );
+}
+function clean(p) {
+  check(
+    p?.v === 1 && endpoint(p.owner) && uuid.test(p.source) && segment.test(p.channel) && kinds.has(p.type)
+  );
+  check(
+    typeof p.title === 'string' && p.title.length <= 100 && typeof p.name === 'string' && p.name.length <= 100
+  );
+  check(Number.isSafeInteger(p.rev) && p.rev > 0 && Number.isSafeInteger(p.until) && p.until === PERMANENT);
+  check(Array.isArray(p.members) && p.members.length <= 64);
+  const seen = new Set();
+  const members = p.members
+    .map((pair) => {
+      check(
+        Array.isArray(pair) &&
+          pair.length === 2 &&
+          endpoint(pair[0]) &&
+          !seen.has(pair[0]) &&
+          Number.isInteger(pair[1]) &&
+          pair[1] >= 0 &&
+          pair[1] <= 255
+      );
+      seen.add(pair[0]);
+      return [...pair];
+    })
+    .sort((a, b) => a[0].localeCompare(b[0]));
+  const result = {
+    v: 1,
+    owner: p.owner,
+    source: p.source,
+    channel: p.channel,
+    type: p.type,
+    title: p.title,
+    name: p.name,
+    rev: p.rev,
+    until: p.until,
+    members,
+  };
+  if (p.appearance !== undefined) {
+    check(p.type !== 'group' && !p.revoked);
+    result.appearance = cleanSpaceAppearance(p.appearance);
+  }
+  if (p.archive !== undefined) {
+    check(Array.isArray(p.archive) && p.archive.length <= ARCHIVE_LIMIT && !p.revoked);
+    const seen = new Set();
+    result.archive = p.archive.map((entry) => {
+      check(
+        Array.isArray(entry) &&
+          entry.length === 3 &&
+          typeof entry[0] === 'string' &&
+          uuid.test(entry[0]) &&
+          Number.isSafeInteger(entry[1]) &&
+          entry[1] > 0 &&
+          typeof entry[2] === 'string' &&
+          /^[a-zA-Z0-9+/]{86}==$/.test(entry[2])
+      );
+      const key = entry[0] + '/' + entry[1];
+      check(!seen.has(key));
+      seen.add(key);
+      return [...entry];
+    });
+  }
+  if (p.anchors !== undefined) {
+    check(!p.revoked);
+    result.anchors = cleanAnchors(p.anchors);
+  }
+  if (p.revoked !== undefined) {
+    check(endpoint(p.revoked) && p.members.length === 0 && p.title === '' && p.name === '');
+    result.revoked = p.revoked;
+  }
+  return result;
+}
+function bytes(p) {
+  return Buffer.from('turkcord.membership.v1\n' + JSON.stringify(p));
+}
+function scope(p) {
+  const id = roomId(p.owner, p.source);
+  return p.type === 'group' ? 'dm/ng.' + id : 'server/' + id + '/' + p.channel;
+}
+function localScope(p, self) {
+  if (p.owner !== self) return scope(p);
+  return p.type === 'group' ? 'dm/' + p.source : 'server/' + p.source + '/' + p.channel;
+}
+function signedPolicy(doc) {
+  const p = clean(doc?.policy);
+  check(
+    typeof doc.signature === 'string' &&
+      doc.signature.length === 88 &&
+      verify(null, bytes(p), publicKey(p.owner), Buffer.from(doc.signature, 'base64'))
+  );
+  return p;
+}
+function carrierBytes(p, carrier) {
+  return Buffer.from(JSON.stringify(['turkcord.room.carrier.v1', scope(p), p.rev, carrier]));
+}
+function checkCarrier(p, carrier, sig) {
+  check(
+    endpoint(carrier) &&
+      typeof sig === 'string' &&
+      sig.length === 88 &&
+      verify(null, carrierBytes(p, carrier), publicKey(p.owner), Buffer.from(sig, 'base64'))
+  );
+}
+function present(p, id) {
+  return p?.members.some(([member]) => member === id);
+}
+function positive(p, id) {
+  return p?.members.some(([member, rights]) => member === id && rights > 0);
+}
+class RoomStore {
+  constructor(file, ledger, history = null) {
+    this.ledger = ledger;
+    this.history = history;
+    this.db = new DatabaseSync(file);
+    this.page = new Map();
+    this.db.exec(
+      'PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=3000; PRAGMA max_page_count=65536; CREATE TABLE IF NOT EXISTS rooms(scope TEXT PRIMARY KEY,doc TEXT NOT NULL,accepted INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS deliveries(peer TEXT,scope TEXT,doc TEXT NOT NULL,PRIMARY KEY(peer,scope));'
+    );
+    this.proofs = new RoomProofs(this);
+    this.participation = new Participation(this);
+    this.reload();
+  }
+  reload() {
+    this.rows = new Map();
+    this.local = new Map();
+    for (const row of this.db.prepare('SELECT * FROM rooms').all()) {
+      const doc = JSON.parse(row.doc),
+        r = {
+          ...doc,
+          accepted: !!row.accepted,
+          local: localScope(doc.policy, this.ledger.id),
+          scope: row.scope,
+        };
+      this.rows.set(row.scope, r);
+      this.local.set(r.local, r);
+    }
+  }
+  save(doc, accepted) {
+    this.proofs.observe(scope(doc.policy), doc.policy.anchors);
+    this.db
+      .prepare('INSERT OR REPLACE INTO rooms VALUES(?,?,?)')
+      .run(scope(doc.policy), JSON.stringify(doc), Number(Boolean(accepted)));
+  }
+  historical(row, event, blocked = () => false) {
+    if (this.proofs.allowed(row, event, blocked)) return true;
+    if (!row?.accepted || row.policy.until <= Date.now() || event?.scope !== row.scope) return false;
+    // Previously issued snapshots can still carry individually signed event permits.
+    if (
+      !row.policy.archive?.some(
+        ([origin, seq, sig]) => origin === event.origin && seq === event.seq && sig === event.signature
+      )
+    )
+      return false;
+    const id = writerId(event);
+    return Boolean(id && !blocked(id));
+  }
+  proofNeed(row, events, blocked) {
+    return this.proofs.need(row, events, blocked);
+  }
+  proofPage(row, request, blocked) {
+    return this.proofs.page(row, request, blocked);
+  }
+  receiveProof(row, page, blocked) {
+    return this.proofs.receive(row, page, blocked);
+  }
+  publish({ source, channel, type, title, name, members, appearance }) {
+    check(uuid.test(source) && Array.isArray(members));
+    const owner = this.ledger.id,
+      now = Date.now();
+    let visual;
+    if (type === 'group') check(appearance === undefined);
+    else {
+      for (const row of this.rows.values())
+        if (row.policy.owner === owner && row.policy.source === source && row.policy.type !== 'group')
+          visual = newestAppearance(visual, row.policy.appearance);
+      if (appearance !== undefined) {
+        const requested = cleanAppearanceFields(appearance);
+        if (!visual || JSON.stringify(requested) !== JSON.stringify(cleanAppearanceFields(visual)))
+          visual = { rev: (visual?.rev || 0) + 1, ...requested };
+      }
+    }
+    const p = clean({
+      v: 1,
+      owner,
+      source,
+      channel,
+      type,
+      title,
+      name,
+      members,
+      rev: 1,
+      until: PERMANENT,
+      ...(visual ? { appearance: visual } : {}),
+    });
+    check(p.members.some(([id, rights]) => id === owner && rights === 63));
+    const key = scope(p),
+      prior = this.rows.get(key)?.policy;
+    if (
+      prior &&
+      prior.until > now + 86400000 &&
+      JSON.stringify({ ...prior, rev: 1, until: 0, archive: undefined, anchors: undefined }) ===
+        JSON.stringify({ ...p, until: 0 })
+    )
+      return;
+    if (!prior) check(this.rows.size < 2048);
+    p.rev = (prior?.rev || 0) + 1;
+    if (prior?.archive?.length) p.archive = prior.archive;
+    const anchors = this.proofs.checkpoint(key, prior, p);
+    if (anchors.length) p.anchors = anchors;
+    const seal = (policy) => ({
+      policy,
+      signature: sign(null, bytes(policy), this.ledger.signingKey()).toString('base64'),
+    });
+    const doc = seal(p),
+      { archive: oldPermits, anchors: oldAnchors, appearance: oldAppearance, ...masked } = p;
+    // Include former members so that withdrawing access also wakes delivery.
+    const recipients = new Set([...(prior?.members || []), ...p.members].map(([id]) => id));
+    recipients.delete(owner);
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.save(doc, true);
+      const withdrawn = new Map();
+      for (const id of recipients)
+        if (!present(p, id))
+          withdrawn.set(id, seal({ ...masked, title: '', name: '', members: [], revoked: id }));
+      for (const id of recipients) {
+        if (!present(p, id)) {
+          this.enqueue(id, key, withdrawn.get(id));
+          continue;
+        }
+        let forwards = [];
+        if (positive(prior, id) && positive(p, id)) {
+          // Preserve still-pending withdrawals when a newer policy overtakes a queued update.
+          const previous = this.delivery(id, key);
+          forwards = (previous?.forward || []).filter(
+            (f) => !present(p, f.policy.revoked) && !withdrawn.has(f.policy.revoked)
+          );
+          if (withdrawn.size) {
+            const carrier = sign(null, carrierBytes(p, id), this.ledger.signingKey()).toString('base64');
+            forwards.push(...[...withdrawn.values()].map((item) => ({ ...item, carrier })));
+          }
+        }
+        this.enqueue(id, key, forwards.length ? { ...doc, forward: forwards.slice(-64) } : doc);
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+    this.reload();
+    return recipients;
+  }
+  accept(id) {
+    this.choose(id, true);
+  }
+  leave(id) {
+    this.choose(id, false);
+  }
+  // Called only after verification of the signed recipient envelope and its expiry.
+  importInvitation(owner, id, choice, docs) {
+    const self = this.ledger.id,
+      existing = this.participation.get(id, self);
+    check(this.ledger.trusted(owner) && docs.length > 0 && docs.length <= 32);
+    if (existing && existing.state !== 'joined' && choice < existing.seq)
+      throw Error('Bu davetten sonra alandan ayrıldın veya daveti reddettin. Yeni bir davet iste.');
+    const seen = new Set(),
+      updates = [];
+    let additions = 0;
+    for (const doc of docs) {
+      const p = signedPolicy(doc),
+        key = scope(p),
+        prior = this.rows.get(key);
+      check(
+        p.owner === owner &&
+          roomId(owner, p.source) === id &&
+          p.type !== 'group' &&
+          !p.revoked &&
+          present(p, self) &&
+          p.members.some(([who, rights]) => who === owner && rights === 63) &&
+          !seen.has(key)
+      );
+      seen.add(key);
+      let effective = { policy: p, signature: doc.signature };
+      if (prior) {
+        if (prior.policy.rev === p.rev) check(prior.signature === doc.signature);
+        if (prior.policy.rev >= p.rev) {
+          if (!present(prior.policy, self)) throw Error('Bu kanalın davet izni geri alındı.');
+          effective = { policy: prior.policy, signature: prior.signature };
+        } else {
+          stableAnchors(prior.policy.anchors, p.anchors);
+          if (prior.policy.archive?.length) {
+            const permits = new Set((p.archive || []).map((item) => JSON.stringify(item)));
+            check(prior.policy.archive.every((item) => permits.has(JSON.stringify(item))));
+          }
+        }
+      } else additions++;
+      updates.push([key, effective, prior]);
+    }
+    check(this.rows.size + additions <= 2048);
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const [key, doc, prior] of updates) {
+        this.save(doc, true);
+        if (prior && prior.policy.rev < doc.policy.rev)
+          this.db.prepare('DELETE FROM deliveries WHERE scope=?').run(key);
+      }
+      if (existing?.state !== 'joined') this.participation.record(owner, id, self, 'joined');
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+    this.reload();
+  }
+  choose(id, join) {
+    const self = this.ledger.id;
+    const rows = [...this.rows.values()].filter(
+      (r) => r.policy.owner !== self && roomId(r.policy.owner, r.policy.source) === id
+    );
+    const granted = rows.filter((r) => r.policy.until > Date.now() && present(r.policy, self));
+    check(granted.length);
+    const existing = this.participation.get(id, self);
+    const state = join
+      ? 'joined'
+      : granted.some((r) => r.accepted) || existing?.state === 'left'
+        ? 'left'
+        : 'declined';
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const r of join ? granted : rows) {
+        this.db.prepare('UPDATE rooms SET accepted=? WHERE scope=?').run(Number(join), r.scope);
+        if (!join) this.db.prepare('DELETE FROM deliveries WHERE scope=?').run(r.scope);
+      }
+      if (existing?.state !== state) this.participation.record(granted[0].policy.owner, id, self, state);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+    this.reload();
+  }
+  delivery(peer, key) {
+    const row = this.db.prepare('SELECT doc FROM deliveries WHERE peer=? AND scope=?').get(peer, key);
+    return row ? JSON.parse(row.doc) : null;
+  }
+  enqueue(peer, key, doc) {
+    const old = this.delivery(peer, key);
+    if (old && old.policy.rev >= doc.policy.rev) return;
+    this.db.prepare('INSERT OR REPLACE INTO deliveries VALUES(?,?,?)').run(peer, key, JSON.stringify(doc));
+  }
+  targets() {
+    return this.db
+      .prepare(
+        'SELECT peer FROM deliveries UNION SELECT owner AS peer FROM participation WHERE peer=? AND pending=1 ORDER BY peer'
+      )
+      .all(this.ledger.id)
+      .map((row) => row.peer);
+  }
+  receive(peer, doc) {
+    const p = signedPolicy(doc),
+      self = this.ledger.id,
+      key = scope(p),
+      prior = this.rows.get(key),
+      direct = p.owner === peer;
+    check(endpoint(peer) && p.owner !== self && p.until > Date.now());
+    if (p.revoked !== undefined) check(p.revoked === self);
+    if (direct) check(this.ledger.trusted(peer) || (p.revoked === self && prior));
+    else {
+      check(prior && prior.policy.owner === p.owner && peer !== self);
+      if (p.revoked === self) checkCarrier(p, peer, doc.carrier);
+      else {
+        check(
+          this.ledger.contact?.(p.owner)?.state !== 'blocked' &&
+            this.ledger.contact?.(peer)?.state !== 'blocked'
+        );
+        check(
+          prior.accepted &&
+            positive(prior.policy, peer) &&
+            positive(p, peer) &&
+            present(prior.policy, self) &&
+            present(p, self)
+        );
+      }
+    }
+    if (prior && prior.policy.rev > p.rev) return false;
+    const duplicate = prior?.policy.rev === p.rev;
+    if (duplicate) {
+      check(prior.signature === doc.signature);
+      if (!direct || !doc.forward?.length) return false;
+    }
+    check(prior || this.rows.size < 2048);
+    check(
+      p.members.length === 0
+        ? p.revoked === self && (direct || Boolean(prior))
+        : present(p, self) && p.members.some(([a, r]) => a === p.owner && r === 63)
+    );
+    if (p.members.length) stableAnchors(prior?.policy.anchors, p.anchors);
+    if (p.members.length && prior?.policy.archive?.length) {
+      const anchors = new Map((p.archive || []).map(([origin, seq, sig]) => [origin + '/' + seq, sig]));
+      check(prior.policy.archive.every(([origin, seq, sig]) => anchors.get(origin + '/' + seq) === sig));
+    }
+    const joined = [...this.rows.values()].some(
+      (r) =>
+        r.policy.source === p.source && r.policy.owner === p.owner && r.accepted && present(r.policy, self)
+    );
+    const accepted = p.members.length > 0 && (prior?.accepted || joined);
+    const verified = { policy: p, signature: doc.signature };
+    const forwards = [];
+    if (doc.forward !== undefined) {
+      check(direct && Array.isArray(doc.forward) && doc.forward.length <= 64);
+      if (prior?.accepted && positive(prior.policy, self) && positive(p, self)) {
+        for (const f of doc.forward) {
+          const tomb = signedPolicy(f);
+          check(
+            tomb.owner === p.owner &&
+              scope(tomb) === key &&
+              tomb.rev <= p.rev &&
+              endpoint(tomb.revoked) &&
+              !present(p, tomb.revoked)
+          );
+          checkCarrier(tomb, self, f.carrier);
+          forwards.push({ policy: tomb, signature: f.signature, carrier: f.carrier });
+        }
+      }
+    }
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.save(verified, accepted);
+      if (!duplicate && accepted && prior?.accepted && positive(prior.policy, self) && positive(p, self)) {
+        for (const [member] of p.members)
+          if (member !== self && member !== peer && member !== p.owner && present(prior.policy, member))
+            this.enqueue(member, key, verified);
+      }
+      for (const tomb of forwards) this.enqueue(tomb.policy.revoked, key, tomb);
+      // A host may not continue advertising a stale private roster after its own withdrawal.
+      if (!accepted) this.db.prepare('DELETE FROM deliveries WHERE scope=?').run(key);
+      else
+        for (const row of this.db.prepare('SELECT peer,doc FROM deliveries WHERE scope=?').all(key)) {
+          if (!present(p, row.peer) && !JSON.parse(row.doc).policy.revoked)
+            this.db.prepare('DELETE FROM deliveries WHERE scope=? AND peer=?').run(key, row.peer);
+        }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+    this.reload();
+    return true;
+  }
+  queue(id) {
+    const count = this.db.prepare('SELECT count(*) AS n FROM deliveries WHERE peer=?').get(id).n;
+    if (!count) {
+      this.page.delete(id);
+      return [];
+    }
+    const offset = (this.page.get(id) || 0) % count;
+    this.page.set(id, offset + 8);
+    return this.db
+      .prepare('SELECT doc FROM deliveries WHERE peer=? ORDER BY scope LIMIT 8 OFFSET ?')
+      .all(id, offset)
+      .map((r) => JSON.parse(r.doc));
+  }
+  ack(peer, key, rev) {
+    const doc = this.delivery(peer, key);
+    if (doc && doc.policy.rev === rev)
+      this.db.prepare('DELETE FROM deliveries WHERE scope=? AND peer=?').run(key, peer);
+  }
+  rights(row, id) {
+    if (!row?.accepted || row.policy.until <= Date.now()) return null;
+    return row.policy.members.find(([key]) => key === id)?.[1] ?? null;
+  }
+  close() {
+    this.db.close();
+  }
+}
+// A user's decision never edits the owner's authorization document. Only the deciding
+// identity can advertise its intent, over an authenticated direct transport to the owner.
+function choiceBytes(owner, room, peer, state, seq) {
+  return Buffer.from(JSON.stringify(['turkcord.participation.v1', owner, room, peer, state, seq]));
+}
+class Participation {
+  constructor(store) {
+    this.store = store;
+    this.db = store.db;
+    this.db.exec(
+      'CREATE TABLE IF NOT EXISTS participation(room TEXT NOT NULL,peer TEXT NOT NULL,owner TEXT NOT NULL,state TEXT NOT NULL,seq INTEGER NOT NULL,sig TEXT NOT NULL,pending INTEGER NOT NULL,PRIMARY KEY(room,peer)) WITHOUT ROWID;'
+    );
+    this.getStmt = this.db.prepare('SELECT * FROM participation WHERE room=? AND peer=?');
+    this.putStmt = this.db.prepare('INSERT OR REPLACE INTO participation VALUES(?,?,?,?,?,?,?)');
+  }
+  get(room, peer) {
+    return this.getStmt.get(room, peer);
+  }
+  record(owner, room, peer, state) {
+    const seq = Math.max(Date.now(), (this.get(room, peer)?.seq || 0) + 1);
+    const sig = sign(
+      null,
+      choiceBytes(owner, room, peer, state, seq),
+      this.store.ledger.signingKey()
+    ).toString('base64');
+    this.putStmt.run(room, peer, owner, state, seq, sig, 1);
+  }
+  queue(owner) {
+    return this.db
+      .prepare(
+        'SELECT room,state,seq,sig FROM participation WHERE owner=? AND peer=? AND pending=1 ORDER BY seq LIMIT 8'
+      )
+      .all(owner, this.store.ledger.id);
+  }
+  ack(owner, room, seq) {
+    this.db
+      .prepare('UPDATE participation SET pending=0 WHERE owner=? AND peer=? AND room=? AND seq=?')
+      .run(owner, this.store.ledger.id, room, seq);
+  }
+  receive(peer, n) {
+    const owner = this.store.ledger.id;
+    check(
+      endpoint(peer) &&
+        peer !== owner &&
+        uuid.test(n?.room) &&
+        ['joined', 'left', 'declined'].includes(n.state) &&
+        Number.isSafeInteger(n.seq) &&
+        n.seq > 0 &&
+        typeof n.sig === 'string' &&
+        n.sig.length === 88
+    );
+    check(
+      verify(
+        null,
+        choiceBytes(owner, n.room, peer, n.state, n.seq),
+        publicKey(peer),
+        Buffer.from(n.sig, 'base64')
+      )
+    );
+    const old = this.get(n.room, peer);
+    if (old && old.seq >= n.seq) {
+      if (old.seq === n.seq) check(old.sig === n.sig);
+      return false;
+    }
+    if (
+      ![...this.store.rows.values()].some(
+        (r) =>
+          r.policy.owner === owner && roomId(owner, r.policy.source) === n.room && present(r.policy, peer)
+      )
+    )
+      return false;
+    this.putStmt.run(n.room, peer, owner, n.state, n.seq, n.sig, 0);
+    return true;
+  }
+  statuses(room) {
+    return this.db
+      .prepare('SELECT peer,state FROM participation WHERE room=? AND owner=? ORDER BY peer')
+      .all(room, this.store.ledger.id);
+  }
+}
+module.exports = { RoomStore, scope, roomId };

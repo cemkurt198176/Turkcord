@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="login.css">
+  <link rel="stylesheet" href="update.css">
+  <title>Turkcord · Yerel profil</title>
+</head>
+<body>
+  <header class="windowbar">
+    <strong class="brand"><img src="assets/brand/mark.svg" width="22" height="22" alt="">Turkcord</strong>
+    <nav aria-label="Pencere">
+      <button data-window="minimize" aria-label="Küçült" title="Küçült">−</button>
+      <button data-window="maximize" aria-label="Ekranı kapla veya geri yükle" title="Ekranı kapla veya geri yükle">□</button>
+      <button data-window="close" aria-label="Kapat" title="Kapat">×</button>
+    </nav>
+  </header>
+  <main>
+    <aside class="film-panel" aria-label="Turkcord açılış videosu">
+      <video id="brand-video" muted autoplay loop playsinline preload="auto" poster="assets/brand/poster.webp" aria-label="Dans eden kurt animasyonu"></video>
+      <audio id="startup-music" src="assets/brand/startup.mp3" preload="auto" loop></audio>
+      <button class="film-control" id="music-toggle" type="button" aria-label="Açılış müziği" title="Müziği sessize al" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><g class="sound-waves"><path d="M16 9c2 2 2 4 0 6m2.8-8.8a9 9 0 0 1 0 11.6"/></g><path class="sound-muted" d="m17 10 4 4m0-4-4 4"/></svg>
+      </button>
+      <button class="film-control" id="motion-toggle" type="button" aria-label="Video animasyonu" title="Videoyu duraklat" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path class="pause-icon" d="M6 4h4v16H6zm8 0h4v16h-4z"/><path class="play-icon" d="m8 4 12 8-12 8z"/></svg>
+      </button>
+    </aside>
+    <section class="account-panel" aria-labelledby="gate-title">
+      <div class="gate">
+        <h1 id="gate-title">Yerel profil</h1>
+        <p id="description" aria-live="polite">Yerel profil dizini açılıyor…</p>
+        <form hidden aria-describedby="description">
+          <label id="code-label"><span>Eski profilin kurulum kodu</span><input name="code" maxlength="43" autocomplete="off"></label>
+          <div class="identity-fields">
+            <label id="name-label">Görünen ad<input name="name" maxlength="60" autocomplete="nickname"></label>
+            <label>Kullanıcı adı<input name="username" maxlength="32" minlength="2" pattern="[a-z0-9._]{2,32}" title="2–32 küçük harf, rakam, nokta veya alt çizgi" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
+          </div>
+          <label>Parola<input name="password" type="password" required></label>
+          <label id="confirm-label">Parolayı tekrar gir<input name="confirmation" type="password" autocomplete="new-password"></label>
+          <label class="remember"><input name="remember" type="checkbox" disabled> Beni hatırla</label>
+          <p id="error" role="alert"></p>
+          <button class="primary" type="submit">Devam</button>
+        </form>
+        <footer>
+          <button type="button" data-mode="login" hidden>Oturum aç</button>
+          <button type="button" data-mode="create" hidden>Yeni yerel profil oluştur</button>
+          <button type="button" data-mode="recover" hidden>Kimlik yedeğini geri yükle</button>
+          <button type="button" data-mode="upgrade" hidden>Eski yerel profili taşı</button>
+        </footer>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="update-ui.js"></script>
+  <script type="module" src="login.js"></script>
+</body>
+</html>

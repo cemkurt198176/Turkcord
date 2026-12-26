@@ -1,0 +1,39 @@
+# Local profiles, credentials and service caches
+data/
+data.*.pid
+data.*.lock
+.wrangler/
+.dev.vars*
+.env*
+*.pem
+*.key
+*.sqlite*
+*.log
+*.pftrace
+
+# Dependencies and platform build outputs
+node_modules/
+release/
+build/
+dist/
+*.exe
+*.dll
+*.pdb
+*.obj
+*.node
+*.zip
+__pycache__/
+*.pyc
+coverage/
+
+# Optional local intro media
+/app/assets/brand/login.webm
+/app/assets/brand/startup.mp3
+
+# Editor and OS state
+.vscode/
+.idea/
+.vs/
+.DS_Store
+Thumbs.db
+*.tmp

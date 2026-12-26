@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.png binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.wav binary
+*.mp3 binary
+*.webm binary
+
+# Preserve upstream source as distributed.
+app/vendor/** -whitespace
+vendor/** -whitespace

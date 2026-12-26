@@ -1,0 +1,95 @@
+.turkcord-emblem {
+  display: block;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  flex: none;
+}
+.rail-icon.turkcord-home {
+  background: #292021;
+}
+.rail-icon.turkcord-home:hover,
+.rail-item.active .turkcord-home {
+  background: #442b2d;
+}
+.rail-icon .sg-avatar > .turkcord-emblem {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.emblem-picker {
+  border: 0;
+  padding: 0;
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+.emblem-picker legend {
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+.emblem-picker .emblem-choice {
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  width: 46px;
+  height: 46px;
+  margin: 0;
+  border: 1px solid #70585a;
+  border-radius: 10px;
+  background: #282224;
+  color: #f5eded;
+}
+.emblem-choice input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+.emblem-choice:has(:checked) {
+  outline: 2px solid #bf5050;
+}
+.emblem-choice:has(:focus-visible) {
+  outline: 3px solid #eda5a5;
+  outline-offset: 3px;
+}
+.emblem-choice .turkcord-emblem {
+  width: 38px;
+  height: 38px;
+}
+
+:where(button, [role='button'], [role='menuitem']):not(:disabled, [aria-disabled='true']):active {
+  filter: brightness(1.25);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(
+    html:not([data-reduced-motion='true']) button,
+    html:not([data-reduced-motion='true']) [role='button'],
+    html:not([data-reduced-motion='true']) [role='menuitem']
+  ) {
+    transition:
+      scale 0.09s ease-out,
+      filter 0.09s ease-out;
+  }
+  html:not([data-reduced-motion='true'])
+    :where(button, [role='button'], [role='menuitem']):not(:disabled, [aria-disabled='true']):active {
+    scale: 0.975;
+  }
+  html:not([data-reduced-motion='true']) .invite-confirmed {
+    animation: invite-confirm 0.42s ease-out;
+  }
+}
+@keyframes invite-confirm {
+  0% {
+    box-shadow: 0 0 0 2px var(--tc-focus);
+    filter: brightness(1.18);
+  }
+  100% {
+    box-shadow: 0 0 0 7px transparent;
+    filter: brightness(1);
+  }
+}

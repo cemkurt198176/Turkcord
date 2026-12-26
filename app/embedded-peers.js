@@ -1,0 +1,424 @@
+import { getProfile, listServers } from './state.js';
+import { getPreferences } from './settings-store.js';
+import { serverCan } from './server-policy.js';
+import { AUDIENCE, SPEAKER, DEAFENED } from './peer-rights.mjs';
+import { newestAppearance, replicatedAppearance } from './space-icon.mjs';
+let snapshot = null,
+  service = null,
+  media = null,
+  refreshing = null,
+  again = false,
+  lastProjection = '',
+  lastRooms = '';
+export const peerState = () => snapshot;
+export const runPeer = (operation, arg) => window.desktop.peer.run(operation, arg);
+export async function requestPeerFriend(code, note = '', recipientLabel = '') {
+  const result = await runPeer('request', { code, note, recipientLabel });
+  project(result);
+  return result.contacts.find((contact) => contact.id === result.requestedPeerId)?.scope?.slice(3) || null;
+}
+const label = (id) => 'Eş ' + id.slice(0, 8);
+export function personalSpaceSettings(room = {}) {
+  return Object.fromEntries(
+    [
+      'muted',
+      'mutedChannels',
+      'notifications',
+      'notificationOverrides',
+      'notificationOptions',
+      'allowMemberDM',
+      'localProfile',
+    ]
+      .filter((k) => Object.hasOwn(room, k))
+      .map((k) => [k, room[k]])
+  );
+}
+function project(value) {
+  snapshot = value;
+  media?.update();
+  // Keep the latest route for media diagnostics without rewriting local chat
+  // state and rebuilding the sidebar whenever network latency fluctuates.
+  const data = JSON.stringify([
+    value.contacts.map(({ id, name, state, presence, online, profile, request, connectionError }) => [
+      id,
+      name,
+      state,
+      presence,
+      online,
+      profile,
+      request,
+      connectionError,
+    ]),
+    value.rooms,
+    value.people.map(({ route, ...person }) => person),
+  ]);
+  if (data === lastProjection) return;
+  lastProjection = data;
+  // The shell remounts on servers-change. A delivery receipt or a member's RSVP
+  // must not tear down the owner's composer, picker or invitation dialog.
+  const acceptedSpaces = value.rooms.filter(
+    (r) =>
+      r.owner !== value.id && r.accepted && r.type !== 'group' && r.members.some(([id]) => id === value.id)
+  );
+  const appearances = new Map();
+  for (const r of acceptedSpaces) {
+    const latest = newestAppearance(appearances.get(r.id), r.appearance);
+    if (latest) appearances.set(r.id, latest);
+  }
+  const roomsKey = JSON.stringify([
+    acceptedSpaces.map((r) => [
+      r.id,
+      r.title,
+      r.channel,
+      r.name,
+      r.type,
+      r.members.find(([id]) => id === value.id)?.[1],
+    ]),
+    [...appearances],
+  ]);
+  const known = new Map([...value.people, ...value.contacts].map((c) => [c.id, c]));
+  const existed = service.stored();
+  service.change((s) => {
+    for (const c of known.values()) {
+      if (c.id === value.id) continue;
+      s.people[c.actor] = {
+        ...s.people[c.actor],
+        ...c.profile,
+        id: c.actor,
+        peerId: c.actor,
+        endpoint: c.id,
+        name: c.profile?.name || c.name || label(c.id),
+        username: c.profile?.username || 'p.' + c.id.slice(0, 24),
+        status: c.online ? c.presence : 'offline',
+        networkScope: c.scope,
+      };
+      if (c.state)
+        s.relations[c.actor] = c.state === 'retired' ? 'blocked' : c.state === 'removed' ? 'none' : c.state;
+      else s.relations[c.actor] ??= 'none';
+      if (c.scope) {
+        const id = c.scope.slice(3),
+          pending = ['incoming', 'outgoing'].includes(c.state);
+        let dm = s.conversations.find((dm) => dm.id === id);
+        if (!dm && (c.state === 'friend' || pending)) {
+          dm = { id, people: [c.actor], name: '', group: false };
+          s.conversations.unshift(dm);
+        }
+        if (dm && c.request) {
+          const newRequest = dm.friendRequest?.id !== c.request.id;
+          dm.friendRequest = { ...c.request, state: c.state };
+          if (pending && newRequest) delete dm.hidden;
+        } else if (dm?.friendRequest) dm.friendRequest.state = c.state;
+      }
+    }
+    const joined = new Map();
+    for (const r of value.rooms) {
+      if (!r.accepted || !r.members.some(([id]) => id === value.id)) continue;
+      if (r.type === 'group') {
+        const id = r.local.slice(3),
+          people = r.members.map(([e]) => (e === value.id ? null : known.get(e)?.actor)).filter(Boolean);
+        const dm = s.conversations.find((c) => c.id === id);
+        const record = { id, people, name: r.title, group: true, archived: false };
+        if (r.owner !== value.id) record.embeddedRoom = r.id;
+        if (dm) Object.assign(dm, record);
+        else s.conversations.unshift(record);
+      } else if (r.owner !== value.id) {
+        const space = joined.get(r.id) || {
+          joinedByGrant: true,
+          embeddedRoom: true,
+          title: r.title,
+          owner: known.get(r.owner)?.actor,
+          roles: [],
+          assignments: {},
+          members: ['me'],
+          channels: [],
+        };
+        const appearance = appearances.get(r.id);
+        if (appearance) space.appearance = appearance;
+        const rights = r.members.find(([id]) => id === value.id)?.[1] || 0;
+        space.channels.push({
+          id: r.channel,
+          name: r.name,
+          type: r.type,
+          readOnly: !(rights & 1),
+          peerRights: rights,
+        });
+        space.members = [
+          ...new Set([
+            ...space.members,
+            ...r.members.map(([id]) => known.get(id)?.actor).filter((x) => x && x !== value.actor),
+          ]),
+        ];
+        joined.set(r.id, space);
+      }
+    }
+    for (const [id, room] of Object.entries(s.serverInfo))
+      if (room.embeddedRoom && !joined.has(id)) {
+        (s.embeddedPrefs ??= {})[id] = personalSpaceSettings(room);
+        delete s.serverInfo[id];
+      }
+    for (const [id, room] of joined) {
+      s.serverInfo[id] = { ...s.embeddedPrefs?.[id], ...personalSpaceSettings(s.serverInfo[id]), ...room };
+      (s.membershipVersions ??= {})[id] = 1;
+    }
+    for (const dm of s.conversations)
+      if (
+        dm.embeddedRoom &&
+        !value.rooms.some(
+          (r) => r.id === dm.embeddedRoom && r.accepted && r.members.some(([id]) => id === value.id)
+        )
+      )
+        dm.archived = true;
+  });
+  window.dispatchEvent(new Event('social-change'));
+  if (lastRooms !== roomsKey) {
+    lastRooms = roomsKey;
+    window.dispatchEvent(new Event('servers-change'));
+  }
+  for (const c of value.contacts)
+    if (
+      c.state === 'incoming' &&
+      (existed.relations[c.actor] !== 'incoming' ||
+        existed.conversations.find((dm) => dm.id === c.scope.slice(3))?.friendRequest?.id !== c.request?.id)
+    )
+      window.dispatchEvent(
+        new CustomEvent('social-incoming', {
+          detail: {
+            event: {
+              id: 'friend/' + (c.request?.id || c.id),
+              person: c.actor,
+              type: 'friend.request',
+              conversationId: c.scope.slice(3),
+              text: c.request?.note || '',
+            },
+            result: 'pending',
+          },
+        })
+      );
+}
+async function refresh() {
+  if (refreshing) {
+    again = true;
+    return refreshing;
+  }
+  refreshing = (async () => {
+    do {
+      again = false;
+      project(await runPeer('status'));
+    } while (again);
+  })().finally(() => (refreshing = null));
+  return refreshing;
+}
+export async function relation(person, state) {
+  const c =
+    snapshot?.contacts.find((c) => c.actor === person) || snapshot?.people.find((c) => c.actor === person);
+  if (!c) {
+    service.relation(person, state);
+    return;
+  }
+  project(await runPeer({ friend: 'accept', blocked: 'block', none: 'remove' }[state], c.id));
+}
+export async function setRoomChoice(id, join) {
+  const updated = await runPeer(join ? 'joinRoom' : 'leaveRoom', id);
+  project(updated);
+  return updated.joinedRoomId;
+}
+export async function makeGroup(members, name = '') {
+  const people = [...new Set(members)].sort();
+  if (people.length < 2 || !snapshot) return service.conversation(people, name);
+  const ids = people.map(
+    (actor) => snapshot.contacts.find((c) => c.actor === actor && c.state === 'friend')?.id
+  );
+  if (!ids.every(Boolean)) throw Error('Yalnızca onaylanmış arkadaşlarını gruba ekleyebilirsin.');
+  // The signed room is the durable source of truth for the owner too. A
+  // rejected publish must leave neither a local DM nor a queued second invite.
+  const group = crypto.randomUUID(),
+    title = name.trim() || 'Grup';
+  project(
+    await runPeer('publishRoom', {
+      source: group,
+      channel: 'group',
+      type: 'group',
+      title,
+      name: title,
+      members: [snapshot.id, ...ids].map((id) => [id, 63]),
+    })
+  );
+  return group;
+}
+const spaceWrites = new Map();
+export function publishSpace(source, additional = []) {
+  const previous = spaceWrites.get(source) || Promise.resolve();
+  const next = previous.catch(() => {}).then(() => publishCurrentSpace(source, additional));
+  spaceWrites.set(source, next);
+  return next.finally(() => {
+    if (spaceWrites.get(source) === next) spaceWrites.delete(source);
+  });
+}
+async function publishCurrentSpace(source, additional) {
+  if (!snapshot || snapshot.retired) return;
+  const state = service.stored(),
+    room = state.serverInfo[source],
+    meta = listServers().find((r) => r.id === source),
+    name = meta?.name || room?.title;
+  if (!name || !room || room.joinedByGrant) return;
+  if (additional.length && (room.invitesPaused || additional.some((id) => room.bans?.includes(id))))
+    throw Error('Bu alan için davet gönderilemiyor.');
+  if (additional.length)
+    service.change((s) => {
+      const r = s.serverInfo[source];
+      r.members = [...new Set([...r.members, ...additional])];
+    });
+  const current = service.stored().serverInfo[source];
+  const appearance = await replicatedAppearance(meta);
+  const contacts = snapshot.contacts.filter((c) => c.state === 'friend' && current.members.includes(c.actor));
+  const grants = snapshot.rooms.filter((r) => r.source === source && r.owner === snapshot.id);
+  for (const ch of current.channels) {
+    const members = [[snapshot.id, 63]];
+    for (const c of contacts) {
+      if (!serverCan(current, c.actor, 'view', ch.id)) continue;
+      let rights = 0;
+      for (const [bit, key] of [
+        [1, 'send'],
+        [2, 'react'],
+        [4, 'manageMessages'],
+        [8, 'manageChannels'],
+        [16, 'connect'],
+        [32, 'stream'],
+      ])
+        if (serverCan(current, c.actor, key, ch.id)) rights |= bit;
+      if (rights & SPEAKER && !serverCan(current, c.actor, 'speak', ch.id))
+        rights = (rights & ~SPEAKER) | AUDIENCE;
+      if (current.voiceModeration?.[c.actor]?.deafened && rights & (SPEAKER | AUDIENCE)) rights |= DEAFENED;
+      members.push([c.id, rights]);
+    }
+    await runPeer('publishRoom', {
+      source,
+      channel: ch.id,
+      type: ch.type,
+      name: ch.name,
+      title: name,
+      members,
+      appearance,
+    });
+  }
+  for (const old of grants)
+    if (!current.channels.some((ch) => ch.id === old.channel))
+      await runPeer('publishRoom', {
+        source,
+        channel: old.channel,
+        type: old.type,
+        name: old.name,
+        title: name,
+        members: [[snapshot.id, 63]],
+        appearance,
+      });
+  await refresh();
+}
+export async function installEmbeddedPeers(social) {
+  service = social;
+  if (!window.desktop?.peer) return;
+  const errors = (e) =>
+    window.dispatchEvent(new CustomEvent('peer-error', { detail: String(e?.message || e) }));
+  window.desktop.peer.on((e) => {
+    if (e.type === 'status') void refresh().catch(errors);
+    else if (e.type === 'signal') media?.receive(e);
+    else if (e.type === 'receipt')
+      window.dispatchEvent(new CustomEvent('history-change', { detail: { scope: e.scope, inbound: true } }));
+    else if (e.type === 'history') {
+      window.dispatchEvent(new CustomEvent('history-change', { detail: { scope: e.scope, remote: true } }));
+      if (e.message) {
+        const [type, space, channel] = e.scope.split('/');
+        const event =
+          type === 'dm'
+            ? { type: 'message.created', conversationId: space }
+            : { type: 'channel.message', serverId: space, channelId: channel };
+        window.dispatchEvent(
+          new CustomEvent('social-incoming', {
+            detail: {
+              event: { ...event, id: e.message.id, text: e.message.text, person: e.message.author },
+              result: type === 'dm' ? 'inbox' : 'posted',
+            },
+          })
+        );
+      }
+    }
+  });
+  await refresh();
+  let revision = 0;
+  async function thumbnail(url, limit) {
+    if (!/^data:image\/(gif|png|jpeg|webp);base64,/i.test(url || '')) return '';
+    if (url.length <= limit) return url;
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = Math.min(1, 512 / image.naturalWidth, 256 / image.naturalHeight);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    const result = canvas.toDataURL('image/webp', 0.66);
+    return result.length <= limit ? result : '';
+  }
+  async function profile() {
+    const n = ++revision,
+      p = getProfile();
+    await runPeer('setPresence', p.status);
+    const [avatar, banner] = await Promise.all([thumbnail(p.avatar, 48000), thumbnail(p.banner, 96000)]);
+    if (n === revision)
+      await runPeer('setProfile', {
+        name: p.name,
+        username: p.username,
+        bio: p.about,
+        pronouns: p.pronouns,
+        color: p.color,
+        avatar,
+        banner,
+        effect: p.effect,
+        decoration: p.decoration,
+      });
+  }
+  const privacy = () => {
+    const p = getPreferences();
+    return runPeer('privacy', {
+      everyone: p.friendEveryone,
+      mutual: p.friendMutual,
+      server: p.friendServer,
+      share: p.profilePrivacy,
+    });
+  };
+  window.addEventListener('profile-change', () => {
+    void profile().catch(errors);
+  });
+  window.addEventListener('settings-change', () => {
+    void privacy().catch(errors);
+  });
+  await privacy();
+  void profile().catch(errors);
+  let updating = false,
+    dirty = false;
+  async function policies() {
+    dirty = true;
+    if (updating) return;
+    updating = true;
+    try {
+      while (dirty) {
+        dirty = false;
+        const local = service.stored().serverInfo;
+        for (const space of listServers())
+          if (local[space.id] && !local[space.id].joinedByGrant) await publishSpace(space.id);
+      }
+    } catch (e) {
+      errors(e);
+    } finally {
+      updating = false;
+    }
+  }
+  window.addEventListener('rendezvous-spaces', policies);
+  // Existing spaces created before appearance was included in signed grants
+  // migrate on startup, even when the owner does not reopen their settings.
+  void policies();
+  const { createEmbeddedMedia } = await import('./embedded-media.js');
+  media = createEmbeddedMedia({ run: runPeer, getStatus: peerState, service });
+  media.update();
+  window.addEventListener('pagehide', () => media?.close(), { once: true });
+}

@@ -1,0 +1,104 @@
+.sh-social-main.sh-split-active {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(270px, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.sh-split-active > .sh-workspace > .sh-members {
+  display: none;
+}
+.sh-split-active > :is(.sh-workspace, .sh-forum) {
+  min-width: 0;
+}
+.sh-thread-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--tc-line);
+  background: var(--tc-canvas);
+  color: var(--tc-text);
+}
+.sh-thread-panel > header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--tc-line);
+}
+.sh-thread-panel > header > strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sh-thread-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+}
+.sh-thread-log article {
+  padding: 6px 0;
+}
+.sh-thread-byline {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.sh-thread-byline time,
+.sh-thread-empty,
+.sh-thread-status {
+  color: var(--tc-muted);
+  font-size: 12px;
+}
+.sh-thread-text {
+  margin: 3px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--chat-text-size);
+}
+.sh-thread-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  margin: 8px;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--tc-inset);
+  border: 1px solid var(--tc-line);
+}
+.sh-thread-composer textarea {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+  max-height: 24vh;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--tc-text);
+}
+.sh-thread-composer[hidden],
+.sh-thread-status:empty {
+  display: none;
+}
+.sh-thread-panel .sh-pending-files[hidden] {
+  display: none;
+}
+.sh-thread-status {
+  margin: 0;
+  padding: 8px 12px;
+}
+@media (max-width: 900px) {
+  .sh-social-main.sh-split-active {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+  .sh-thread-panel {
+    border-left: 0;
+    border-top: 1px solid var(--tc-line);
+  }
+}

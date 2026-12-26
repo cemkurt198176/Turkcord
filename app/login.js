@@ -1,0 +1,213 @@
+const video = document.querySelector('#brand-video'),
+  music = document.querySelector('#startup-music');
+const motionToggle = document.querySelector('#motion-toggle'),
+  musicToggle = document.querySelector('#music-toggle');
+// The portable build can include a local intro. A source build works with
+// just the still poster and hides controls for absent tracks.
+video.addEventListener('error', () => {
+  motionToggle.hidden = true;
+});
+music.addEventListener('error', () => {
+  musicToggle.hidden = true;
+});
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let windowVisible = false,
+  lastVisibility = -1;
+let motionEnabled = !reducedMotion.matches,
+  muted = false,
+  leaving = false;
+try {
+  muted = localStorage.getItem('turkcord.login.audioMuted') === 'true';
+} catch {}
+
+function mediaButton(button, on, title) {
+  button.setAttribute('aria-pressed', String(on));
+  button.title = title;
+}
+function updateButtons() {
+  const moving = motionEnabled && !video.paused,
+    sounding = !music.muted && !music.paused;
+  mediaButton(motionToggle, moving, moving ? 'Videoyu duraklat' : 'Videoyu oynat');
+  mediaButton(musicToggle, sounding, sounding ? 'Müziği sessize al' : 'Müziği aç');
+}
+async function setMotion() {
+  if (!motionEnabled || leaving || !windowVisible || document.hidden) {
+    video.pause();
+    updateButtons();
+    return;
+  }
+  if (!video.hasAttribute('src')) video.src = 'assets/brand/login.webm';
+  video.muted = true;
+  try {
+    await video.play();
+  } catch {}
+  updateButtons();
+}
+async function setMusic() {
+  music.muted = muted;
+  if (muted || leaving || !windowVisible || document.hidden) {
+    music.pause();
+    updateButtons();
+    return;
+  }
+  try {
+    await music.play();
+  } catch {}
+  updateButtons();
+}
+motionToggle.addEventListener('click', () => {
+  motionEnabled = video.paused;
+  void setMotion();
+});
+musicToggle.addEventListener('click', () => {
+  muted = !music.muted && !music.paused;
+  try {
+    localStorage.setItem('turkcord.login.audioMuted', String(muted));
+  } catch {}
+  void setMusic();
+});
+reducedMotion.addEventListener('change', () => {
+  motionEnabled = !reducedMotion.matches;
+  void setMotion();
+});
+for (const track of [music, video])
+  for (const event of ['playing', 'pause', 'error']) track.addEventListener(event, updateButtons);
+document.addEventListener('visibilitychange', () => {
+  void setMotion();
+  void setMusic();
+});
+function nativeVisibility(state) {
+  if (leaving || state.revision < lastVisibility) return;
+  lastVisibility = state.revision;
+  windowVisible = state.visible;
+  void setMotion();
+  void setMusic();
+}
+const stopVisibility = window.desktop.onWindowVisibility(nativeVisibility);
+void window.desktop
+  .windowVisibility()
+  .then(nativeVisibility)
+  .catch(() => {});
+window.addEventListener('pagehide', () => {
+  leaving = true;
+  stopVisibility();
+  video.pause();
+  music.pause();
+});
+
+const form = document.querySelector('form');
+const controls = form.elements;
+const error = document.querySelector('#error');
+const descriptions = {
+  login: 'Bu bilgisayardaki profiline kullanıcı adın ve parolanla gir.',
+  create:
+    'Kullanıcı adın internet üzerinden bir kez doğrulanır. En az 10 karakterlik parolan bu cihazda saklanır.',
+  recover:
+    'Eski kullanıcı adını, kimlik yedeğinin kurtarma kodunu ve yeni yerel parolanı gir. Ardından .pem yedeğini seç.',
+  upgrade:
+    'Önceki profilini korumak için data/legacy-profile-setup.json dosyasındaki kurulum kodunu gir. Eski veriler bu parolalı profilde açılacak.',
+};
+let mode,
+  busy = false,
+  catalog;
+function select(next) {
+  mode = next;
+  form.reset();
+  error.textContent = '';
+  const creating = mode !== 'login',
+    upgrading = mode === 'upgrade';
+  document.querySelector('#name-label').hidden = !creating;
+  document.querySelector('#confirm-label').hidden = !creating;
+  const recovering = mode === 'recover';
+  document.querySelector('#code-label').hidden = !(upgrading || recovering);
+  document.querySelector('#code-label span').textContent = recovering
+    ? 'Kimlik yedeğinin kurtarma kodu'
+    : 'Eski profilin kurulum kodu';
+  controls.code.type = recovering ? 'password' : 'text';
+  controls.name.required = creating;
+  controls.confirmation.required = creating;
+  controls.code.required = upgrading || recovering;
+  controls.password.minLength = creating ? 10 : 1;
+  controls.password.autocomplete = creating ? 'new-password' : 'current-password';
+  document.querySelector('h1').textContent = {
+    login: 'Oturum aç',
+    create: 'Yerel profil oluştur',
+    recover: 'Kimliğini geri yükle',
+    upgrade: 'Eski profili taşı',
+  }[mode];
+  document.querySelector('#description').textContent = descriptions[mode];
+  document.querySelector('.primary').textContent = {
+    login: 'Oturum Aç',
+    create: 'Profil Oluştur',
+    recover: 'Yedek dosyasını seç',
+    upgrade: 'Profili Taşı',
+  }[mode];
+  for (const button of document.querySelectorAll('[data-mode]')) {
+    const target = button.dataset.mode;
+    button.hidden =
+      target === mode ||
+      (target === 'login' && !catalog.hasUsers) ||
+      (target === 'upgrade' && !catalog.hasLegacy);
+  }
+  form.hidden = false;
+  controls[upgrading ? 'code' : creating ? 'name' : 'username'].focus();
+}
+for (const button of document.querySelectorAll('[data-window]'))
+  button.onclick = () => window.desktop.windowAction(button.dataset.window);
+for (const button of document.querySelectorAll('[data-mode]'))
+  button.onclick = () => {
+    if (!busy) select(button.dataset.mode);
+  };
+form.onsubmit = async (e) => {
+  e.preventDefault();
+  if (busy) return;
+  if (mode !== 'login' && controls.password.value !== controls.confirmation.value) {
+    error.textContent = 'Parolalar eşleşmiyor.';
+    controls.confirmation.focus();
+    return;
+  }
+  busy = true;
+  form.setAttribute('aria-busy', 'true');
+  const submit = form.querySelector('button'),
+    previous = submit.textContent;
+  submit.disabled = true;
+  submit.textContent =
+    mode === 'create'
+      ? 'Profil oluşturuluyor…'
+      : mode === 'upgrade'
+        ? 'Profil taşınıyor…'
+        : 'Oturum açılıyor…';
+  error.textContent = '';
+  try {
+    await window.desktop.openAccount({
+      mode,
+      remember: controls.remember.checked,
+      name: controls.name.value,
+      username: controls.username.value,
+      password: controls.password.value,
+      code: controls.code.value.trim(),
+    });
+    controls.password.value = '';
+    controls.confirmation.value = '';
+    controls.code.value = '';
+  } catch (e) {
+    error.textContent = String(e.message).split('Error: ').at(-1);
+    controls.password.select();
+  } finally {
+    busy = false;
+    form.setAttribute('aria-busy', 'false');
+    submit.disabled = false;
+    submit.textContent = previous;
+  }
+};
+try {
+  catalog = await window.desktop.accountStatus();
+  const protection = await window.desktop.rememberState();
+  controls.remember.disabled = !protection.available;
+  controls.remember.parentElement.title = protection.available
+    ? 'Bu Windows kullanıcısı için sonraki açılışta oturumu geri yükle.'
+    : 'Windows oturum koruması kullanılamıyor.';
+  select(catalog.hasUsers ? 'login' : 'create');
+} catch {
+  document.querySelector('#description').textContent = 'Yerel profil dizini açılamadı.';
+}

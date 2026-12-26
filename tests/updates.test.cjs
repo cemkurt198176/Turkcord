@@ -1,0 +1,187 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { generateKeyPairSync, sign, createHash } = require('node:crypto');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const {
+  newer,
+  verifyUpdate,
+  createUpdater,
+  fetchAsset,
+  downloadPackage,
+  releaseLabel,
+} = require('../updates.cjs');
+
+const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+const config = {
+  repository: 'demo/Turkcord',
+  publicKey: publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+};
+const bytes = Buffer.from('local test archive');
+function manifest(version = '1.0.10') {
+  const size = bytes.length,
+    sha256 = createHash('sha256').update(bytes).digest('hex');
+  const label = releaseLabel(version);
+  const payload = ['Turkcord-win32-x64-v1', 'demo/Turkcord-Downloads', version, label, size, sha256].join(
+    '\n'
+  );
+  const signature = sign('sha256', Buffer.from(payload), {
+    key: privateKey,
+    dsaEncoding: 'ieee-p1363',
+  }).toString('base64');
+  return { version, label, size, sha256, signature };
+}
+async function temporary(t) {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'tc-updates-'));
+  t.after(async () => {
+    for (const name of ['pending-update.json', 'archive.zip'])
+      await fs.unlink(path.join(folder, name)).catch(() => {});
+    await fs.rmdir(folder);
+  });
+  return folder;
+}
+test('release labels use the requested numbering and compare versions numerically', () => {
+  assert.equal(releaseLabel('1.0.0'), 'v1.0');
+  assert.equal(releaseLabel('1.0.1'), 'v1.01');
+  assert.equal(releaseLabel('1.0.10'), 'v1.10');
+  assert.ok(newer('1.0.10', '1.0.9'));
+  assert.ok(!newer('1.0.1', '1.0.1'));
+  assert.ok(!newer('1.0.9', '2.0.0'));
+  for (const bad of ['v1.1', '1.02.3', '1.0.4-preview', '3.0.-1']) assert.throws(() => releaseLabel(bad));
+});
+test('tampering with any release field or publisher invalidates the signed offer', () => {
+  const valid = manifest();
+  assert.equal(verifyUpdate(valid, config).version, '1.0.10');
+  for (const patch of [
+    { size: 1 },
+    { version: '1.0.11' },
+    { label: 'v1.11' },
+    { sha256: 'b'.repeat(64) },
+    { signature: 'invalid' },
+  ])
+    assert.throws(() => verifyUpdate({ ...valid, ...patch }, config));
+  assert.throws(() => verifyUpdate(valid, { ...config, repository: 'other/Turkcord' }));
+});
+test('only HTTPS GitHub asset redirects are followed', async () => {
+  const start = 'https://github.com/demo/Turkcord/releases/latest/download/update.json';
+  for (const location of [
+    'http://github.com/a',
+    'https://github.com.example.com/x',
+    'https://example.com/',
+    'https://name@github.com/x',
+  ]) {
+    let calls = 0;
+    await assert.rejects(
+      fetchAsset(start, undefined, async () => {
+        calls++;
+        return Response.redirect(location);
+      })
+    );
+    assert.equal(calls, 1);
+  }
+  let calls = 0;
+  const response = await fetchAsset(start, undefined, async () =>
+    ++calls === 1
+      ? Response.redirect('https://release-assets.githubusercontent.com/file')
+      : new Response('ok')
+  );
+  assert.equal(await response.text(), 'ok');
+});
+test('downloader checks the exact byte count and hash before handing off', async (t) => {
+  const folder = await temporary(t);
+  const zip = path.join(folder, 'archive.zip');
+  const update = manifest();
+  await downloadPackage(
+    config,
+    update,
+    zip,
+    () => {},
+    async () => new Response(bytes)
+  );
+  assert.deepEqual(await fs.readFile(zip), bytes);
+  for (const body of [Buffer.from('x'), Buffer.alloc(bytes.length), Buffer.alloc(bytes.length + 1)]) {
+    await fs.unlink(zip).catch(() => {});
+    await assert.rejects(
+      downloadPackage(
+        config,
+        update,
+        zip,
+        () => {},
+        async () => new Response(body)
+      )
+    );
+  }
+});
+test('Later persists across navigation, the signed notice survives offline startup and clears after update', async (t) => {
+  const folder = await temporary(t);
+  const base = { config, folder, current: '1.0.1', receive: async () => manifest(), notify: () => {} };
+  const updater = createUpdater(base);
+  await updater.check();
+  assert.equal(updater.get().prompt, true);
+  updater.later();
+  await updater.check();
+  assert.equal(updater.get().phase, 'available');
+  assert.equal(updater.get().prompt, false);
+  const offline = createUpdater({
+    ...base,
+    receive: async () => {
+      throw Error('offline');
+    },
+  });
+  await offline.check();
+  assert.equal(offline.get().phase, 'available');
+  assert.equal(offline.get().prompt, true);
+  const upgraded = createUpdater({ ...base, current: '1.0.10' });
+  await upgraded.check();
+  assert.equal(upgraded.get().phase, 'idle');
+});
+test('a later release replaces a deferred offer and requires a fresh decision', async (t) => {
+  let latest = manifest('1.0.2');
+  const installs = [];
+  const updater = createUpdater({
+    config,
+    folder: await temporary(t),
+    current: '1.0.1',
+    receive: async () => latest,
+    notify: () => {},
+    apply: async ({ offer }) => {
+      installs.push(offer.version);
+    },
+  });
+  await updater.check();
+  updater.later();
+  latest = manifest('1.0.3');
+  await updater.install();
+  assert.deepEqual(installs, []);
+  assert.equal(updater.get().label, 'v1.03');
+  assert.equal(updater.get().prompt, true);
+  await updater.install();
+  assert.deepEqual(installs, ['1.0.3']);
+});
+test('an active call blocks installation, duplicate clicks start one download and errors retain retry', async (t) => {
+  let busy = true,
+    jobs = 0;
+  const updater = createUpdater({
+    config,
+    folder: await temporary(t),
+    current: '1.0.1',
+    receive: async () => manifest(),
+    notify: () => {},
+    inCall: () => busy,
+    apply: async () => {
+      jobs++;
+      throw Error('private error');
+    },
+  });
+  await updater.check();
+  await updater.install();
+  assert.equal(jobs, 0);
+  assert.equal(updater.get().error, 'G\u00fcncellemek i\u00e7in \u00f6nce aramay\u0131 bitir.');
+  assert.equal(updater.get().phase, 'error');
+  busy = false;
+  await Promise.all([updater.install(), updater.install()]);
+  assert.equal(jobs, 1);
+  assert.equal(updater.get().phase, 'error');
+  assert.ok(!JSON.stringify(updater.get()).includes('private error'));
+});

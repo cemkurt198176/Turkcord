@@ -1,0 +1,367 @@
+import { captureLimit } from './bandwidth.js';
+import { el, action, glyph, textButton, modal } from './ui.js';
+import {
+  startScreenShare,
+  applyScreenQuality,
+  stopStream,
+  readMediaPreferences,
+  updateMediaPreferences,
+} from './media-engine.js';
+import { qualityControls } from './stream-quality-ui.js';
+import { screenStats } from './peer-runtime.js';
+import { bindWhiteboardSource } from './whiteboard-source.js';
+
+function sourcePager(viewport, list, footer) {
+  const nav = el('nav', 'share-pages'),
+    number = el('span', 'share-page-number');
+  const previous = action('Önceki sayfa', 'chevron-down', () => move(-1)),
+    next = action('Sonraki sayfa', 'chevron-down', () => move(1));
+  nav.setAttribute('aria-label', 'Kaynak sayfaları');
+  nav.hidden = true;
+  number.setAttribute('aria-live', 'polite');
+  number.setAttribute('aria-atomic', 'true');
+  viewport.id = 'share-sources-' + crypto.randomUUID();
+  for (const button of [previous, next]) button.setAttribute('aria-controls', viewport.id);
+  nav.append(previous, number, next);
+  footer.querySelector('.share-quality').before(nav);
+  let stops = [0],
+    destination = null;
+  function current() {
+    const y = viewport.scrollTop;
+    return stops.reduce(
+      (best, offset, i) => (Math.abs(offset - y) < Math.abs(stops[best] - y) ? i : best),
+      0
+    );
+  }
+  function update() {
+    const page = destination ?? current(),
+      label = page + 1 + ' / ' + stops.length;
+    if (number.textContent !== label) number.textContent = label;
+    previous.setAttribute('aria-disabled', String(page === 0));
+    next.setAttribute('aria-disabled', String(page === stops.length - 1));
+  }
+  function measure() {
+    const tile = list.querySelector('.share-source'),
+      height = viewport.clientHeight;
+    const end = Math.max(0, viewport.scrollHeight - height);
+    stops = [0];
+    destination = null;
+    if (tile && height > 0 && end > 1) {
+      const gap = parseFloat(getComputedStyle(list).rowGap) || 0,
+        stride = tile.getBoundingClientRect().height + gap;
+      const rows = Math.floor((height + gap + 0.5) / stride);
+      const step = rows > 0 ? rows * stride : height;
+      for (let y = step; y < end - 1; y += step) stops.push(y);
+      stops.push(end);
+    }
+    nav.hidden = stops.length === 1;
+    update();
+  }
+  function move(direction, focusSource = false) {
+    const page = (destination ?? current()) + direction;
+    if (page < 0 || page >= stops.length) return;
+    destination = page;
+    update();
+    if (focusSource) {
+      const top = viewport.getBoundingClientRect().top + stops[page] - viewport.scrollTop;
+      const first = [...list.children].find((tile) => {
+        const y = tile.getBoundingClientRect().top;
+        return y >= top - 1 && y < top + viewport.clientHeight;
+      });
+      first?.focus({ preventScroll: true });
+    }
+    const reduced =
+      document.documentElement.dataset.reducedMotion === 'true' ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches;
+    viewport.scrollTo({ top: stops[page], behavior: reduced ? 'instant' : 'smooth' });
+  }
+  viewport.addEventListener('scroll', update, { passive: true });
+  const release = () => {
+    destination = null;
+    update();
+  };
+  viewport.addEventListener('scrollend', release);
+  viewport.addEventListener('pointerdown', release);
+  viewport.addEventListener('wheel', release, { passive: true });
+  viewport.addEventListener('keydown', (event) => {
+    if (event.key === 'PageDown' || event.key === 'PageUp') {
+      event.preventDefault();
+      move(event.key === 'PageDown' ? 1 : -1, true);
+    }
+  });
+  const observer = new ResizeObserver(measure);
+  observer.observe(viewport);
+  observer.observe(list);
+  return { measure, dispose: () => observer.disconnect() };
+}
+
+export function chooseDisplayStream(room = null) {
+  return new Promise((resolve, reject) => {
+    const m = modal('Ekran Paylaş');
+    m.layer.classList.add('share-layer');
+    m.box.classList.add('share-picker');
+    let kind = 'window',
+      generation = 0,
+      busy = false,
+      settled = false;
+    const controls = qualityControls(readMediaPreferences(), room, { audio: true });
+    const tabs = el('div', 'share-tabs'),
+      grid = el('div', 'share-grid'),
+      status = el('p', 'stream-error');
+    const list = el('div', 'share-source-list');
+    grid.append(list);
+    grid.tabIndex = 0;
+    grid.setAttribute('role', 'region');
+    status.setAttribute('role', 'status');
+    const bar = el('div', 'share-tabs-bar');
+    bar.append(tabs, action('Kapat', 'x', m.close));
+    m.body.append(bar, grid, controls.root, status);
+    const pager = sourcePager(grid, list, controls.root);
+    const tabList = [
+      ['window', 'Uygulamalar', 'app-window'],
+      ['screen', 'Tüm Ekran', 'monitor'],
+      ['device', 'Cihazlar', 'video'],
+    ];
+    for (const [id, title, icon] of tabList) {
+      const b = textButton(title, () => {
+        if (kind !== id && !busy) {
+          kind = id;
+          status.textContent = '';
+          void render();
+        }
+      });
+      b.dataset.kind = id;
+      b.prepend(glyph(icon, 16));
+      tabs.append(b);
+    }
+    async function pick(item) {
+      if (busy) return;
+      busy = true;
+      grid.inert = true;
+      tabs.inert = true;
+      controls.root.inert = true;
+      status.textContent = '';
+      let stream;
+      try {
+        if (kind === 'device') {
+          const { height, fps } = captureLimit(controls.values, 'screen', room || {});
+          const video = { frameRate: { ideal: fps, max: fps } };
+          if (height) video.height = { ideal: height, max: height };
+          if (item.id) video.deviceId = { exact: item.id };
+          stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+          await applyScreenQuality(stream.getVideoTracks()[0], controls.values, room || {});
+        } else {
+          const streamAudio = controls.values.streamAudio && item.systemAudio !== false;
+          const token = await window.desktop.selectSource(item.id, streamAudio);
+          stream = await startScreenShare({ ...controls.values, streamAudio }, room || {});
+          bindWhiteboardSource(stream.getVideoTracks()[0], token, item.captureView, item.captureDisplayId);
+        }
+        if (!m.layer.isConnected) return;
+        const patch = controls.patch();
+        if (Object.keys(patch).length) updateMediaPreferences(patch);
+        settled = true;
+        m.close();
+        resolve(stream);
+        stream = null;
+      } catch (error) {
+        if (m.layer.isConnected) {
+          status.textContent =
+            error.name === 'NotAllowedError'
+              ? 'Ekran paylaşma izni verilmedi.'
+              : 'Kaynak açılamadı. ' + error.message;
+          await render();
+        }
+      } finally {
+        if (stream) stopStream(stream);
+        busy = false;
+        grid.inert = false;
+        tabs.inert = false;
+        controls.root.inert = false;
+      }
+    }
+    async function render() {
+      const epoch = ++generation;
+      for (const b of tabs.children) {
+        const selected = b.dataset.kind === kind;
+        b.classList.toggle('chosen', selected);
+        b.setAttribute('aria-pressed', String(selected));
+        if (selected) grid.setAttribute('aria-label', b.textContent);
+      }
+      controls.root.querySelector('.stream-audio-option').hidden = kind === 'device';
+      grid.scrollTo({ top: 0, behavior: 'instant' });
+      list.replaceChildren(el('p', 'share-empty', 'Kaynaklar aranıyor…'));
+      pager.measure();
+      try {
+        const items =
+          kind === 'device'
+            ? (await navigator.mediaDevices.enumerateDevices())
+                .filter((d) => d.kind === 'videoinput')
+                .map((d, i) => ({ id: d.deviceId, name: d.label || 'Kamera ' + (i + 1) }))
+            : await window.desktop.listSources(kind);
+        if (epoch !== generation || !m.layer.isConnected) return;
+        list.replaceChildren();
+        for (const item of items) {
+          const b = el('button', 'share-source');
+          b.type = 'button';
+          b.setAttribute('aria-label', item.name);
+          const preview = el('span', 'share-thumb');
+          if (item.image) {
+            const img = el('img');
+            img.src = item.image;
+            img.alt = '';
+            preview.append(img);
+          } else preview.append(glyph(kind === 'device' ? 'camera' : 'monitor', 40));
+          preview.append(el('span', 'share-hover', 'Ekranı Paylaş'));
+          const name = el('span', 'share-name');
+          name.append(
+            glyph(kind === 'device' ? 'camera' : 'monitor', 16),
+            el('span', 'share-source-title', item.name)
+          );
+          b.title = item.name;
+          b.append(preview, name);
+          b.onclick = () => void pick(item);
+          list.append(b);
+        }
+        if (!items.length) list.append(el('p', 'share-empty', 'Kullanılabilir kaynak bulunamadı.'));
+        pager.measure();
+      } catch (error) {
+        if (epoch === generation) {
+          list.replaceChildren(el('p', 'share-empty', 'Kaynaklar açılamadı. ' + error.message));
+          pager.measure();
+        }
+      }
+    }
+    m.layer.addEventListener(
+      'dismiss',
+      () => {
+        generation++;
+        pager.dispose();
+        void window.desktop?.forgetSources();
+        if (!settled) reject(new DOMException('Paylaşım iptal edildi.', 'AbortError'));
+      },
+      { once: true }
+    );
+    void render();
+    tabs.querySelector('button')?.focus();
+  });
+}
+
+// Displays the receiver counters of the selected screen track. No peer diagnostics are sent.
+export function showReceivedQuality(item) {
+  const m = modal('Alınan yayın kalitesi'),
+    output = el('output', 'stream-metrics', 'Görüntü ölçülüyor…');
+  m.body.append(el('strong', '', item.name), output);
+  let busy = false;
+  async function measure() {
+    if (busy || !m.layer.isConnected) return;
+    busy = true;
+    try {
+      const [stats] = await screenStats(item.id);
+      if (!m.layer.isConnected) return;
+      output.textContent = stats
+        ? [
+            stats.width + ' × ' + stats.height,
+            Number.isFinite(stats.fps) ? Math.round(stats.fps) + ' FPS' : '',
+            stats.frames + ' çözülen kare',
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : 'Bu yayın için henüz görüntü ölçümü yok.';
+    } catch {
+      if (m.layer.isConnected) output.textContent = 'Görüntü ölçümü alınamadı.';
+    } finally {
+      busy = false;
+    }
+  }
+  void measure();
+  const timer = setInterval(measure, 1200);
+  m.layer.addEventListener('dismiss', () => clearInterval(timer), { once: true });
+}
+
+// These measurements describe the local capture and each outbound encoder separately.
+export function editStreamQuality(stream, room = null) {
+  const track = stream?.getVideoTracks()[0];
+  if (!track || track.readyState === 'ended') return Promise.resolve(false);
+  let busy = false;
+  const m = modal('Yayın kalitesi', { canDismiss: () => !busy });
+  m.box.classList.add('live-stream-quality');
+  const controls = qualityControls(readMediaPreferences(), room, { expanded: true });
+  const metrics = el('div', 'stream-metrics'),
+    status = el('p', 'stream-error'),
+    buttons = el('footer', 'stream-actions');
+  status.setAttribute('role', 'status');
+  let polling = false;
+  async function measure() {
+    if (polling || !m.layer.isConnected) return;
+    polling = true;
+    try {
+      const capture = track.getSettings(),
+        rows = await screenStats();
+      if (!m.layer.isConnected) return;
+      const cols = (width, height, fps) =>
+        [
+          width && height ? width + ' × ' + height : 'Ölçülüyor…',
+          Number.isFinite(fps) ? Math.round(fps) + ' FPS' : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+      metrics.replaceChildren(
+        el('div', '', 'Yakalanan kaynak · ' + cols(capture.width, capture.height, capture.frameRate))
+      );
+      for (const row of rows)
+        metrics.append(
+          el('div', '', row.name + ' için gönderilen · ' + cols(row.width, row.height, row.fps))
+        );
+    } catch {
+      if (m.layer.isConnected) metrics.textContent = 'Yayın ölçümleri şu anda alınamıyor.';
+    } finally {
+      polling = false;
+    }
+  }
+  m.body.append(controls.root, metrics, status, buttons);
+  return new Promise((resolve) => {
+    let applied = false;
+    const save = textButton(
+      'Uygula',
+      async () => {
+        if (busy) return;
+        busy = true;
+        save.disabled = true;
+        controls.root.inert = true;
+        try {
+          await applyScreenQuality(track, controls.values, room || {});
+          if (track.readyState !== 'live') throw Error('Yayın sona erdi.');
+          const patch = controls.patch();
+          if (Object.keys(patch).length) updateMediaPreferences(patch);
+          applied = true;
+          busy = false;
+          m.close();
+        } catch (error) {
+          status.textContent = 'Yayın ayarı uygulanamadı. ' + error.message;
+        } finally {
+          busy = false;
+          save.disabled = false;
+          controls.root.inert = false;
+        }
+      },
+      'primary'
+    );
+    buttons.append(textButton('Vazgeç', m.close), save);
+    const ended = () => {
+      busy = false;
+      m.close();
+    };
+    const timer = setInterval(measure, 1200);
+    void measure();
+    track.addEventListener('ended', ended, { once: true });
+    m.layer.addEventListener(
+      'dismiss',
+      () => {
+        clearInterval(timer);
+        track.removeEventListener('ended', ended);
+        resolve(applied);
+      },
+      { once: true }
+    );
+  });
+}
