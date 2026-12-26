@@ -1,3 +1,4 @@
+import { t, getLanguage } from './i18n.js';
 import { getProfile, read, write } from './state.js';
 import { getPreferences } from './settings-store.js';
 import { getSocialService } from './social-service.mjs';
@@ -38,12 +39,12 @@ export function observeIncoming(event, result, currentRoute) {
             };
   if (!visible(state, destination)) return;
   const words = {
-    pending: 'Arkadaşlık isteği',
-    friend: 'Arkadaşlık isteğini kabul etti',
-    requests: 'Mesaj isteği',
+    pending: t('Arkadaşlık isteği'),
+    friend: t('Arkadaşlık isteğini kabul etti'),
+    requests: t('Mesaj isteği'),
   };
   const message = words[result] || spoilerPreview(event.text),
-    personName = person?.name || 'Üye',
+    personName = person?.name || t('Üye'),
     prefs = getPreferences();
   if (ignoredPerson(person, prefs)) return;
   const room = state.serverInfo[destination.serverId];
@@ -92,13 +93,13 @@ export function observeIncoming(event, result, currentRoute) {
     void window.desktop?.notify({
       title: personName,
       body:
-        prefs.notificationPreview && !(prefs.streamer && prefs.streamerHideInfo) ? message : 'Yeni etkinlik',
+        prefs.notificationPreview && !(prefs.streamer && prefs.streamerHideInfo) ? message : t('Yeni etkinlik'),
       toast: prefs.desktopNotifications,
       flash: prefs.taskbarFlash,
     });
 }
 export function showInbox(navigate, initialMode = 'all') {
-  const m = modal('Gelen Kutusu'),
+  const m = modal(t('Gelen Kutusu')),
     tabs = el('div', 'inbox-tabs'),
     items = el('div', 'inbox-list');
   m.body.append(tabs, items);
@@ -110,9 +111,9 @@ export function showInbox(navigate, initialMode = 'all') {
       );
     tabs.replaceChildren();
     for (const [id, title] of [
-      ['all', 'Tümü'],
-      ['new', 'Okunmamışlar'],
-      ['mentions', 'Bahsetmeler'],
+      ['all', t('Tümü')],
+      ['new', t('Okunmamışlar')],
+      ['mentions', t('Bahsetmeler')],
     ])
       tabs.append(
         textButton(
@@ -143,14 +144,14 @@ export function showInbox(navigate, initialMode = 'all') {
       b.append(
         el('strong', '', n.personName),
         el('span', '', spoilerPreview(n.message)),
-        el('small', '', new Date(n.time).toLocaleString('tr-TR'))
+        el('small', '', new Date(n.time).toLocaleString(getLanguage()))
       );
       items.append(b);
     }
-    if (!items.childElementCount) items.append(el('p', '', 'Burada gösterilecek bildirim yok.'));
+    if (!items.childElementCount) items.append(el('p', '', t('Burada gösterilecek bildirim yok.')));
     if (entries.some((n) => !n.read))
       items.append(
-        textButton('Tümünü okundu olarak işaretle', () => {
+        textButton(t('Tümünü okundu olarak işaretle'), () => {
           write(
             'inbox',
             entries.map((n) => ({ ...n, read: true }))

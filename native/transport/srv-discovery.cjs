@@ -1,4 +1,5 @@
 'use strict';
+const { msg } = require('../../app/locale-format.mjs');
 
 const { Resolver } = require('node:dns/promises');
 const { isIP, BlockList } = require('node:net');
@@ -34,13 +35,13 @@ function hostname(s) {
 }
 function normalizeZone(value) {
   if (value === undefined || value === '') return '';
-  if (typeof value !== 'string') throw Error('Geçersiz DNS keşif alanı.');
+  if (typeof value !== 'string') throw Error(msg('Geçersiz DNS keşif alanı.'));
   const zone = value.trim().toLowerCase().replace(/\.$/, '');
-  if (!hostname(zone) || PREFIX.length + 66 + zone.length > 253) throw Error('Geçersiz DNS keşif alanı.');
+  if (!hostname(zone) || PREFIX.length + 66 + zone.length > 253) throw Error(msg('Geçersiz DNS keşif alanı.'));
   return zone;
 }
 function recordName(id, zone) {
-  if (typeof id !== 'string' || !ID.test(id) || !zone) throw Error('Geçersiz DNS keşif isteği.');
+  if (typeof id !== 'string' || !ID.test(id) || !zone) throw Error(msg('Geçersiz DNS keşif isteği.'));
   return PREFIX + id.slice(0, 32) + '.' + id.slice(32) + '.' + zone + '.';
 }
 function ranked(records) {

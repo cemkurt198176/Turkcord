@@ -1,47 +1,48 @@
+import { msg } from './locale-format.mjs';
 import { STROKE_TOOLS } from './whiteboard-protocol.mjs';
 import { boardObjectBounds, boardObjectFrame } from './whiteboard-geometry.mjs';
 
 export const brushes = Object.freeze({
   pencil: {
-    label: 'İnce kurşun kalem',
+    label: msg('İnce kurşun kalem'),
     tool: 'pen',
     opacity: 0.8,
     icon: 'pencil',
     scale: 0.62,
     thinning: 0.4,
   },
-  ink: { label: 'Basınçlı mürekkep', tool: 'pen', opacity: 1, icon: 'ink', scale: 1, thinning: 0.78 },
+  ink: { label: msg('Basınçlı mürekkep'), tool: 'pen', opacity: 1, icon: 'ink', scale: 1, thinning: 0.78 },
   round: {
-    label: 'Sert yuvarlak fırça',
+    label: msg('Sert yuvarlak fırça'),
     tool: 'brush',
     opacity: 1,
     icon: 'round',
     scale: 1.55,
     thinning: 0.38,
   },
-  flat: { label: 'Düz uçlu fırça', tool: 'brush', opacity: 0.95, icon: 'flat', scale: 1.8 },
-  calligraphy: { label: 'Kaligrafi ucu', tool: 'brush', opacity: 1, icon: 'calligraphy', scale: 1.9 },
-  marker: { label: 'Fosforlu işaretleyici', tool: 'highlighter', opacity: 0.35, icon: 'marker', scale: 2.8 },
+  flat: { label: msg('Düz uçlu fırça'), tool: 'brush', opacity: 0.95, icon: 'flat', scale: 1.8 },
+  calligraphy: { label: msg('Kaligrafi ucu'), tool: 'brush', opacity: 1, icon: 'calligraphy', scale: 1.9 },
+  marker: { label: msg('Fosforlu işaretleyici'), tool: 'highlighter', opacity: 0.35, icon: 'marker', scale: 2.8 },
   airbrush: {
-    label: 'Yumuşak yuvarlak hava fırçası',
+    label: msg('Yumuşak yuvarlak hava fırçası'),
     tool: 'brush',
     opacity: 0.75,
     icon: 'airbrush',
     scale: 2.5,
   },
-  spray: { label: 'Sprey boya', tool: 'brush', opacity: 0.9, icon: 'spray', scale: 2.6 },
-  chalk: { label: 'Dokulu tebeşir', tool: 'brush', opacity: 0.9, icon: 'chalk', scale: 1.8 },
+  spray: { label: msg('Sprey boya'), tool: 'brush', opacity: 0.9, icon: 'spray', scale: 2.6 },
+  chalk: { label: msg('Dokulu tebeşir'), tool: 'brush', opacity: 0.9, icon: 'chalk', scale: 1.8 },
   brushpen: {
-    label: 'Esnek uçlu mürekkep',
+    label: msg('Esnek uçlu mürekkep'),
     tool: 'pen',
     opacity: 1,
     icon: 'brushpen',
     scale: 1.95,
     thinning: 0.92,
   },
-  charcoal: { label: 'Kömür kalem', tool: 'brush', opacity: 0.84, icon: 'charcoal', scale: 2.1 },
-  bristle: { label: 'Kuru kıl fırça', tool: 'brush', opacity: 0.92, icon: 'bristle', scale: 2 },
-  wash: { label: 'Sulu boya yıkama', tool: 'brush', opacity: 0.52, icon: 'wash', scale: 3.1 },
+  charcoal: { label: msg('Kömür kalem'), tool: 'brush', opacity: 0.84, icon: 'charcoal', scale: 2.1 },
+  bristle: { label: msg('Kuru kıl fırça'), tool: 'brush', opacity: 0.92, icon: 'bristle', scale: 2 },
+  wash: { label: msg('Sulu boya yıkama'), tool: 'brush', opacity: 0.52, icon: 'wash', scale: 3.1 },
 });
 export const defaultBrush = (type) => (type === 'pen' ? 'ink' : type === 'highlighter' ? 'marker' : 'round');
 export const styleFor = (object) =>

@@ -1,3 +1,6 @@
+import { percentLabel } from './media-units.js';
+import { callLabel } from './call-window-language.js';
+import { t, msg } from './i18n.js';
 // Coordinates local gestures, painting and the shared board. Keep live previews
 // local until a gesture commits to the synchronized object history.
 
@@ -133,18 +136,18 @@ window.addEventListener(
 );
 
 const labels = {
-  view: 'Görüntü kontrolü',
-  select: 'Seç ve taşı',
-  pen: 'Kalem',
-  brush: 'Fırça',
-  highlighter: 'Fosforlu kalem',
-  eraser: 'Nesneyi tamamen sil',
-  'area-eraser': 'Alan silgisi (kısmi silme)',
-  text: 'Metin',
-  line: 'Çizgi',
-  arrow: 'Ok',
-  rectangle: 'Dikdörtgen',
-  ellipse: 'Elips',
+  view: msg('Görüntü kontrolü'),
+  select: msg('Seç ve taşı'),
+  pen: msg('Kalem'),
+  brush: msg('Fırça'),
+  highlighter: msg('Fosforlu kalem'),
+  eraser: msg('Nesneyi tamamen sil'),
+  'area-eraser': msg('Alan silgisi (kısmi silme)'),
+  text: msg('Metin'),
+  line: msg('Çizgi'),
+  arrow: msg('Ok'),
+  rectangle: msg('Dikdörtgen'),
+  ellipse: msg('Elips'),
 };
 const marks = Object.fromEntries(Object.keys(labels).map((key) => [key, 'icon:' + key]));
 const palette = ['#ffffff', '#161619', '#e05255', '#f5cd64', '#62ceac', '#7fc8ff', '#b29df9'];
@@ -152,15 +155,14 @@ const limit = (value) => Math.max(0, Math.min(1, value));
 function node(doc, tag, cls = '', text) {
   const element = doc.createElement(tag);
   if (cls) element.className = cls;
-  if (text !== undefined) element.textContent = text;
+  if (text !== undefined) callLabel(element, 'text', text);
   return element;
 }
 function button(doc, label, mark, handler) {
   const element = node(doc, 'button', 'wb-button');
   setWhiteboardIcon(element, mark);
   element.type = 'button';
-  element.title = label;
-  element.setAttribute('aria-label', label);
+  callLabel(element, 'label', label);
   element.addEventListener('click', (event) => {
     event.stopPropagation();
     handler();
@@ -252,7 +254,7 @@ class WhiteboardOverlay {
     this.overlay.hidden = true;
     this.canvas = node(this.doc, 'canvas', 'wb-canvas');
     this.canvas.tabIndex = this.sourcePreview ? -1 : 0;
-    this.canvas.setAttribute('aria-label', 'Paylaşılan ekran çizim alanı');
+    callLabel(this.canvas, 'aria-label', () => t('Paylaşılan ekran çizim alanı'));
     this.scratch = node(this.doc, 'canvas');
     this.scratch.width = 1;
     this.scratch.height = 1;
@@ -271,11 +273,11 @@ class WhiteboardOverlay {
     this.eraserCursor.setAttribute('aria-hidden', 'true');
     this.toolbar = node(this.doc, 'div', 'wb-toolbar');
     this.toolbar.setAttribute('role', 'toolbar');
-    this.toolbar.setAttribute('aria-label', 'Beyaz tahta araçları');
+    callLabel(this.toolbar, 'aria-label', () => t('Beyaz tahta araçları'));
     this.tools = node(this.doc, 'div', 'wb-tools');
     this.toolButtons = new Map();
     for (const [tool, label] of Object.entries(labels)) {
-      const b = button(this.doc, label, marks[tool], () => this.choose(tool));
+      const b = button(this.doc, () => t(label), marks[tool], () => this.choose(tool));
       b.dataset.wbTool = tool;
       b.setAttribute('aria-pressed', 'false');
       this.tools.append(b);
@@ -283,11 +285,11 @@ class WhiteboardOverlay {
     }
     this.presetPanel = node(this.doc, 'div', 'wb-preset-panel');
     this.presetPanel.hidden = true;
-    this.presetPanel.setAttribute('aria-label', 'Fırça stilleri');
+    callLabel(this.presetPanel, 'aria-label', () => t('Fırça stilleri'));
     this.presetButtons = new Map();
     for (const tool of STROKE_TOOLS) {
       const b = this.toolButtons.get(tool);
-      b.title += ' · Fırça stilleri için sağ tıkla veya Shift+F10';
+      callLabel(b, 'title', () => t(labels[tool]) + ' · ' + t('Fırça stilleri için sağ tıkla veya Shift+F10'));
       b.setAttribute('aria-haspopup', 'dialog');
       b.setAttribute('aria-expanded', 'false');
       b.addEventListener('contextmenu', (event) => {
@@ -306,7 +308,7 @@ class WhiteboardOverlay {
     }
     this.presetPanel.setAttribute('role', 'dialog');
     for (const [preset, style] of Object.entries(brushes)) {
-      const b = button(this.doc, style.label, 'icon:' + style.icon, () => this.choosePreset(preset));
+      const b = button(this.doc, () => t(style.label), 'icon:' + style.icon, () => this.choosePreset(preset));
       b.classList.add('wb-preset');
       b.dataset.wbBrush = preset;
       b.setAttribute('aria-pressed', 'false');
@@ -332,20 +334,20 @@ class WhiteboardOverlay {
         ],
       };
       paintWhiteboardObject(sample.getContext('2d'), preview, 80, 24, this.scratch);
-      b.append(node(this.doc, 'span', 'wb-preset-label', style.label), sample);
+      b.append(node(this.doc, 'span', 'wb-preset-label', () => t(style.label)), sample);
       this.presetPanel.append(b);
       this.presetButtons.set(preset, b);
     }
-    const pressureLabel = node(this.doc, 'label', 'wb-pressure', 'Kalem basıncı');
+    const pressureLabel = node(this.doc, 'label', 'wb-pressure', () => t('Kalem basıncı'));
     this.pressure = node(this.doc, 'select');
-    this.pressure.setAttribute('aria-label', 'Kalem basıncı');
+    callLabel(this.pressure, 'aria-label', () => t('Kalem basıncı'));
     for (const [value, label] of [
-      ['natural', 'Doğal'],
-      ['light', 'Hafif dokunuş'],
-      ['firm', 'Sert dokunuş'],
-      ['fixed', 'Sabit'],
+      ['natural', msg('Doğal')],
+      ['light', msg('Hafif dokunuş')],
+      ['firm', msg('Sert dokunuş')],
+      ['fixed', msg('Sabit')],
     ]) {
-      const option = node(this.doc, 'option', '', label);
+      const option = node(this.doc, 'option', '', () => t(label));
       option.value = value;
       this.pressure.append(option);
     }
@@ -361,7 +363,7 @@ class WhiteboardOverlay {
     this.presetPanel.prepend(pressureLabel);
     this.colors = node(this.doc, 'div', 'wb-colors');
     for (const color of palette) {
-      const b = button(this.doc, 'Renk ' + color, '', () => this.setColor(color));
+      const b = button(this.doc, () => t("Renk {color}", { color }), '', () => this.setColor(color));
       b.classList.add('wb-color');
       b.style.background = color;
       b.dataset.wbColor = color;
@@ -370,8 +372,8 @@ class WhiteboardOverlay {
     const custom = node(this.doc, 'input', 'wb-color-picker');
     custom.type = 'color';
     custom.value = this.color;
-    custom.title = 'Özel renk';
-    custom.setAttribute('aria-label', 'Özel renk');
+    callLabel(custom, 'title', () => t('Özel renk'));
+    callLabel(custom, 'aria-label', () => t('Özel renk'));
     custom.addEventListener('change', () => this.setColor(custom.value));
     this.colors.append(custom);
     this.colorInput = custom;
@@ -389,7 +391,7 @@ class WhiteboardOverlay {
     this.widthInput = width;
     width.addEventListener('change', () => this.editSelected((object) => ({ ...object, width: this.width })));
     const sizeLabel = node(this.doc, 'label', 'wb-control');
-    this.widthLabel = node(this.doc, 'span', 'wb-control-label', 'Boyut');
+    this.widthLabel = node(this.doc, 'span', 'wb-control-label', () => t('Boyut'));
     this.widthDisplay = node(this.doc, 'output', 'wb-control-value');
     sizeLabel.append(this.widthLabel, width, this.widthDisplay);
     const opacity = node(this.doc, 'input', 'wb-opacity');
@@ -398,8 +400,8 @@ class WhiteboardOverlay {
     opacity.max = '1';
     opacity.step = '.05';
     opacity.value = '1';
-    opacity.title = 'Opaklık';
-    opacity.setAttribute('aria-label', 'Opaklık');
+    callLabel(opacity, 'title', () => t('Opaklık'));
+    callLabel(opacity, 'aria-label', () => t('Opaklık'));
     opacity.addEventListener('input', () => {
       this.opacity = +opacity.value;
       this.opacityByStyle.set(this.styleKey(), this.opacity);
@@ -411,12 +413,12 @@ class WhiteboardOverlay {
     this.opacityInput = opacity;
     this.opacityDisplay = node(this.doc, 'output', 'wb-control-value');
     const opacityLabel = node(this.doc, 'label', 'wb-control');
-    opacityLabel.append(node(this.doc, 'span', 'wb-control-label', 'Opaklık'), opacity, this.opacityDisplay);
-    this.deleteButton = button(this.doc, 'Seçili nesneyi sil', 'icon:trash', () => this.removeSelected());
+    opacityLabel.append(node(this.doc, 'span', 'wb-control-label', () => t('Opaklık')), opacity, this.opacityDisplay);
+    this.deleteButton = button(this.doc, () => t('Seçili nesneyi sil'), 'icon:trash', () => this.removeSelected());
     this.deleteButton.dataset.wbDelete = 'true';
-    this.undoButton = button(this.doc, 'Geri al', 'icon:undo', () => sync.history(this.key, 'undo'));
+    this.undoButton = button(this.doc, () => t('Geri al'), 'icon:undo', () => sync.history(this.key, 'undo'));
     this.undoButton.dataset.wbUndo = 'true';
-    this.redoButton = button(this.doc, 'Yinele', 'icon:redo', () => sync.history(this.key, 'redo'));
+    this.redoButton = button(this.doc, () => t('Yinele'), 'icon:redo', () => sync.history(this.key, 'redo'));
     this.redoButton.dataset.wbRedo = 'true';
     this.details = node(this.doc, 'div', 'wb-details');
     this.details.append(
@@ -429,15 +431,15 @@ class WhiteboardOverlay {
       this.deleteButton
     );
     if (item.screenshot) {
-      const label = 'Ekran görüntüsünü kopyala';
+      const label = () => t('Ekran görüntüsünü kopyala');
       const copy = button(this.doc, label, 'icon:snapshot', async () => {
         if (copy.disabled) return;
         copy.disabled = true;
         try {
           await item.screenshot(this.canvas, Boolean(sync.state(this.key)?.inkInVideo));
-          this.announce('Ekran görüntüsü panoya kopyalandı.');
+          this.announce(t('Ekran görüntüsü panoya kopyalandı.'));
         } catch (error) {
-          this.announce(error.message || 'Ekran görüntüsü alınamadı.');
+          this.announce(error.message || t('Ekran görüntüsü alınamadı.'));
         } finally {
           copy.disabled = false;
         }
@@ -445,7 +447,7 @@ class WhiteboardOverlay {
       copy.dataset.wbSnapshot = 'true';
       this.details.append(copy);
     }
-    const collapse = button(this.doc, 'Çizim araçlarını gizle', 'icon:collapse', () => {
+    const collapse = button(this.doc, () => t('Çizim araçlarını gizle'), 'icon:collapse', () => {
       // Capture the bar before folding hides the native tools window. Only a
       // manually moved palette should leave a floating icon in its place.
       let foldedAt;
@@ -467,14 +469,14 @@ class WhiteboardOverlay {
     this.status = node(this.doc, 'div', 'wb-status');
     this.status.hidden = true;
     this.status.setAttribute('role', 'status');
-    const grip = button(this.doc, 'Araç çubuğunu taşı', 'icon:grip', () => {});
+    const grip = button(this.doc, () => t('Araç çubuğunu taşı'), 'icon:grip', () => {});
     grip.classList.add('wb-grip');
-    const rotate = button(this.doc, 'Dikey araç çubuğuna geç', 'icon:orientation', () => {});
+    const rotate = button(this.doc, () => t('Dikey araç çubuğuna geç'), 'icon:orientation', () => {});
     rotate.classList.add('wb-rotate');
     const handles = node(this.doc, 'div', 'wb-handles');
     handles.append(grip, rotate, collapse);
     if (item.sourceSurface) {
-      this.closeButton = button(this.doc, 'Fırçaları kapat ve üst çubuğa döndür', 'icon:close', () => {
+      this.closeButton = button(this.doc, () => t('Fırçaları kapat ve üst çubuğa döndür'), 'icon:close', () => {
         if (!brushDockVisible || !this.brushesExpanded) return;
         this.hidePresets();
         this.placement.folded = true;
@@ -836,7 +838,7 @@ class WhiteboardOverlay {
           (size * Math.min(this.canvas.width, this.canvas.height)) / (this.win.devicePixelRatio || 1)
         )
       ) + ' px';
-    this.opacityDisplay.textContent = Math.round(this.opacity * 100) + '%';
+    callLabel(this.opacityDisplay, 'text', () => percentLabel(this.opacity));
   }
   announce(text) {
     this.status.textContent = text;
@@ -880,9 +882,7 @@ class WhiteboardOverlay {
         this.collapseButton,
         collapsed ? (style ? 'icon:' + style.icon : marks[this.tool]) : 'icon:collapse'
       );
-    const label = collapsed ? 'Araç çubuğunu genişlet' : 'Araç çubuğunu küçült';
-    this.collapseButton.title = label;
-    this.collapseButton.setAttribute('aria-label', label);
+    callLabel(this.collapseButton, 'label', () => collapsed ? t('Araç çubuğunu genişlet') : t('Araç çubuğunu küçült'));
     this.collapseButton.setAttribute('aria-expanded', String(!collapsed));
     this.collapseButton.dataset.wbCurrentTool = this.tool;
     const expanded = !collapsed;
@@ -923,9 +923,8 @@ class WhiteboardOverlay {
     this.opacityInput.disabled = ['area-eraser', 'eraser', 'view'].includes(tool);
     this.widthInput.value = String(tool === 'area-eraser' ? this.eraserWidth : this.width);
     this.widthInput.disabled = ['eraser', 'view'].includes(tool);
-    this.widthLabel.textContent = tool === 'area-eraser' ? 'Silgi' : 'Boyut';
-    this.widthInput.title = tool === 'area-eraser' ? 'Silgi boyutu' : 'Çizgi kalınlığı';
-    this.widthInput.setAttribute('aria-label', this.widthInput.title);
+    callLabel(this.widthLabel, 'text', () => tool === 'area-eraser' ? t('Silgi') : t('Boyut'));
+    callLabel(this.widthInput, 'label', () => tool === 'area-eraser' ? t('Silgi boyutu') : t('Çizgi kalınlığı'));
     for (const [preset, b] of this.presetButtons)
       b.setAttribute('aria-pressed', String(this.presets[tool] === preset));
     if (style) setWhiteboardIcon(this.toolButtons.get(tool), 'icon:' + style.icon);
@@ -963,7 +962,7 @@ class WhiteboardOverlay {
     input.rows = 1;
     input.value = object.text || '';
     input.spellcheck = false;
-    input.setAttribute('aria-label', 'Tahta metni');
+    callLabel(input, 'aria-label', () => t('Tahta metni'));
     input.style.color = object.color;
     input.style.opacity = String(opacityFor(object));
     const events = new this.win.AbortController();
@@ -1032,7 +1031,7 @@ class WhiteboardOverlay {
           object: { ...object, points, text },
           expect: object.text ? object : null,
         };
-        if (!sync.submit(this.key, edit)) this.announce('Metin kaydedilemedi.');
+        if (!sync.submit(this.key, edit)) this.announce(t('Metin kaydedilemedi.'));
       }
     }
     input.remove();
@@ -1115,7 +1114,7 @@ class WhiteboardOverlay {
   commitSegment() {
     const draft = this.draft;
     if (!sync.submitMany(this.key, [{ action: 'put', object: draft }], draft.stroke)) {
-      this.announce('Tahta dolu. Yeni çizgilere yer açmak için bir nesneyi sil.');
+      this.announce(t('Tahta dolu. Yeni çizgilere yer açmak için bir nesneyi sil.'));
       this.cancel();
       return false;
     }
@@ -1277,7 +1276,7 @@ class WhiteboardOverlay {
       parts = this.draftParts || (draft ? [draft] : []),
       erasures = this.areaPath ? this.areaEdits() : null;
     this.cancel();
-    if (erasures?.length && !sync.submitMany(this.key, erasures)) this.announce('Silgi sınırına ulaşıldı.');
+    if (erasures?.length && !sync.submitMany(this.key, erasures)) this.announce(t('Silgi sınırına ulaşıldı.'));
     if (
       parts.length &&
       !sync.submitMany(
@@ -1286,7 +1285,7 @@ class WhiteboardOverlay {
         STROKE_TOOLS.includes(this.tool) ? draft.stroke : undefined
       )
     )
-      this.announce('Tahtaya kaydedilemedi.');
+      this.announce(t('Tahtaya kaydedilemedi.'));
     this.render();
   }
   cancel() {

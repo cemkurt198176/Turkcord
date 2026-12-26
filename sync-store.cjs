@@ -1,4 +1,5 @@
 'use strict';
+const { msg } = require('./app/locale-format.mjs');
 const { DatabaseSync } = require('node:sqlite');
 const {
   randomUUID,
@@ -24,7 +25,7 @@ function requireValue(ok, message) {
   if (!ok) throw Error(message);
 }
 function validScope(scope) {
-  requireValue(typeof scope === 'string' && SCOPE.test(scope), 'Geçersiz konuşma kapsamı.');
+  requireValue(typeof scope === 'string' && SCOPE.test(scope), msg('Geçersiz konuşma kapsamı.'));
 }
 function integer(n) {
   return Number.isSafeInteger(n) && n >= 0 && n <= 2 ** 48;
@@ -33,12 +34,12 @@ function field(value, max, optional = false) {
   if (optional && (value === undefined || value === null)) return '';
   requireValue(
     typeof value === 'string' && Buffer.byteLength(value) <= max,
-    'Mesaj alanı geçersiz veya çok büyük.'
+    msg('Mesaj alanı geçersiz veya çok büyük.')
   );
   return value;
 }
 function checkedPayload(op, raw) {
-  requireValue(raw && typeof raw === 'object' && !Array.isArray(raw), 'Geçersiz mesaj kaydı.');
+  requireValue(raw && typeof raw === 'object' && !Array.isArray(raw), msg('Geçersiz mesaj kaydı.'));
   if (op === 'create') {
     const p = { text: field(raw.text ?? '', 9000) };
     for (const [key, limit] of [
@@ -51,32 +52,32 @@ function checkedPayload(op, raw) {
     }
     if (raw.attachment) {
       const a = raw.attachment;
-      requireValue(integer(a.size) && UUID.test(a.key), 'Geçersiz yerel ek.');
+      requireValue(integer(a.size) && UUID.test(a.key), msg('Geçersiz yerel ek.'));
       p.attachment = { key: a.key, name: field(a.name, 768), type: field(a.type, 256), size: a.size };
       if (a.sensitive === true) p.attachment.sensitive = true;
       if (a.digest !== undefined) {
-        requireValue(typeof a.digest === 'string' && /^[a-f0-9]{64}$/.test(a.digest), 'Geçersiz ek özeti.');
+        requireValue(typeof a.digest === 'string' && /^[a-f0-9]{64}$/.test(a.digest), msg('Geçersiz ek özeti.'));
         p.attachment.digest = a.digest;
       }
     }
-    requireValue(p.text.trim() || p.sticker || p.animation || p.attachment, 'Mesaj boş.');
+    requireValue(p.text.trim() || p.sticker || p.animation || p.attachment, msg('Mesaj boş.'));
     return p;
   }
   if (op === 'delete') return {};
   if (op === 'edit') {
     const text = field(raw.text, 9000);
-    requireValue(text.trim(), 'Mesaj boş.');
+    requireValue(text.trim(), msg('Mesaj boş.'));
     return { text };
   }
   if (op === 'thread') return { thread: field(raw.thread, 160) };
-  requireValue(typeof raw.enabled === 'boolean', 'Geçersiz durum değişikliği.');
+  requireValue(typeof raw.enabled === 'boolean', msg('Geçersiz durum değişikliği.'));
   if (op === 'pin') return { enabled: raw.enabled };
   if (op === 'react') {
     const emoji = field(raw.emoji, 96);
-    requireValue(emoji && !Object.hasOwn(Object.prototype, emoji), 'Geçersiz tepki.');
+    requireValue(emoji && !Object.hasOwn(Object.prototype, emoji), msg('Geçersiz tepki.'));
     return { emoji, enabled: raw.enabled };
   }
-  throw Error('Bilinmeyen mesaj işlemi.');
+  throw Error(msg('Bilinmeyen mesaj işlemi.'));
 }
 function canonical(event) {
   // Fixed field order and normalized payload. The domain/version is part of the signed bytes.
@@ -96,7 +97,7 @@ function canonical(event) {
   ]);
 }
 function normalized(raw, scope) {
-  requireValue(raw?.v === 1 && raw.scope === scope, 'Senkronizasyon kapsamı uyuşmuyor.');
+  requireValue(raw?.v === 1 && raw.scope === scope, msg('Senkronizasyon kapsamı uyuşmuyor.'));
   requireValue(
     UUID.test(raw.actor) &&
       UUID.test(raw.origin) &&
@@ -105,7 +106,7 @@ function normalized(raw, scope) {
       integer(raw.clock) &&
       raw.clock >= raw.seq &&
       integer(raw.at),
-    'Geçersiz kayıt başlığı.'
+    msg('Geçersiz kayıt başlığı.')
   );
   const pk = field(raw.publicKey, 80),
     sig = field(raw.signature, 96),
@@ -113,15 +114,15 @@ function normalized(raw, scope) {
   const [owner, creator, number, ...extra] = target.split(':');
   requireValue(
     UUID.test(owner) && UUID.test(creator) && /^[1-9][0-9]{0,14}$/.test(number) && !extra.length,
-    'Geçersiz mesaj kimliği.'
+    msg('Geçersiz mesaj kimliği.')
   );
   if (raw.op === 'create')
-    requireValue(target === raw.actor + ':' + raw.origin + ':' + raw.seq, 'Mesaj kimliği yazara ait değil.');
+    requireValue(target === raw.actor + ':' + raw.origin + ':' + raw.seq, msg('Mesaj kimliği yazara ait değil.'));
   if (['edit', 'delete'].includes(raw.op))
-    requireValue(owner === raw.actor, 'Yalnızca yazar bu mesajı değiştirebilir.');
+    requireValue(owner === raw.actor, msg('Yalnızca yazar bu mesajı değiştirebilir.'));
   const payload = checkedPayload(raw.op, raw.payload),
     previous = field(raw.previous, 96);
-  requireValue(raw.seq === 1 ? previous === '' : previous.length === 88, 'Geçersiz önceki kayıt başvurusu.');
+  requireValue(raw.seq === 1 ? previous === '' : previous.length === 88, msg('Geçersiz önceki kayıt başvurusu.'));
   const e = {
     v: 1,
     scope,
@@ -137,26 +138,26 @@ function normalized(raw, scope) {
     payload,
     signature: sig,
   };
-  requireValue(Buffer.byteLength(JSON.stringify(e)) <= MAX_EVENT, 'Mesaj işlemi çok büyük.');
+  requireValue(Buffer.byteLength(JSON.stringify(e)) <= MAX_EVENT, msg('Mesaj işlemi çok büyük.'));
   const keyDer = Buffer.from(pk, 'base64'),
     signature = Buffer.from(sig, 'base64');
   requireValue(
     keyDer.toString('base64') === pk && signature.length === 64 && signature.toString('base64') === sig,
-    'Geçersiz kayıt kodlaması.'
+    msg('Geçersiz kayıt kodlaması.')
   );
   const pub = createPublicKey({ key: keyDer, type: 'spki', format: 'der' });
   requireValue(
     pub.asymmetricKeyType === 'ed25519' &&
       pub.export({ format: 'der', type: 'spki' }).equals(keyDer) &&
       verify(null, Buffer.from(canonical(e)), pub, signature),
-    'Kayıt imzası geçersiz.'
+    msg('Kayıt imzası geçersiz.')
   );
   return e;
 }
 
 class HistoryStore {
   constructor(file, actor, networkKey = null) {
-    requireValue(UUID.test(actor), 'Yerel eş kimliği geçersiz.');
+    requireValue(UUID.test(actor), msg('Yerel eş kimliği geçersiz.'));
     this.db = new DatabaseSync(file);
     this.actor = actor;
     this.sql = new Map();
@@ -189,12 +190,12 @@ class HistoryStore {
           );
           d = this.stmt('SELECT * FROM device WHERE id=1').get();
         }
-        requireValue(d.actor === actor, 'Geçmiş başka bir yerel eş kimliğine ait.');
+        requireValue(d.actor === actor, msg('Geçmiş başka bir yerel eş kimliğine ait.'));
         if (networkKey)
           requireValue(
             createPublicKey(networkKey).export({ format: 'der', type: 'spki' }).toString('base64') ===
               d.public_key,
-            'Ağ geçmişi anahtarı eşleşmiyor.'
+            msg('Ağ geçmişi anahtarı eşleşmiyor.')
           );
         this.origin = d.origin;
         this.publicKey = d.public_key;
@@ -233,16 +234,16 @@ class HistoryStore {
     const origin = new URL(audience);
     requireValue(
       origin.protocol === 'https:' && origin.origin === audience && audience.length <= 256,
-      'Geçersiz bağlantı hizmeti.'
+      msg('Geçersiz bağlantı hizmeti.')
     );
     requireValue(
       typeof nonce === 'string' && /^[A-Za-z0-9_-]{32,128}$/.test(nonce),
-      'Geçersiz doğrulama isteği.'
+      msg('Geçersiz doğrulama isteği.')
     );
     const now = Date.now();
     requireValue(
       Number.isSafeInteger(expiresAt) && expiresAt > now && expiresAt <= now + 120000,
-      'Doğrulama isteğinin süresi geçersiz.'
+      msg('Doğrulama isteğinin süresi geçersiz.')
     );
     const identity = this.identity();
     const proof = JSON.stringify([
@@ -269,12 +270,12 @@ class HistoryStore {
   }
   head(scope, origin) {
     validScope(scope);
-    requireValue(UUID.test(origin), 'Geçersiz kaynak.');
+    requireValue(UUID.test(origin), msg('Geçersiz kaynak.'));
     return this.stmt('SELECT seq FROM heads WHERE scope=? AND origin=?').get(scope, origin)?.seq || 0;
   }
   proof(scope, origin, seq) {
     validScope(scope);
-    requireValue(UUID.test(origin) && integer(seq), 'Geçersiz imleç.');
+    requireValue(UUID.test(origin) && integer(seq), msg('Geçersiz imleç.'));
     if (seq === 0) return '';
     const row = this.stmt('SELECT data FROM events WHERE scope=? AND origin=? AND seq=?').get(
       scope,
@@ -285,14 +286,14 @@ class HistoryStore {
   }
   heads(scope, after = '') {
     validScope(scope);
-    requireValue(after === '' || UUID.test(after), 'Geçersiz katalog imleci.');
+    requireValue(after === '' || UUID.test(after), msg('Geçersiz katalog imleci.'));
     return this.stmt('SELECT origin,seq FROM heads WHERE scope=? AND origin>? ORDER BY origin LIMIT 32')
       .all(scope, after)
       .map((r) => ({ ...r, proof: this.proof(scope, r.origin, r.seq) }));
   }
   batch(scope, origin, after) {
     validScope(scope);
-    requireValue(UUID.test(origin) && integer(after), 'Geçersiz sıra numarası.');
+    requireValue(UUID.test(origin) && integer(after), msg('Geçersiz sıra numarası.'));
     const result = [];
     let bytes = 2;
     for (const r of this.stmt(
@@ -310,7 +311,7 @@ class HistoryStore {
     // Previously committed metadata remains readable. Bound new local files
     // separately from validating the signatures on existing journal events.
     if (op === 'create' && payload.attachment)
-      requireValue(validAttachmentSize(payload.attachment.size), 'Bir dosya en fazla 100 MB olabilir.');
+      requireValue(validAttachmentSize(payload.attachment.size), msg('Bir dosya en fazla 100 MB olabilir.'));
     return this.tx(() => {
       if (intent) {
         const prior = this.stmt('SELECT target FROM intents WHERE id=?').get(intent);
@@ -325,7 +326,7 @@ class HistoryStore {
             scope,
             target
           ),
-          'Mesaj bulunamadı.'
+          msg('Mesaj bulunamadı.')
         );
       const previous = this.proof(scope, this.origin, seq - 1);
       const e = {
@@ -354,7 +355,7 @@ class HistoryStore {
         raw.length > 0 &&
         raw.length <= MAX_ROWS &&
         Buffer.byteLength(JSON.stringify(raw)) <= FRAME_BUDGET,
-      'Geçersiz geçmiş paketi.'
+      msg('Geçersiz geçmiş paketi.')
     );
     const events = raw.map((e) => normalized(e, scope));
     return this.tx(() => {
@@ -365,20 +366,20 @@ class HistoryStore {
           e.origin
         );
         if (current)
-          requireValue(current.actor === e.actor && current.pub === e.publicKey, 'Kaynak kimliği çakıştı.');
+          requireValue(current.actor === e.actor && current.pub === e.publicKey, msg('Kaynak kimliği çakıştı.'));
         if (current && e.seq <= current.seq) {
           const prior = this.stmt('SELECT data FROM events WHERE scope=? AND origin=? AND seq=?').get(
             scope,
             e.origin,
             e.seq
           );
-          requireValue(prior && prior.data === JSON.stringify(e), 'Geçmiş çakışması.');
+          requireValue(prior && prior.data === JSON.stringify(e), msg('Geçmiş çakışması.'));
           continue;
         }
-        requireValue(e.origin !== this.origin, 'Yerel kopya kimliği başka bir eşte kullanılıyor.');
-        requireValue(e.seq === (current?.seq || 0) + 1, 'Eksik kayıt aralığı.');
-        requireValue(e.previous === this.proof(scope, e.origin, e.seq - 1), 'Kaynak geçmişi ayrıştı.');
-        requireValue(e.clock > (current?.clock || 0), 'Kaynak saati geriye gitti.');
+        requireValue(e.origin !== this.origin, msg('Yerel kopya kimliği başka bir eşte kullanılıyor.'));
+        requireValue(e.seq === (current?.seq || 0) + 1, msg('Eksik kayıt aralığı.'));
+        requireValue(e.previous === this.proof(scope, e.origin, e.seq - 1), msg('Kaynak geçmişi ayrıştı.'));
+        requireValue(e.clock > (current?.clock || 0), msg('Kaynak saati geriye gitti.'));
         this.insert(e);
         changed++;
       }
@@ -474,8 +475,8 @@ class HistoryStore {
   }
   page(scope, before = null, limit = 60) {
     validScope(scope);
-    requireValue(Number.isInteger(limit) && limit > 0 && limit <= 200, 'Geçersiz sayfa boyutu.');
-    if (before) requireValue(integer(before.at) && typeof before.id === 'string', 'Geçersiz sayfa imleci.');
+    requireValue(Number.isInteger(limit) && limit > 0 && limit <= 200, msg('Geçersiz sayfa boyutu.'));
+    if (before) requireValue(integer(before.at) && typeof before.id === 'string', msg('Geçersiz sayfa imleci.'));
     const rows = this.stmt(
       'SELECT id,root FROM messages WHERE scope=? AND root IS NOT NULL AND deleted=0 AND (created,id)<(?,?) ORDER BY created DESC,id DESC LIMIT ?'
     ).all(scope, before?.at ?? 2 ** 48, before?.id ?? '~', limit);

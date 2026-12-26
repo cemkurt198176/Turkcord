@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { serverCan } from './server-policy.js';
 import { getPreferences } from './settings-store.js';
 import { ignoredPerson, messageTime } from './chat-interactions.js';
@@ -35,12 +36,12 @@ export function createThreadPanel({
     list = el('section', 'sh-thread-log');
   const footer = el('form', 'sh-thread-composer'),
     body = el('textarea'),
-    send = textButton('Gönder', () => {}, 'primary');
+    send = textButton(t('Gönder'), () => {}, 'primary');
   const chooser = el('input');
   chooser.type = 'file';
   chooser.multiple = true;
   chooser.hidden = true;
-  const attach = action('Dosya Ekle', 'plus', () => chooser.click()),
+  const attach = action(t('Dosya Ekle'), 'plus', () => chooser.click()),
     pendingList = el('div', 'sh-pending-files');
   let pendingFiles = [],
     sending = false,
@@ -52,20 +53,20 @@ export function createThreadPanel({
     explicit = new Map(),
     busy = new Set();
   const status = el('p', 'sh-thread-status'),
-    previous = textButton('Daha önceki mesajlar', () => page(-1)),
-    next = textButton('Daha yeni mesajlar', () => page(1));
+    previous = textButton(t('Daha önceki mesajlar'), () => page(-1)),
+    next = textButton(t('Daha yeni mesajlar'), () => page(1));
   let firstMessage;
-  element.setAttribute('aria-label', 'Konu');
+  element.setAttribute('aria-label', t('Konu'));
   list.setAttribute('role', 'log');
   list.setAttribute('aria-live', 'polite');
-  const full = action('Tam Görünümde Aç', 'maximize', expand),
-    dismiss = action('Konuyu Kapat', 'x', close);
+  const full = action(t('Tam Görünümde Aç'), 'maximize', expand),
+    dismiss = action(t('Konuyu Kapat'), 'x', close);
   full.dataset.threadAction = 'full';
   dismiss.dataset.threadAction = 'close';
   head.append(title, full, dismiss);
   body.name = 'threadBody';
   body.rows = 2;
-  body.setAttribute('aria-label', 'Konuya mesaj yaz');
+  body.setAttribute('aria-label', t('Konuya mesaj yaz'));
   send.type = 'submit';
   send.dataset.threadAction = 'send';
   status.setAttribute('role', 'status');
@@ -83,12 +84,12 @@ export function createThreadPanel({
     const policy = filePolicy(message, state),
       spec = attachmentPreviewType(att);
     if (policy === 'block') {
-      box.textContent = 'Görsel içerik ayarlarınla engellendi.';
+      box.textContent = t('Görsel içerik ayarlarınla engellendi.');
       return box;
     }
     if (policy === 'conceal') {
       box.append(
-        textButton('Görseli göster', () => {
+        textButton(t('Görseli göster'), () => {
           images.add(identity);
           refresh();
         })
@@ -101,7 +102,7 @@ export function createThreadPanel({
     async function open(preview) {
       if (busy.has(identity)) return;
       busy.add(identity);
-      progress.textContent = att.remote ? 'Dosya indiriliyor…' : 'Dosya açılıyor…';
+      progress.textContent = att.remote ? t('Dosya indiriliyor…') : t('Dosya açılıyor…');
       for (const button of controls.children) button.disabled = true;
       try {
         const blob =
@@ -109,10 +110,10 @@ export function createThreadPanel({
           (att.remote
             ? await fetchFile(scope, message.id, att, (done, total) => {
                 progress.textContent =
-                  'Dosya indiriliyor… ' + (total ? Math.round((done / total) * 100) : 100) + '%';
+                  `${t('Dosya indiriliyor…')} ` + (total ? Math.round((done / total) * 100) : 100) + '%';
               })
             : await loadAttachment(att.key));
-        if (!blob) throw Error('Ek dosyası bulunamadı.');
+        if (!blob) throw Error(t('Ek dosyası bulunamadı.'));
         const current = service.message(scope, message.id),
           fresh = service.read();
         if (
@@ -138,7 +139,7 @@ export function createThreadPanel({
       textButton(att.name + ' · ' + attachmentSizeLabel(att.size), () => open(false), 'sh-download-file')
     );
     if (spec && getPreferences().embeds)
-      controls.append(textButton('Ön izlemeyi yükle', () => open(true), 'sh-thread-preview-button'));
+      controls.append(textButton(t('Ön izlemeyi yükle'), () => open(true), 'sh-thread-preview-button'));
     box.append(controls, progress);
     if (!spec || !getPreferences().embeds) return box;
     const existing = views.get(identity),
@@ -169,7 +170,7 @@ export function createThreadPanel({
         }
       })
       .catch(() => {
-        progress.textContent = 'Ön izleme açılamadı.';
+        progress.textContent = t('Ön izleme açılamadı.');
       });
     return box;
   }
@@ -181,7 +182,7 @@ export function createThreadPanel({
         item = el('div', 'sh-pending-file');
       item.append(el('span', '', row.file.name + ' · ' + attachmentSizeLabel(row.file.size)));
       if (isImageAttachment(row.file)) {
-        const label = el('label', '', 'Hassas görsel'),
+        const label = el('label', '', t('Hassas görsel')),
           check = el('input');
         check.type = 'checkbox';
         check.checked = row.sensitive;
@@ -192,7 +193,7 @@ export function createThreadPanel({
         label.prepend(check);
         item.append(label);
       }
-      const remove = action('Eki Kaldır', 'x', () => {
+      const remove = action(t('Eki Kaldır'), 'x', () => {
         pendingFiles.splice(i, 1);
         renderPending(allowed());
       });
@@ -247,10 +248,10 @@ export function createThreadPanel({
     const paragraph = el('p', 'sh-thread-text'),
       person = getPerson(state, message.author);
     if (message.author !== 'me' && ignoredPerson(person, prefs)) {
-      paragraph.textContent = 'Yoksayılan mesaj';
+      paragraph.textContent = t('Yoksayılan mesaj');
       return paragraph;
     }
-    const plain = message.text || (message.attachment ? 'Ek dosyası' : message.animation ? 'GIF' : '');
+    const plain = message.text || (message.attachment ? t('Ek dosyası') : message.animation ? 'GIF' : '');
     const always =
       prefs.spoilers === 'Her zaman' ||
       (prefs.spoilers === 'Yönettiğim sunucularda' &&
@@ -260,7 +261,7 @@ export function createThreadPanel({
         key = message.id + '/' + index;
       if (spoiler && !always && !revealed.has(key)) {
         const reveal = textButton(
-          'Spoiler',
+          t('Spoiler'),
           () => {
             revealed.add(key);
             refresh();
@@ -302,11 +303,11 @@ export function createThreadPanel({
       if (m.attachment && (m.author === 'me' || !ignoredPerson(person, prefs)))
         row.append(attachmentFor(m, state, retained, generation, atEnd));
     }
-    if (!records.rows.length) fragment.append(el('p', 'sh-thread-empty', 'Bu konuda henüz mesaj yok.'));
+    if (!records.rows.length) fragment.append(el('p', 'sh-thread-empty', t('Bu konuda henüz mesaj yok.')));
     if (cursors.length > 1) fragment.append(next);
     list.replaceChildren(fragment);
     title.textContent = thread.name;
-    element.setAttribute('aria-label', thread.name + ' · Konu');
+    element.setAttribute('aria-label', t('{name} · Konu', { name: thread.name }));
     for (const [identity, view] of views)
       if (!retained.has(identity)) {
         view.dispose();
@@ -314,14 +315,14 @@ export function createThreadPanel({
       }
     list.scrollTop = atEnd ? list.scrollHeight : oldTop;
     footer.hidden = !canSend;
-    status.textContent = canSend ? sendStatus : 'Bu konuda mesaj gönderme iznin yok.';
+    status.textContent = canSend ? sendStatus : t('Bu konuda mesaj gönderme iznin yok.');
     renderPending(canSend);
     attach.disabled = sending;
     send.disabled = sending;
     body.readOnly = sending;
     const saved = state.drafts[scope] || '';
     if (saved !== body.value) body.value = saved;
-    body.placeholder = thread.name + ' konusuna mesaj gönder';
+    body.placeholder = t('{name} konusuna mesaj gönder', { name: thread.name });
     send.hidden = prefs.sendButton === false && !pendingFiles.length;
     return true;
   }
@@ -360,14 +361,14 @@ export function createThreadPanel({
     if (!text.trim() && !pendingFiles.length) return;
     sending = true;
     let sent = 0;
-    sendStatus = 'Dosyalar hazırlanıyor…';
+    sendStatus = t('Dosyalar hazırlanıyor…');
     refresh();
     try {
       await ensureScope?.(scope);
       for (const row of pendingFiles.length ? pendingFiles.slice() : [null]) {
         let attachment;
         if (row) {
-          sendStatus = 'Dosya hazırlanıyor · ' + row.file.name;
+          sendStatus = t('Dosya hazırlanıyor · {name}', { name: row.file.name });
           status.textContent = sendStatus;
           attachment = await saveAttachment(row.file);
           if (row.sensitive && isImageAttachment(attachment)) attachment.sensitive = true;

@@ -1,9 +1,11 @@
+import { frameRateLabel } from './media-units.js';
+import { t } from './i18n.js';
 import { el, action, textButton } from './ui.js';
 import { captureLimit } from './bandwidth.js';
 
 export const shareHeights = [480, 720, 1080, 1440, 2160, 0];
 export const shareRates = [15, 30, 60];
-export const heightLabel = (height) => (height === 0 ? 'Kaynak' : height === 2160 ? '4K' : height + 'p');
+export const heightLabel = (height) => (height === 0 ? t('Kaynak') : height === 2160 ? '4K' : height + 'p');
 
 export function qualityControls(preferences, room, { audio = false, expanded = false } = {}) {
   const values = { ...preferences },
@@ -19,7 +21,7 @@ export function qualityControls(preferences, room, { audio = false, expanded = f
   const id = 'quality-' + crypto.randomUUID();
   panel.id = id;
   panel.hidden = !expanded;
-  const settings = action('Yayın kalitesi', 'settings', () => {
+  const settings = action(t('Yayın kalitesi'), 'settings', () => {
     panel.hidden = !panel.hidden;
     refresh();
   });
@@ -35,7 +37,7 @@ export function qualityControls(preferences, room, { audio = false, expanded = f
       refresh();
     });
     button.disabled = height > (room?.height || Infinity);
-    button.title = heightLabel(height) + ' · ' + Math.min(fps, room?.fps || fps) + ' FPS';
+    button.title = heightLabel(height) + ' · ' + frameRateLabel(Math.min(fps, room?.fps || fps));
     button.setAttribute('aria-label', name + ' · ' + button.title);
     presetButtons.push([button, height, Math.min(fps, room?.fps || fps)]);
     presets.append(button);
@@ -65,27 +67,27 @@ export function qualityControls(preferences, room, { audio = false, expanded = f
       fields.push([radio, key, value]);
     }
   };
-  group('Yayın içeriği', 'streamContent', [
-    ['motion', 'Daha akıcı görüntü'],
-    ['detail', 'Daha okunaklı metin'],
+  group(t('Yayın içeriği'), 'streamContent', [
+    ['motion', t('Daha akıcı görüntü')],
+    ['detail', t('Daha okunaklı metin')],
   ]);
   group(
-    'Çözünürlük',
+    t('Çözünürlük'),
     'streamHeight',
     shareHeights.map((h) => [h, heightLabel(h)])
   );
   group(
-    'Kare hızı',
+    t('Kare hızı'),
     'streamFps',
-    shareRates.map((f) => [f, f + ' FPS'])
+    shareRates.map((f) => [f, frameRateLabel(f)])
   );
   if (room?.height || room?.fps)
     panel.append(
       el(
         'small',
         'stream-room-limit',
-        'Sunucu sınırı · ' +
-          [room.height && heightLabel(room.height), room.fps && room.fps + ' FPS'].filter(Boolean).join(' · ')
+        t('Sunucu sınırı') + ' · ' +
+          [room.height && heightLabel(room.height), room.fps && frameRateLabel(room.fps)].filter(Boolean).join(' · ')
       )
     );
   if (audio) {
@@ -94,7 +96,7 @@ export function qualityControls(preferences, room, { audio = false, expanded = f
     check.type = 'checkbox';
     check.checked = values.streamAudio;
     check.onchange = () => select('streamAudio', check.checked);
-    label.append(check, document.createTextNode('Sistem sesini paylaş'));
+    label.append(check, document.createTextNode(t('Sistem sesini paylaş')));
     panel.append(label);
   }
   function select(key, value) {
@@ -104,14 +106,13 @@ export function qualityControls(preferences, room, { audio = false, expanded = f
   function refresh() {
     const limit = captureLimit(values, 'screen', room || {}),
       content = values.streamContent || 'motion';
-    mode.textContent = content === 'detail' ? 'Metin' : 'Oyun';
+    mode.textContent = content === 'detail' ? t('Metin') : t('Oyun');
     meta.textContent =
-      (content === 'detail' ? 'Daha okunaklı metin' : 'Daha akıcı görüntü') +
+      (content === 'detail' ? t('Daha okunaklı metin') : t('Daha akıcı görüntü')) +
       ' · ' +
       heightLabel(limit.height) +
       ' · ' +
-      limit.fps +
-      ' FPS';
+      frameRateLabel(limit.fps);
     for (const [b, h, f] of presetButtons) {
       const chosen = limit.height === h && limit.fps === f && !b.disabled;
       b.classList.toggle('chosen', chosen);

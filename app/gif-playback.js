@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { getPreferences } from './settings-store.js';
 
 const builtinNames = new Set(['orbit', 'bloom', 'wave']);
@@ -70,7 +71,7 @@ export function mountGifPlayback(signal) {
           name,
           fetch(source)
             .then((response) => {
-              if (!response.ok) throw Error('GIF açılamadı.');
+              if (!response.ok) throw Error(t('GIF açılamadı.'));
               return response.blob();
             })
             .then(firstFrame)

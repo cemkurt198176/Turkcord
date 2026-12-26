@@ -1,4 +1,6 @@
 'use strict';
+const { msg } = require('./app/locale-format.mjs');
+
 
 // The renderer can only choose Later or Install. Repository, version, byte
 // count and digest come from a signed release record checked here in main.
@@ -16,7 +18,7 @@ const hosts = new Set([
   'release-assets.githubusercontent.com',
   'objects.githubusercontent.com',
 ]);
-const callError = 'Güncellemek için önce aramayı bitir.';
+const callError = msg('Güncellemek için önce aramayı bitir.');
 
 function parts(version) {
   if (typeof version !== 'string' || !/^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2}$/.test(version))
@@ -220,7 +222,7 @@ function createUpdater({
     offer = checked;
     if (failed) {
       failed = false;
-      set('error', { error: 'Güncelleme geri alındı. Önceki sürüm çalışıyor. Tekrar deneyebilirsin.' });
+      set('error', { error: msg('Güncelleme geri alındı. Önceki sürüm çalışıyor. Tekrar deneyebilirsin.') });
     } else set('available', { prompt: !inCall() });
     return true;
   }
@@ -280,7 +282,7 @@ function createUpdater({
       set('error', {
         error: inCall()
           ? callError
-          : 'Güncelleme tamamlanamadı. Bağlantını ve boş disk alanını kontrol edip tekrar dene.',
+          : msg('Güncelleme tamamlanamadı. Bağlantını ve boş disk alanını kontrol edip tekrar dene.'),
       });
     }
     return state;

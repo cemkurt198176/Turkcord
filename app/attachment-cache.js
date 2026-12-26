@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { sha256 } from './vendor/noble-hashes/sha2.js';
 import { bytesToHex } from './vendor/noble-hashes/utils.js';
 
@@ -34,7 +35,7 @@ async function table(mode, operation) {
     const tx = db.transaction('blocks', mode),
       req = operation(tx.objectStore('blocks'));
     tx.oncomplete = () => resolve(req.result);
-    tx.onabort = () => reject(tx.error || Error('Dosya önbelleği açılamadı.'));
+    tx.onabort = () => reject(tx.error || Error(t('Dosya önbelleği açılamadı.')));
   });
 }
 const key = (scope, id, digest, index) => [scope, id, digest, index];

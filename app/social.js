@@ -1,3 +1,4 @@
+import { t, tp, getLanguage, msg } from './i18n.js';
 // Renders home, DM and space views from the social service. Keep transient
 // UI state here and route persisted mutations through the service or peer layer.
 
@@ -48,7 +49,6 @@ import {
 } from './attachment-preview.js';
 import { cachedAttachment } from './attachment-channel.js';
 import { voiceParticipants } from './peer-runtime.js';
-const date = new Intl.DateTimeFormat('tr-TR', { year: 'numeric', month: 'long', day: 'numeric' });
 import {
   messageAddress,
   parseMessageAddress,
@@ -65,11 +65,11 @@ import {
   splitChatFormatting,
 } from './chat-interactions.js';
 const tabNames = {
-  online: 'Çevrim içi',
-  all: 'Tümü',
-  pending: 'Bekleyen',
-  blocked: 'Engellenenler',
-  add: 'Arkadaş Ekle',
+  online: msg('Çevrim içi'),
+  all: msg('Tümü'),
+  pending: msg('Bekleyen'),
+  blocked: msg('Engellenenler'),
+  add: msg('Arkadaş Ekle'),
 };
 const channelIcons = {
   text: 'hash',
@@ -93,13 +93,13 @@ const textLines = (text) =>
     )
     .map((part) =>
       parseMessageAddress(part)
-        ? btn('go-to-message', 'Mesaja git', keyAttr(part), 'sh-link')
+        ? btn('go-to-message', t('Mesaja git'), keyAttr(part), 'sh-link')
         : /^https?:\/\//i.test(part)
           ? `<button type="button" class="sh-link" ${click('link', keyAttr(part))}>${x(part)}</button>`
           : isFriendLink(part) || isSpaceLink(part)
             ? btn(
                 'compact-peer-link',
-                isFriendLink(part) ? 'Arkadaş Ekle' : 'Sunucuya Katıl',
+                isFriendLink(part) ? t('Arkadaş Ekle') : t('Sunucuya Katıl'),
                 keyAttr(part),
                 'sh-inline-invite sh-primary'
               )
@@ -173,15 +173,15 @@ export function mountSocial({
     return {
       ...p,
       id: 'me',
-      name: p.displayName || p.name || 'Ben',
+      name: p.displayName || p.name || t('Ben'),
       status: p.status || 'online',
       bio: p.about || p.bio || '',
       color: p.color || '#688780',
     };
   };
   const getPerson = (s, id) =>
-    id === 'me' ? self(s) : s.people[id] || { id, name: id || 'Bilinmeyen kişi', status: 'offline' };
-  const serverName = () => listServers().find((a) => a.id === serverId)?.name || 'Sunucu';
+    id === 'me' ? self(s) : s.people[id] || { id, name: id || t('Bilinmeyen kişi'), status: 'offline' };
+  const serverName = () => listServers().find((a) => a.id === serverId)?.name || t('Sunucu');
   const convName = (s, c) => c.name || c.people.map((id) => getPerson(s, id).name).join(', ');
   const info = (s) => s.serverInfo[serverId];
   const channel = (s) => {
@@ -268,8 +268,8 @@ export function mountSocial({
     if (existing === 'friend' || existing === 'outgoing') return;
     notify(
       existing === 'incoming'
-        ? 'İstek kabul edildi. Artık arkadaşsınız.'
-        : 'Arkadaşlık isteğin gönderim sırasına alındı.'
+        ? t('İstek kabul edildi. Artık arkadaşsınız.')
+        : t('Arkadaşlık isteğin gönderim sırasına alındı.')
     );
     confirmAction(document.querySelector('#notice'));
   }
@@ -302,7 +302,7 @@ export function mountSocial({
     popupOrigin = fromMenu ? menuOrigin : document.activeElement;
     popup = document.createElement('div');
     popup.className = 'sh-social-dialog';
-    popup.innerHTML = `<section role="dialog" aria-modal="true" aria-label="${x(title)}" class="${wide ? 'wide' : ''}"><header><h2>${x(title)}</h2>${ib('dismiss', 'Kapat', 'close')}</header>${body}</section>`;
+    popup.innerHTML = `<section role="dialog" aria-modal="true" aria-label="${x(title)}" class="${wide ? 'wide' : ''}"><header><h2>${x(title)}</h2>${ib('dismiss', t('Kapat'), 'close')}</header>${body}</section>`;
     document.body.append(popup);
     gifs.bindBuiltins(popup);
     popup.addEventListener('click', (e) => {
@@ -360,11 +360,11 @@ export function mountSocial({
     const person = peer.self ? self(s) : s.people[peer.id] || { id: peer.id, name: peer.name };
     const connecting = !peer.connected && localCallScope() === key;
     const tools =
-      (peer.muted ? voiceGlyph('mic-off', 'Mikrofon kapalı') : '') +
-      (peer.deaf ? voiceGlyph('headphone-off', 'Sağırlaştırılmış') : '') +
-      (peer.camera ? voiceGlyph('video', 'Kamera açık') : '') +
-      (peer.screen ? voiceGlyph('monitor-up', 'Ekran paylaşıyor') : '');
-    return `<button class="sh-call-member" ${click('profile', keyAttr(peer.id))} data-call-scope="${x(key)}" data-call-connected="${Boolean(peer.connected)}" data-call-muted="${Boolean(peer.muted)}" data-call-deaf="${Boolean(peer.deaf)}" data-call-camera="${Boolean(peer.camera)}" data-call-screen="${Boolean(peer.screen)}" title="${x(person.name)}">${avatar(person, 24, false)}<span class="sh-call-member-name">${x(person.name)}${connecting ? '<small>Bağlanıyor…</small>' : ''}</span><span class="sh-call-member-icons">${tools}</span></button>`;
+      (peer.muted ? voiceGlyph('mic-off', t('Mikrofon kapalı')) : '') +
+      (peer.deaf ? voiceGlyph('headphone-off', t('Sağırlaştırılmış')) : '') +
+      (peer.camera ? voiceGlyph('video', t('Kamera açık')) : '') +
+      (peer.screen ? voiceGlyph('monitor-up', t('Ekran paylaşıyor')) : '');
+    return `<button class="sh-call-member" ${click('profile', keyAttr(peer.id))} data-call-scope="${x(key)}" data-call-connected="${Boolean(peer.connected)}" data-call-muted="${Boolean(peer.muted)}" data-call-deaf="${Boolean(peer.deaf)}" data-call-camera="${Boolean(peer.camera)}" data-call-screen="${Boolean(peer.screen)}" title="${x(person.name)}">${avatar(person, 24, false)}<span class="sh-call-member-name">${x(person.name)}${connecting ? `<small>${t('Bağlanıyor…')}</small>` : ''}</span><span class="sh-call-member-icons">${tools}</span></button>`;
   }
 
   function channelGroups(s) {
@@ -378,7 +378,7 @@ export function mountSocial({
         const key = group.storageKey || group.id;
         const collapsed = localStorage.getItem('turkcord.collapsed.' + serverId + key) === 'true';
         return (
-          `<div class="sh-channel-heading" data-category="${x(group.id)}"><button ${click('collapse', keyAttr(key))}>${x(group.name)} ${icon(collapsed ? 'right' : 'down', 13)}</button>${canManageSpace(server) ? ib('new-channel', 'Kanal Oluştur', 'plus', keyAttr(group.id === 'voice' ? 'voice' : 'text') + ` data-category="${x(group.id)}"`) : ''}</div>` +
+          `<div class="sh-channel-heading" data-category="${x(group.id)}"><button ${click('collapse', keyAttr(key))}>${x(group.name)} ${icon(collapsed ? 'right' : 'down', 13)}</button>${canManageSpace(server) ? ib('new-channel', t('Kanal Oluştur'), 'plus', keyAttr(group.id === 'voice' ? 'voice' : 'text') + ` data-category="${x(group.id)}"`) : ''}</div>` +
           (collapsed
             ? ''
             : channels
@@ -388,7 +388,7 @@ export function mountSocial({
                     key = 'server/' + serverId + '/' + c.id,
                     connected = localCallScope() === key;
                   const participants = voiceTypes.has(c.type) ? channelVoiceMembers(s, key) : [];
-                  return `<div class="sh-channel-wrap ${selected ? 'is-active' : ''}"><button class="sh-channel ${muted(server.mutedChannels?.[c.id]) ? 'is-muted' : ''} ${selected ? 'selected' : ''} ${c.parent ? 'is-thread' : ''}" ${click('channel', keyAttr(c.id))}>${icon(channelIcons[c.type])}<span>${x(c.name)}</span>${connected ? '<small class="sh-connected">●</small>' : ''}</button><div class="sh-channel-tools">${canManageSpace(server) ? ib('invite', 'Davet Et', 'userplus', keyAttr(c.id)) + ib('channel-settings', 'Kanalı Düzenle', 'settings', keyAttr(c.id)) : ''}</div></div>${participants.map((peer) => voiceMemberRow(s, key, peer)).join('')}`;
+                  return `<div class="sh-channel-wrap ${selected ? 'is-active' : ''}"><button class="sh-channel ${muted(server.mutedChannels?.[c.id]) ? 'is-muted' : ''} ${selected ? 'selected' : ''} ${c.parent ? 'is-thread' : ''}" ${click('channel', keyAttr(c.id))}>${icon(channelIcons[c.type])}<span>${x(c.name)}</span>${connected ? '<small class="sh-connected">●</small>' : ''}</button><div class="sh-channel-tools">${canManageSpace(server) ? ib('invite', t('Davet Et'), 'userplus', keyAttr(c.id)) + ib('channel-settings', t('Kanalı Düzenle'), 'settings', keyAttr(c.id)) : ''}</div></div>${participants.map((peer) => voiceMemberRow(s, key, peer)).join('')}`;
                 })
                 .join(''))
         );
@@ -398,30 +398,30 @@ export function mountSocial({
 
   function side(s) {
     if (home)
-      return `<div class="sh-side-head">${btn('quick', 'Sohbet bul ya da başlat', '', 'sh-find')}</div><div class="sh-side-scroll">
-      <button class="sh-nav ${!conversation(s) ? 'selected' : ''}" ${click('friends')}>${icon('friends')}Arkadaşlar</button>
-      <div class="sh-side-label">Direkt Mesajlar ${ib('group', 'Direkt Mesaj Oluştur', 'plus')}</div>
+      return `<div class="sh-side-head">${btn('quick', t('Sohbet bul ya da başlat'), '', 'sh-find')}</div><div class="sh-side-scroll">
+      <button class="sh-nav ${!conversation(s) ? 'selected' : ''}" ${click('friends')}>${icon('friends')}${t('Arkadaşlar')}</button>
+      <div class="sh-side-label">${t('Direkt Mesajlar')} ${ib('group', t('Direkt Mesaj Oluştur'), 'plus')}</div>
       ${s.conversations
         .filter((c) => !c.hidden)
         .map(
           (c) =>
-            `<button class="sh-dm ${c.id === route.conversationId ? 'selected' : ''} ${muted(c.muted) ? 'is-muted' : ''}" ${click('dm', keyAttr(c.id))}>${c.archived ? icon('book', 32) : avatar(getPerson(s, c.people[0]), 36, c.people.length === 1)}<span>${x(convName(s, c))}${pendingRequest(c) ? '<small>Arkadaşlık isteği</small>' : c.people.length > 1 ? `<small>${c.people.length + 1} Üye</small>` : ''}</span></button>`
+            `<button class="sh-dm ${c.id === route.conversationId ? 'selected' : ''} ${muted(c.muted) ? 'is-muted' : ''}" ${click('dm', keyAttr(c.id))}>${c.archived ? icon('book', 32) : avatar(getPerson(s, c.people[0]), 36, c.people.length === 1)}<span>${x(convName(s, c))}${pendingRequest(c) ? `<small>${t('Arkadaşlık isteği')}</small>` : c.people.length > 1 ? `<small>${tp('{count} Üye', c.people.length + 1)}</small>` : ''}</span></button>`
         )
         .join('')}</div>`;
-    return `<div class="sh-side-head sh-server-head">${btn('server-menu', `${x(serverName())}${icon('down', 16)}`, '', 'sh-server-name')}${canManageSpace(info(s)) ? ib('invite', 'Davet Et', 'userplus') : ''}</div><div class="sh-side-scroll">
-      <button class="sh-nav" ${click('events')}>${icon('event')}Etkinlikler</button><hr>
+    return `<div class="sh-side-head sh-server-head">${btn('server-menu', `${x(serverName())}${icon('down', 16)}`, '', 'sh-server-name')}${canManageSpace(info(s)) ? ib('invite', t('Davet Et'), 'userplus') : ''}</div><div class="sh-side-scroll">
+      <button class="sh-nav" ${click('events')}>${icon('event')}${t('Etkinlikler')}</button><hr>
       ${channelGroups(s)}</div>`;
   }
   function top(s) {
     const c = channel(s),
       dm = conversation(s);
     if (home && !dm)
-      return `<div class="sh-header sh-friends-header"><button type="button" class="sh-friends-home" aria-label="Arkadaşlar" ${click('friends')}>${icon('friends')}Arkadaşlar</button><i></i>${['online', 'all', 'pending', ...(tab === 'blocked' ? ['blocked'] : []), 'add'].map((t) => `<button class="sh-tab ${t === tab ? 'active' : ''} ${t === 'add' ? 'accent' : ''}" ${click('tab', keyAttr(t))}>${tabNames[t]}</button>`).join('')}<span class="sh-grow"></span>${ib('friends-menu', 'Diğer arkadaş işlemleri', 'more')}${ib('group', 'Yeni Grup Mesajı', 'userplus')}</div>`;
+      return `<div class="sh-header sh-friends-header"><button type="button" class="sh-friends-home" aria-label="${t('Arkadaşlar')}" ${click('friends')}>${icon('friends')}${t('Arkadaşlar')}</button><i></i>${['online', 'all', 'pending', ...(tab === 'blocked' ? ['blocked'] : []), 'add'].map((tabId) => `<button class="sh-tab ${tabId === tab ? 'active' : ''} ${tabId === 'add' ? 'accent' : ''}" ${click('tab', keyAttr(tabId))}>${t(tabNames[tabId])}</button>`).join('')}<span class="sh-grow"></span>${ib('friends-menu', t('Diğer arkadaş işlemleri'), 'more')}${ib('group', t('Yeni Grup Mesajı'), 'userplus')}</div>`;
     if (home && pendingRequest(dm))
-      return `<div class="sh-header"><strong>${icon('friends')}${x(convName(s, dm))}</strong><small>Arkadaşlık isteği</small><span class="sh-grow"></span>${ib('profile', 'Profili Görüntüle', 'friends', keyAttr(dm.people[0]))}</div>`;
-    return `<div class="sh-header"><strong>${icon(home ? 'chat' : channelIcons[c?.type] || 'hash')}${x(home ? convName(s, dm) : c?.name || 'Kanallar')}</strong>${!home && c?.topic ? `<small class="sh-topic">${x(c.topic)}</small>` : ''}<span class="sh-grow"></span>
-      ${home ? (canSendConversation(s, dm) ? ib('call', 'Sesli Arama Başlat', 'call') + ib('video', 'Görüntülü Arama Başlat', 'camera') : '') : ib('threads', 'Konular', 'thread') + ib('notify', 'Bildirim Ayarları', 'bell')}${ib('pins', 'Sabitlenen Mesajlar', 'pin')}${ib('members', home ? 'Üyeleri Göster' : 'Üye Listesini Göster', 'friends')}
-      <button class="sh-search-open" ${click('search')}>${home ? 'Ara' : 'Sunucuda ara'} ${icon('search', 16)}</button></div>`;
+      return `<div class="sh-header"><strong>${icon('friends')}${x(convName(s, dm))}</strong><small>${t('Arkadaşlık isteği')}</small><span class="sh-grow"></span>${ib('profile', t('Profili Görüntüle'), 'friends', keyAttr(dm.people[0]))}</div>`;
+    return `<div class="sh-header"><strong>${icon(home ? 'chat' : channelIcons[c?.type] || 'hash')}${x(home ? convName(s, dm) : c?.name || t('Kanallar'))}</strong>${!home && c?.topic ? `<small class="sh-topic">${x(c.topic)}</small>` : ''}<span class="sh-grow"></span>
+      ${home ? (canSendConversation(s, dm) ? ib('call', t('Sesli Arama Başlat'), 'call') + ib('video', t('Görüntülü Arama Başlat'), 'camera') : '') : ib('threads', t('Konular'), 'thread') + ib('notify', t('Bildirim Ayarları'), 'bell')}${ib('pins', t('Sabitlenen Mesajlar'), 'pin')}${ib('members', home ? t('Üyeleri Göster') : t('Üye Listesini Göster'), 'friends')}
+      <button class="sh-search-open" ${click('search')}>${home ? t('Ara') : t('Sunucuda ara')} ${icon('search', 16)}</button></div>`;
   }
   function activity(s, peers = Object.values(s.people).filter((p) => s.relations[p.id] === 'friend')) {
     const active = peers.filter((p) => p?.activity?.name && p.status && p.status !== 'offline');
@@ -431,7 +431,7 @@ export function mountSocial({
           (p) =>
             `<button class="sh-activity-card" ${click('profile', keyAttr(p.id))}><span>${avatar(p, 34)}<span><b>${x(p.name)}</b><small>${x(p.activity.name)}</small></span></span></button>`
         )
-        .join('') || '<p class="sh-muted">Şu anda gösterilecek etkinlik yok.</p>'
+        .join('') || `<p class="sh-muted">${t('Şu anda gösterilecek etkinlik yok.')}</p>`
     );
   }
   function showSpaces() {
@@ -450,16 +450,14 @@ export function mountSocial({
             });
         }
     modal(
-      'Alanlarım',
-      `<div class="sh-quick-list">${
-        listServers()
+      t('Alanlarım'),
+      `<div class="sh-quick-list">${listServers()
           .map((server) => btn('open-server', icon('compass') + ' ' + x(server.name), keyAttr(server.id)))
-          .join('') || '<p>Bu cihazda henüz alan yok.</p>'
-      }</div>
-      ${previous.length ? '<h3>Önceki davetler</h3>' + previous.map((r) => `<div class="sh-editor-actions">${x(r.title)} ${btn('rejoin-peer-room', 'Yeniden Katıl', keyAttr(r.id))}</div>`).join('') : ''}
-      ${[...answers.values()].map((reply) => `<p>${x(reply.title)} · ${x(reply.name)} ${reply.state === 'left' ? 'ayrıldı' : 'daveti reddetti'}.</p>`).join('')}
-      <form data-form="join"><label>Davet kodu<input name="code" maxlength="360000" required autocomplete="off"></label><p>Arkadaşının Turkcord davet bağlantısını yapıştır.</p><footer><button class="sh-primary">Sunucuya Katıl</button></footer></form>
-      ${requests.map((q) => `<div class="sh-editor-actions"><code>${x(q.code)}</code> · ${q.acknowledged ? 'Üyelik onayı bekleniyor' : 'Bekliyor'} ${q.attempts >= 5 ? btn('retry-control', 'Yeniden Dene') : ''} ${btn('cancel-join', 'İptal Et', keyAttr(q.code))}</div>`).join('')}`
+          .join('') || `<p>${t('Bu cihazda henüz alan yok.')}</p>`}</div>
+      ${previous.length ? `<h3>${t('Önceki davetler')}</h3>` + previous.map((r) => `<div class="sh-editor-actions">${x(r.title)} ${btn('rejoin-peer-room', t('Yeniden Katıl'), keyAttr(r.id))}</div>`).join('') : ''}
+      ${[...answers.values()].map((reply) => `<p>${x(reply.title)} · ${x(reply.name)} ${reply.state === 'left' ? t('ayrıldı') : t('daveti reddetti')}.</p>`).join('')}
+      <form data-form="join"><label>${t('Davet kodu')}<input name="code" maxlength="360000" required autocomplete="off"></label><p>${t('Arkadaşının Turkcord davet bağlantısını yapıştır.')}</p><footer><button class="sh-primary">${t('Sunucuya Katıl')}</button></footer></form>
+      ${requests.map((q) => `<div class="sh-editor-actions"><code>${x(q.code)}</code> · ${q.acknowledged ? t('Üyelik onayı bekleniyor') : t('Bekliyor')} ${q.attempts >= 5 ? btn('retry-control', t('Yeniden Dene')) : ''} ${btn('cancel-join', t('İptal Et'), keyAttr(q.code))}</div>`).join('')}`
     );
   }
   function peopleRows(s) {
@@ -476,8 +474,8 @@ export function mountSocial({
       return (
         match &&
         (s.people[id].name + ' ' + id)
-          .toLocaleLowerCase('tr')
-          .includes(relationSearch.toLocaleLowerCase('tr'))
+          .toLocaleLowerCase(getLanguage())
+          .includes(relationSearch.toLocaleLowerCase(getLanguage()))
       );
     });
     const queued =
@@ -487,7 +485,7 @@ export function mountSocial({
     const queuedRows = queued
       .map(
         (q) =>
-          `<div class="sh-friend-row"><span><b>${isFriendLink(q.username) ? 'Arkadaşlık isteği' : x(q.username)}</b><small>${q.attempts >= 5 ? 'Gönderim beklemede' : 'Bu cihazda bekliyor'}</small></span>${q.attempts >= 5 ? btn('retry-control', 'Yeniden Dene') : ''}<span class="sh-grow"></span>${ib('cancel-address', 'İsteği İptal Et', 'close', keyAttr(q.username))}</div>`
+          `<div class="sh-friend-row"><span><b>${isFriendLink(q.username) ? t('Arkadaşlık isteği') : x(q.username)}</b><small>${q.attempts >= 5 ? t('Gönderim beklemede') : t('Bu cihazda bekliyor')}</small></span>${q.attempts >= 5 ? btn('retry-control', t('Yeniden Dene')) : ''}<span class="sh-grow"></span>${ib('cancel-address', t('İsteği İptal Et'), 'close', keyAttr(q.username))}</div>`
       )
       .join('');
     const invites =
@@ -495,31 +493,27 @@ export function mountSocial({
         ? invitations()
             .map(
               (r) =>
-                `<div class="sh-friend-row tc-invite-pending"><span class="tc-invite-mark">${icon(r.type === 'group' ? 'friends' : 'compass', 21)}</span><span class="tc-invite-identity"><b>${x(r.title)}</b><small>${r.type === 'group' ? 'Grup daveti' : 'Sunucu daveti'}</small></span><div class="sh-invite-actions">${btn('join-peer-room', icon('check', 16) + ' Katıl', keyAttr(r.id), 'sh-primary')}${btn('decline-peer-room', 'Reddet', keyAttr(r.id))}</div></div>`
+                `<div class="sh-friend-row tc-invite-pending"><span class="tc-invite-mark">${icon(r.type === 'group' ? 'friends' : 'compass', 21)}</span><span class="tc-invite-identity"><b>${x(r.title)}</b><small>${r.type === 'group' ? t('Grup daveti') : t('Sunucu daveti')}</small></span><div class="sh-invite-actions">${btn('join-peer-room', icon('check', 16) + ` ${t('Katıl')}`, keyAttr(r.id), 'sh-primary')}${btn('decline-peer-room', t('Reddet'), keyAttr(r.id))}</div></div>`
             )
             .join('')
         : '';
-    return `${invites}<h4>${tabNames[tab]} — ${rows.length + queued.length}</h4>${queuedRows}${
-      rows
+    return `${invites}<h4>${t(tabNames[tab])} — ${rows.length + queued.length}</h4>${queuedRows}${rows
         .map((id) => {
           const p = s.people[id],
             r = s.relations[id],
             connection = peerState()?.contacts.find((c) => c.actor === id);
-          return `<div class="sh-friend-row"><button ${click('profile', keyAttr(id))}>${avatar(p, 40)}<span><b>${x(p.name)}</b><small>${x(r === 'outgoing' && connection?.connectionError ? connection.connectionError : { incoming: 'Gelen arkadaşlık isteği', outgoing: 'Gönderilen arkadaşlık isteği', blocked: 'Engellendi' }[r] || statuses[p.status])}</small></span></button><span class="sh-grow"></span>${r === 'outgoing' && connection?.connectionError ? btn('retry-peer', 'Yeniden Dene', keyAttr(id)) : ''}
-      ${['incoming', 'outgoing'].includes(r) && connection?.scope ? ib('dm', 'İsteği Görüntüle', 'chat', keyAttr(connection.scope.slice(3))) : ''}${r === 'friend' ? ib('start-dm', 'Mesaj Gönder', 'chat', keyAttr(id)) + ib('person-menu', 'Diğer', 'more', keyAttr(id)) : r === 'incoming' ? ib('accept', 'Kabul Et', 'check', keyAttr(id)) + ib('remove-relation', 'Yoksay', 'close', keyAttr(id)) : ib('remove-relation', r === 'blocked' ? 'Engeli Kaldır' : 'İsteği İptal Et', 'close', keyAttr(id))}</div>`;
+          return `<div class="sh-friend-row"><button ${click('profile', keyAttr(id))}>${avatar(p, 40)}<span><b>${x(p.name)}</b><small>${x(r === 'outgoing' && connection?.connectionError ? connection.connectionError : { incoming: t('Gelen arkadaşlık isteği'), outgoing: t('Gönderilen arkadaşlık isteği'), blocked: t('Engellendi') }[r] || t(statuses[p.status] || 'Çevrim dışı'))}</small></span></button><span class="sh-grow"></span>${r === 'outgoing' && connection?.connectionError ? btn('retry-peer', t('Yeniden Dene'), keyAttr(id)) : ''}
+      ${['incoming', 'outgoing'].includes(r) && connection?.scope ? ib('dm', t('İsteği Görüntüle'), 'chat', keyAttr(connection.scope.slice(3))) : ''}${r === 'friend' ? ib('start-dm', t('Mesaj Gönder'), 'chat', keyAttr(id)) + ib('person-menu', t('Diğer'), 'more', keyAttr(id)) : r === 'incoming' ? ib('accept', t('Kabul Et'), 'check', keyAttr(id)) + ib('remove-relation', t('Yoksay'), 'close', keyAttr(id)) : ib('remove-relation', r === 'blocked' ? t('Engeli Kaldır') : t('İsteği İptal Et'), 'close', keyAttr(id))}</div>`;
         })
-        .join('') || (queued.length ? '' : '<p class="sh-empty">Burada gösterilecek kimse yok.</p>')
-    }`;
+        .join('') || (queued.length ? '' : `<p class="sh-empty">${t('Burada gösterilecek kimse yok.')}</p>`)}`;
   }
   function friends(s) {
-    return `<div class="sh-friends"><main>${
-      tab === 'add'
-        ? `<section class="sh-add-section"><h2>Arkadaş Ekle</h2><p>Arkadaşının kullanıcı adını gir veya davet bağlantısını yapıştır.</p>
-    <form data-form="request" class="sh-request" aria-busy="${requestBusy}"><img class="sh-friend-robot" src="./assets/friend-robot.png" alt="" draggable="false"><div><input name="username" aria-label="Kullanıcı adı" placeholder="Kullanıcı adı" value="${x(requestQuery)}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="8192" ${requestBusy ? 'readonly' : ''}><button class="sh-primary" ${requestBusy || !requestQuery.trim() ? 'disabled' : ''}>${requestBusy ? 'Gönderiliyor…' : 'Arkadaşlık İsteği Gönder'}</button></div></form>
-    <small role="status" class="sh-request-status">${x(flash)}</small>${foundFriends.length ? `<div class="sh-friend-list sh-directory-results"><h4>Eşleşen kişiler</h4>${foundFriends.map((person) => `<div class="sh-friend-row"><span><b>${x(person.name || person.username)}</b>${person.username ? `<small>@${x(person.username)}</small>` : ''}</span><span class="sh-grow"></span>${btn('request-found-friend', person.friend ? 'Sohbeti Aç' : 'İstek Gönder', keyAttr(person.id), 'sh-primary')}</div>`).join('')}</div>` : ''}
-    <footer>${btn('copy-peer-code', icon('copy', 16) + ' Davet bağlantımı kopyala')}<small>Gönderdiğin istekleri Bekleyen sekmesinde görebilirsin.</small></footer></section>`
-        : `<section class="sh-list"><input class="sh-filter" aria-label="Arkadaş ara" placeholder="Ara" value="${x(relationSearch)}"><div class="sh-friend-list">${peopleRows(s)}</div></section>`
-    }</main><aside class="sh-active"><h2>Şimdi Aktif</h2>${activity(s)}</aside></div>`;
+    return `<div class="sh-friends"><main>${tab === 'add'
+        ? `<section class="sh-add-section"><h2>${t('Arkadaş Ekle')}</h2><p>${t('Arkadaşının kullanıcı adını gir veya davet bağlantısını yapıştır.')}</p>
+    <form data-form="request" class="sh-request" aria-busy="${requestBusy}"><img class="sh-friend-robot" src="./assets/friend-robot.png" alt="" draggable="false"><div><input name="username" aria-label="${t('Kullanıcı adı')}" placeholder="${t('Kullanıcı adı')}" value="${x(requestQuery)}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="8192" ${requestBusy ? 'readonly' : ''}><button class="sh-primary" ${requestBusy || !requestQuery.trim() ? 'disabled' : ''}>${requestBusy ? t('Gönderiliyor…') : t('Arkadaşlık İsteği Gönder')}</button></div></form>
+    <small role="status" class="sh-request-status">${x(flash)}</small>${foundFriends.length ? `<div class="sh-friend-list sh-directory-results"><h4>${t('Eşleşen kişiler')}</h4>${foundFriends.map((person) => `<div class="sh-friend-row"><span><b>${x(person.name || person.username)}</b>${person.username ? `<small>@${x(person.username)}</small>` : ''}</span><span class="sh-grow"></span>${btn('request-found-friend', person.friend ? t('Sohbeti Aç') : t('İstek Gönder'), keyAttr(person.id), 'sh-primary')}</div>`).join('')}</div>` : ''}
+    <footer>${btn('copy-peer-code', icon('copy', 16) + ` ${t('Davet bağlantımı kopyala')}`)}<small>${t('Gönderdiğin istekleri Bekleyen sekmesinde görebilirsin.')}</small></footer></section>`
+        : `<section class="sh-list"><input class="sh-filter" aria-label="${t('Arkadaş ara')}" placeholder="${t('Ara')}" value="${x(relationSearch)}"><div class="sh-friend-list">${peopleRows(s)}</div></section>`}</main><aside class="sh-active"><h2>${t('Şimdi Aktif')}</h2>${activity(s)}</aside></div>`;
   }
   function attachmentState(s, m, stream = scope(s)) {
     const policy = imagePolicy(stream, m, s.relations[m.author], getPreferences());
@@ -531,13 +525,13 @@ export function mountSocial({
     const key = keyAttr(m.id),
       state = attachmentState(s, m);
     if (state === 'block')
-      return '<div class="sh-attachment sh-media-cover">Görsel içerik ayarlarınla engellendi.</div>';
+      return `<div class="sh-attachment sh-media-cover">${t('Görsel içerik ayarlarınla engellendi.')}</div>`;
     if (state === 'conceal')
       return (
         '<div class="sh-attachment sh-media-cover"><span>' +
-        (att.sensitive ? 'Hassas olarak işaretlenmiş görsel' : 'İncelenmemiş görsel') +
+        (att.sensitive ? t('Hassas olarak işaretlenmiş görsel') : t('İncelenmemiş görsel')) +
         '</span>' +
-        btn('reveal-image', 'Görseli göster', key) +
+        btn('reveal-image', t('Görseli göster'), key) +
         '</div>'
       );
     const identity = imageRevealKey(scope(s), m),
@@ -563,7 +557,7 @@ export function mountSocial({
         attrs,
         'sh-download-file'
       ) +
-      (previewNeeded ? btn(previewAction, 'Ön izlemeyi yükle', attrs) : '') +
+      (previewNeeded ? btn(previewAction, t('Ön izlemeyi yükle'), attrs) : '') +
       '</div><p class="sh-file-status" role="status">' +
       x(status) +
       '</p></div>'
@@ -634,7 +628,7 @@ export function mountSocial({
       .map((part, i) => {
         if (i % 2 === 0) return formatted(part);
         if (always || revealedSpoilers.has(m.id + '/' + i)) return formatted(part.slice(2, -2));
-        return btn('show-spoiler', 'Spoiler', keyAttr(m.id) + ' data-part="' + i + '"', 'sh-spoiler');
+        return btn('show-spoiler', t('Spoiler'), keyAttr(m.id) + ' data-part="' + i + '"', 'sh-spoiler');
       })
       .join('');
   }
@@ -646,29 +640,29 @@ export function mountSocial({
       name = getPerson(s, person).name,
       author = request.outgoing ? self(s) : getPerson(s, person);
     const description = request.outgoing
-      ? `${name} adlı kişiye arkadaşlık isteği gönderdin.`
-      : `${name} sana arkadaşlık isteği gönderdi.`;
+      ? t('{name} adlı kişiye arkadaşlık isteği gönderdin.', { name })
+      : t('{name} sana arkadaşlık isteği gönderdi.', { name });
     const status =
       {
-        incoming: 'Kabul etmen bekleniyor',
-        outgoing: 'Karşı tarafın kabul etmesi bekleniyor',
-        friend: 'Arkadaşlık isteği kabul edildi',
-        blocked: 'Engellendi',
-        retired: 'Kimlik iptal edildi',
-        removed: 'Arkadaşlık isteği artık etkin değil',
-      }[state] || 'Geçmiş istek';
+        incoming: t('Kabul etmen bekleniyor'),
+        outgoing: t('Karşı tarafın kabul etmesi bekleniyor'),
+        friend: t('Arkadaşlık isteği kabul edildi'),
+        blocked: t('Engellendi'),
+        retired: t('Kimlik iptal edildi'),
+        removed: t('Arkadaşlık isteği artık etkin değil'),
+      }[state] || t('Geçmiş istek');
     const actions =
       state === 'incoming'
-        ? btn('accept', 'Kabul Et', keyAttr(person), 'sh-primary') +
-          btn('remove-relation', 'Reddet', keyAttr(person))
+        ? btn('accept', t('Kabul Et'), keyAttr(person), 'sh-primary') +
+          btn('remove-relation', t('Reddet'), keyAttr(person))
         : state === 'outgoing'
-          ? btn('remove-relation', 'İsteği İptal Et', keyAttr(person)) +
-            btn('retry-peer', 'Yeniden Dene', keyAttr(person))
+          ? btn('remove-relation', t('İsteği İptal Et'), keyAttr(person)) +
+            btn('retry-peer', t('Yeniden Dene'), keyAttr(person))
           : '';
     const dateText = Number.isFinite(new Date(request.at).getTime())
       ? messageTime(request.at, timeFormat)
       : '';
-    return `<article data-friend-request="${x(request.id)}" class="sh-message sh-request-message"><div class="sh-author-av">${avatar(author, 40, false)}</div><div class="sh-message-body"><div class="sh-author"><b>${x(author.name)}</b> <time>${x(dateText)}</time></div><div class="sh-invite-card"><strong>${icon('userplus', 20)} Arkadaşlık İsteği</strong><p>${x(description)}</p>${request.note ? `<p class="sh-invite-note">${x(request.note)}</p>` : ''}<small>${x(status)}</small>${actions ? `<div class="sh-invite-actions">${actions}</div>` : ''}</div></div></article>`;
+    return `<article data-friend-request="${x(request.id)}" class="sh-message sh-request-message"><div class="sh-author-av">${avatar(author, 40, false)}</div><div class="sh-message-body"><div class="sh-author"><b>${x(author.name)}</b> <time>${x(dateText)}</time></div><div class="sh-invite-card"><strong>${icon('userplus', 20)} ${t('Arkadaşlık İsteği')}</strong><p>${x(description)}</p>${request.note ? `<p class="sh-invite-note">${x(request.note)}</p>` : ''}<small>${x(status)}</small>${actions ? `<div class="sh-invite-actions">${actions}</div>` : ''}</div></div></article>`;
   }
   function spaceInviteCard(s, m) {
     const dm = conversation(s),
@@ -684,26 +678,26 @@ export function mountSocial({
     const grants = rows.filter((r) => r.until > Date.now() && r.members.some(([id]) => id === recipient));
     const joined = !outgoing && grants.some((r) => r.accepted),
       revoked = Boolean(rows.length && !grants.length);
-    const title = grants[0]?.title || rows.find((r) => r.title)?.title || 'Sunucu Daveti';
+    const title = grants[0]?.title || rows.find((r) => r.title)?.title || t('Sunucu Daveti');
     const usable = !revoked && s.relations[dm.people[0]] === 'friend';
     const description = revoked
-      ? 'Bu davetin erişimi geri alındı.'
+      ? t('Bu davetin erişimi geri alındı.')
       : outgoing
-        ? 'Arkadaşına bir sunucu daveti gönderdin.'
+        ? t('Arkadaşına bir sunucu daveti gönderdin.')
         : joined
-          ? 'Bu sunucuya zaten katıldın.'
+          ? t('Bu sunucuya zaten katıldın.')
           : grants.length
-            ? 'Bu sunucuya katılmaya davetlisin.'
-            : 'İmzalı erişim henüz ulaşmamış olabilir.';
+            ? t('Bu sunucuya katılmaya davetlisin.')
+            : t('İmzalı erişim henüz ulaşmamış olabilir.');
     const ownSpace = outgoing ? rows[0]?.source : null;
     const action = outgoing
       ? ownSpace
-        ? btn('open-server', 'Sunucuya Git ' + icon('right', 16), keyAttr(ownSpace), 'sh-primary')
+        ? btn('open-server', `${t('Sunucuya Git')} ` + icon('right', 16), keyAttr(ownSpace), 'sh-primary')
         : ''
       : joined
-        ? btn('open-server', 'Sunucuya Git ' + icon('right', 16), keyAttr(invite.id), 'sh-primary')
+        ? btn('open-server', `${t('Sunucuya Git')} ` + icon('right', 16), keyAttr(invite.id), 'sh-primary')
         : usable
-          ? btn('join-space-invite', icon('check', 16) + ' Katıl', keyAttr(invite.link), 'sh-primary')
+          ? btn('join-space-invite', icon('check', 16) + ` ${t('Katıl')}`, keyAttr(invite.link), 'sh-primary')
           : '';
     return `<div data-space-invite="${x(invite.id)}" class="sh-invite-card"><span class="tc-invite-mark">${icon(joined ? 'check' : 'compass', 22)}</span><div><strong>${x(title)}</strong><p>${x(description)}</p></div>${action ? `<div class="sh-invite-actions">${action}</div>` : ''}</div>`;
   }
@@ -714,24 +708,24 @@ export function mountSocial({
     const forwarded = forwardedContent(m.text);
     const compactDisplay = getPreferences().messageDisplay === 'compact';
     if (m.author !== 'me' && ignoredPerson(p, getPreferences()) && !revealedIgnored.has(m.id))
-      return `<article class="sh-message sh-system"><span>Yoksayılan mesaj</span>${btn('show-ignored', 'Göster', key)}</article>`;
+      return `<article class="sh-message sh-system"><span>${t('Yoksayılan mesaj')}</span>${btn('show-ignored', t('Göster'), key)}</article>`;
     const source =
       m.reply && (visibleRows.find((q) => q.id === m.reply) || service.message(scope(s), m.reply));
     const quoted = source && !ignoredPerson(getPerson(s, source.author), getPreferences()) ? source : null;
     if (m.kind === 'join')
-      return `<article class="sh-message sh-system" tabindex="0" data-message="${x(m.id)}"><strong>→</strong><div><span>${x(m.text)} </span><button ${click('profile', keyAttr(m.author))}>${x(p.name)}</button>. <time>${messageTime(m.at, timeFormat)}</time><p>${btn('wave', reactionArt('👋') + ' &nbsp; Selam vermek için el salla!', key)}</p></div></article>`;
+      return `<article class="sh-message sh-system" tabindex="0" data-message="${x(m.id)}"><strong>→</strong><div><span>${x(m.text)} </span><button ${click('profile', keyAttr(m.author))}>${x(p.name)}</button>. <time>${messageTime(m.at, timeFormat)}</time><p>${btn('wave', reactionArt('👋') + ` &nbsp; ${t('Selam vermek için el salla!')}`, key)}</p></div></article>`;
     return `<article tabindex="0" data-message="${x(m.id)}" class="sh-message ${compact ? 'compact' : ''}">
       ${!compact && !compactDisplay ? `<button class="sh-author-av" aria-label="${x(p.name)}" ${click('profile', keyAttr(m.author))}>${avatar(p, 40, false)}</button>` : ''}
-      <div class="sh-message-body">${m.reply ? `<div class="sh-quote">${icon('reply', 14)} ${quoted ? `<b>${x(getPerson(s, quoted.author).name)}</b> ${x(spoilerPreview(quoted.text).slice(0, 100))}` : 'Orijinal mesaj silindi'}</div>` : ''}
+      <div class="sh-message-body">${m.reply ? `<div class="sh-quote">${icon('reply', 14)} ${quoted ? `<b>${x(getPerson(s, quoted.author).name)}</b> ${x(spoilerPreview(quoted.text).slice(0, 100))}` : t('Orijinal mesaj silindi')}</div>` : ''}
       ${!compact || compactDisplay ? `<div class="sh-author"><button ${click('profile', keyAttr(m.author))}>${x(p.name)}</button> <time>${messageTime(m.at, timeFormat)}</time></div>` : ''}
-      ${forwarded !== null ? `<div class="sh-forward-label">${icon('forward', 14)} İletildi</div>` : ''}
-      <div class="sh-msg-text">${spaceInviteCard(s, m) || formattedMessage(s, forwarded === null ? m : { ...m, text: forwarded })}${m.edited ? ' <small>(düzenlendi)</small>' : ''}${typeof m.delivered === 'boolean' ? ` <small class="sh-delivery">${m.delivered ? 'Teslim edildi' : 'Teslim bekliyor'}</small>` : ''}</div>
+      ${forwarded !== null ? `<div class="sh-forward-label">${icon('forward', 14)} ${t('İletildi')}</div>` : ''}
+      <div class="sh-msg-text">${spaceInviteCard(s, m) || formattedMessage(s, forwarded === null ? m : { ...m, text: forwarded })}${m.edited ? ` <small>${t('(düzenlendi)')}</small>` : ''}${typeof m.delivered === 'boolean' ? ` <small class="sh-delivery">${m.delivered ? t('Teslim edildi') : t('Teslim bekliyor')}</small>` : ''}</div>
       ${link && URL.canParse(link) && getPreferences().embeds ? `<div class="sh-link-preview"><small>${x(new URL(link).hostname)}</small>${btn('link', x(new URL(link).pathname === '/' ? new URL(link).hostname : new URL(link).pathname), keyAttr(link))}</div>` : ''}
-      ${m.thread ? btn('channel', icon('thread', 16) + ' Konuyu Aç', keyAttr(m.thread)) : ''}${m.animation && ['orbit', 'bloom', 'wave'].includes(m.animation) ? `<img class="sh-inline-gif" data-builtin-gif="${x(m.animation)}" alt="Hareketli GIF">` : ''}${m.sticker ? sticker(m.sticker) : ''}${attachment(s, m)}
+      ${m.thread ? btn('channel', icon('thread', 16) + ` ${t('Konuyu Aç')}`, keyAttr(m.thread)) : ''}${m.animation && ['orbit', 'bloom', 'wave'].includes(m.animation) ? `<img class="sh-inline-gif" data-builtin-gif="${x(m.animation)}" alt="${t('Hareketli GIF')}">` : ''}${m.sticker ? sticker(m.sticker) : ''}${attachment(s, m)}
       <div class="sh-reacts">${Object.entries(getPreferences().reactions ? m.reactions || {} : {})
         .map(([v, n]) => btn('reaction', reactionArt(v) + ' ' + x(n), key + ` data-emoji="${x(v)}"`))
         .join('')}</div></div>
-      <div class="sh-msg-tools">${canActOnMessage(s, scope(s), 'react') ? ib('emote', 'Tepki Ekle', 'smile', key) : ''}${canActOnMessage(s, scope(s), 'reply') ? ib('reply', 'Yanıtla', 'reply', key) : ''}${canForward(s, m) ? ib('forward', 'İlet', 'forward', key) : ''}${ib('msg-menu', 'Diğer', 'more', key)}</div></article>`;
+      <div class="sh-msg-tools">${canActOnMessage(s, scope(s), 'react') ? ib('emote', t('Tepki Ekle'), 'smile', key) : ''}${canActOnMessage(s, scope(s), 'reply') ? ib('reply', t('Yanıtla'), 'reply', key) : ''}${canForward(s, m) ? ib('forward', t('İlet'), 'forward', key) : ''}${ib('msg-menu', t('Diğer'), 'more', key)}</div></article>`;
   }
   function timeline(s) {
     const key = scope(s),
@@ -741,10 +735,11 @@ export function mountSocial({
     const page = pending ? { rows: [], hasEarlier: false } : service.page(key, pageCursors.at(-1)),
       list = page.rows;
     visibleRows = list;
+    const date = new Intl.DateTimeFormat(getLanguage(), { year: 'numeric', month: 'long', day: 'numeric' });
     const marker = read('unreadMarkers', {})[key];
     const blocked = home && dm?.people.some((id) => s.relations[id] === 'blocked');
     const readOnly = !home && !serverCan(info(s), 'me', 'send', c.id);
-    return `<main class="sh-chat"><div class="sh-timeline" role="log" aria-label="Mesajlar" data-message-display="${getPreferences().messageDisplay === 'compact' ? 'compact' : 'default'}"><div class="sh-timeline-start"><span>${icon(home ? 'chat' : channelIcons[c?.type], 32)}</span><h2>${x(home ? convName(s, dm) : '#' + c.name)}</h2><p>${page.hasEarlier ? btn('earlier', 'Daha önceki mesajlar') : home ? 'Bu sohbetin başlangıcı.' : 'Bu kanalın başlangıcındasın.'}</p></div>
+    return `<main class="sh-chat"><div class="sh-timeline" role="log" aria-label="${t('Mesajlar')}" data-message-display="${getPreferences().messageDisplay === 'compact' ? 'compact' : 'default'}"><div class="sh-timeline-start"><span>${icon(home ? 'chat' : channelIcons[c?.type], 32)}</span><h2>${x(home ? convName(s, dm) : '#' + c.name)}</h2><p>${page.hasEarlier ? btn('earlier', t('Daha önceki mesajlar')) : home ? t('Bu sohbetin başlangıcı.') : t('Bu kanalın başlangıcındasın.')}</p></div>
       ${home ? friendRequestCard(s, dm) : ''}${list
         .map((m, i) => {
           const prev = list[i - 1],
@@ -752,7 +747,7 @@ export function mountSocial({
           return (
             (newDay ? `<div class="sh-day"><span>${date.format(m.at)}</span></div>` : '') +
             (m.id === marker
-              ? `<div class="sh-unread-line">Okunmamış mesajlar ${btn('clear-marker', 'Okundu olarak işaretle')}</div>`
+              ? `<div class="sh-unread-line">${t('Okunmamış mesajlar')} ${btn('clear-marker', t('Okundu olarak işaretle'))}</div>`
               : '') +
             message(
               s,
@@ -766,22 +761,20 @@ export function mountSocial({
             )
           );
         })
-        .join('')}${pageCursors.length > 1 ? btn('later', 'Daha yeni mesajlar') : ''}</div>
-      ${
-        dm?.archived
-          ? `<div class="sh-compose-disabled">Yerel arşiv${s.drafts[key] ? '<p>Taslak · ' + x(s.drafts[key]) + '</p>' : ''}</div>`
+        .join('')}${pageCursors.length > 1 ? btn('later', t('Daha yeni mesajlar')) : ''}</div>
+      ${dm?.archived
+          ? `<div class="sh-compose-disabled">${t('Yerel arşiv')}${s.drafts[key] ? `<p>${t('Taslak ·')} ` + x(s.drafts[key]) + '</p>' : ''}</div>`
           : readOnly
-            ? '<div class="sh-compose-disabled">Bu kanalda mesaj gönderme iznin yok.</div>'
+            ? `<div class="sh-compose-disabled">${t('Bu kanalda mesaj gönderme iznin yok.')}</div>`
             : blocked
-              ? '<div class="sh-compose-disabled">Engellenen bir kullanıcı bu sohbette.</div>'
+              ? `<div class="sh-compose-disabled">${t('Engellenen bir kullanıcı bu sohbette.')}</div>`
               : home && !canSendConversation(s, dm)
-                ? '<div class="sh-compose-disabled">Mesaj göndermek için önce arkadaşlık isteği kabul edilmeli.</div>'
-                : `<form class="sh-composer" data-form="message">${replyId ? `<div class="sh-reply-bar">Yanıtlanan mesaj · ${x(getPerson(s, list.find((m) => m.id === replyId)?.author).name)} ${ib('cancel-reply', 'Yanıtı İptal Et', 'close')}</div>` : ''}
-      ${pendingFiles.length ? `<div class="sh-pending-files">${pendingFiles.map(({ file, sensitive }, index) => `<div class="sh-pending-file">${icon('clip', 19)}<span title="${x(file.name)}">${x(file.name)} <small>${x(attachmentSizeLabel(file.size))}</small></span>${isImageAttachment(file) ? `<label><input name="sensitive" data-file-index="${index}" type="checkbox" ${sensitive ? 'checked' : ''} ${sending ? 'disabled' : ''}> Hassas görsel</label>` : ''} ${ib('remove-file', 'Eki Kaldır', 'close', keyAttr(index) + (sending ? ' disabled' : ''))}</div>`).join('')}</div>` : ''}
+                ? `<div class="sh-compose-disabled">${t('Mesaj göndermek için önce arkadaşlık isteği kabul edilmeli.')}</div>`
+                : `<form class="sh-composer" data-form="message">${replyId ? `<div class="sh-reply-bar">${t('Yanıtlanan mesaj ·')} ${x(getPerson(s, list.find((m) => m.id === replyId)?.author).name)} ${ib('cancel-reply', t('Yanıtı İptal Et'), 'close')}</div>` : ''}
+      ${pendingFiles.length ? `<div class="sh-pending-files">${pendingFiles.map(({ file, sensitive }, index) => `<div class="sh-pending-file">${icon('clip', 19)}<span title="${x(file.name)}">${x(file.name)} <small>${x(attachmentSizeLabel(file.size))}</small></span>${isImageAttachment(file) ? `<label><input name="sensitive" data-file-index="${index}" type="checkbox" ${sensitive ? 'checked' : ''} ${sending ? 'disabled' : ''}> ${t('Hassas görsel')}</label>` : ''} ${ib('remove-file', t('Eki Kaldır'), 'close', keyAttr(index) + (sending ? ' disabled' : ''))}</div>`).join('')}</div>` : ''}
       ${sendProgress ? `<p class="sh-attachment-progress" role="status">${x(sendProgress)}</p>` : ''}
-      <div class="sh-compose-line">${ib('attach', 'Dosya Ekle', 'plus', sending ? 'disabled' : '')}<input type="file" class="sh-file" multiple hidden><textarea rows="1" name="body" aria-label="Mesaj yaz" ${sending ? 'readonly' : ''} placeholder="${x(home ? convName(s, dm) : '#' + c.name)} kanalına mesaj gönder">${x(s.drafts[key] || '')}</textarea>
-      ${ib('gif', 'GIF Seç', 'gif', sending ? 'disabled' : '')}${ib('stickers', 'Çıkartmalar', 'sticker', sending ? 'disabled' : '')}${ib('emoji', 'Emoji Seç', 'smile', sending ? 'disabled' : '')}${getPreferences().sendButton !== false || pendingFiles.length ? ib('send', 'Mesaj Gönder', 'send', sending ? 'disabled' : '') : ''}</div></form>`
-      }</main>`;
+      <div class="sh-compose-line">${ib('attach', t('Dosya Ekle'), 'plus', sending ? 'disabled' : '')}<input type="file" class="sh-file" multiple hidden><textarea rows="1" name="body" aria-label="${t('Mesaj yaz')}" ${sending ? 'readonly' : ''} placeholder="${t('{name} kanalına mesaj gönder', { name: x(home ? convName(s, dm) : '#' + c.name) })}">${x(s.drafts[key] || '')}</textarea>
+      ${ib('gif', t('GIF Seç'), 'gif', sending ? 'disabled' : '')}${ib('stickers', t('Çıkartmalar'), 'sticker', sending ? 'disabled' : '')}${ib('emoji', t('Emoji Seç'), 'smile', sending ? 'disabled' : '')}${getPreferences().sendButton !== false || pendingFiles.length ? ib('send', t('Mesaj Gönder'), 'send', sending ? 'disabled' : '') : ''}</div></form>`}</main>`;
   }
   function members(s) {
     const people = home ? conversation(s)?.people || [] : info(s).members;
@@ -794,25 +787,23 @@ export function mountSocial({
       }
     else if (conversation(s))
       for (const peer of channelVoiceMembers(s, scope(s)))
-        inVoice.set(peer.id, { ...peer, scope: scope(s), channel: 'Sesli arama' });
-    return `<aside class="sh-members">${
-      !home
-        ? `<h4>Etkinlik</h4>${activity(
+        inVoice.set(peer.id, { ...peer, scope: scope(s), channel: t('Sesli arama') });
+    return `<aside class="sh-members">${!home
+        ? `<h4>${t('Etkinlik')}</h4>${activity(
             s,
             people.map((id) => s.people[id])
           )}`
-        : ''
-    }${[true, false]
+        : ''}${[true, false]
       .map((active) => {
         const users = [...new Set(['me', ...people.filter((id) => s.people[id])])].filter(
           (id) => (inVoice.has(id) || getPerson(s, id).status !== 'offline') === active
         );
         return users.length
-          ? `<h4>${active ? 'Çevrim içi' : 'Çevrim dışı'} — ${users.length}</h4>${users
+          ? `<h4>${active ? t('Çevrim içi') : t('Çevrim dışı')} — ${users.length}</h4>${users
               .map((id) => {
                 const p = getPerson(s, id),
                   voice = inVoice.get(id);
-                return `<button class="sh-member ${active ? '' : 'offline'}" ${click('profile', keyAttr(id))}${voice ? ` data-in-voice="true" data-call-scope="${x(voice.scope)}"` : ''}>${avatar(p, 32)}<span class="sh-member-label"><span>${x(p.name)}</span>${voice ? `<small>${icon('voice', 12)} ${x(voice.channel)}</small>` : ''}</span>${!home && id === (info(s).owner || 'me') ? '<span class="sh-owner-mark" role="img" aria-label="Sunucu sahibi" title="Sunucu sahibi"></span>' : ''}</button>`;
+                return `<button class="sh-member ${active ? '' : 'offline'}" ${click('profile', keyAttr(id))}${voice ? ` data-in-voice="true" data-call-scope="${x(voice.scope)}"` : ''}>${avatar(p, 32)}<span class="sh-member-label"><span>${x(p.name)}</span>${voice ? `<small>${icon('voice', 12)} ${x(voice.channel)}</small>` : ''}</span>${!home && id === (info(s).owner || 'me') ? `<span class="sh-owner-mark" role="img" aria-label="${t('Sunucu sahibi')}" title="${t('Sunucu sahibi')}"></span>` : ''}</button>`;
               })
               .join('')}`
           : '';
@@ -821,20 +812,18 @@ export function mountSocial({
   }
   function panel(s) {
     const list = s.messages[scope(s)] || [];
-    return `<aside class="sh-panel"><header><h3>${{ pins: 'Sabitlenen Mesajlar', search: 'Mesajları Ara', threads: 'Konular' }[aside]}</h3>${ib('close-aside', 'Kapat', 'close')}</header>
-      ${
-        aside === 'threads'
+    return `<aside class="sh-panel"><header><h3>${{ pins: t('Sabitlenen Mesajlar'), search: t('Mesajları Ara'), threads: t('Konular') }[aside]}</h3>${ib('close-aside', t('Kapat'), 'close')}</header>
+      ${aside === 'threads'
           ? visibleChannels(info(s))
               .filter((q) => q.parent === channel(s).id)
               .map((c) => btn('channel', '# ' + x(c.name), keyAttr(c.id)))
-              .join('') + (canManageSpace(info(s)) ? btn('new-thread', 'Konu Oluştur') : '')
-          : `${aside === 'search' ? `<input class="sh-message-filter" value="${x(search)}" placeholder="Bu sohbette ara" aria-label="Mesaj ara">` : ''}<div class="sh-results">${results(s, list)}</div>`
-      }</aside>`;
+              .join('') + (canManageSpace(info(s)) ? btn('new-thread', t('Konu Oluştur')) : '')
+          : `${aside === 'search' ? `<input class="sh-message-filter" value="${x(search)}" placeholder="${t('Bu sohbette ara')}" aria-label="${t('Mesaj ara')}">` : ''}<div class="sh-results">${results(s, list)}</div>`}</aside>`;
   }
 
   function searchMatches(s) {
     const prefs = getPreferences(),
-      term = search.trim().toLocaleLowerCase('tr');
+      term = search.trim().toLocaleLowerCase(getLanguage());
     if (!term) return [];
     const select = (key) =>
       home
@@ -846,7 +835,7 @@ export function mountSocial({
       .filter(select)
       .flatMap((key) =>
         s.messages[key]
-          .filter((m) => m.text.toLocaleLowerCase('tr').includes(term))
+          .filter((m) => m.text.toLocaleLowerCase(getLanguage()).includes(term))
           .map((m) => ({ ...m, scopeKey: key }))
       )
       .sort((a, b) => b.at - a.at);
@@ -861,7 +850,7 @@ export function mountSocial({
     ) {
       const p = document.createElement('output');
       p.className = 'sh-typing-preview';
-      p.setAttribute('aria-label', 'Mesaj ön izlemesi');
+      p.setAttribute('aria-label', t('Mesaj ön izlemesi'));
       p.innerHTML = formatted(spoilerPreview(source));
       form.append(p);
     }
@@ -870,15 +859,15 @@ export function mountSocial({
     if (!typed) {
       const token = source.slice(0, box.selectionStart).match(/(?:^|\s):([\p{L}\w-]*)$/u);
       const suggestions = [
-        ['moon', 'Ay'],
-        ['sprout', 'Filiz'],
-        ['spark', 'Kıvılcım'],
-        ['wave', 'El salla'],
+        ['moon', t('Ay')],
+        ['sprout', t('Filiz')],
+        ['spark', t('Kıvılcım')],
+        ['wave', t('El salla')],
       ];
       const matches =
         token && getPreferences().stickerAutocomplete
           ? suggestions.filter(([id, label]) =>
-              (id + ' ' + label).toLocaleLowerCase('tr').includes(token[1].toLocaleLowerCase('tr'))
+              (id + ' ' + label).toLocaleLowerCase(getLanguage()).includes(token[1].toLocaleLowerCase(getLanguage()))
             )
           : [];
       if (!matches.length) {
@@ -900,8 +889,8 @@ export function mountSocial({
     const matches = ids
       .filter((id) =>
         (getPerson(s, id).username + ' ' + getPerson(s, id).name)
-          .toLocaleLowerCase('tr')
-          .includes(typed[1].toLocaleLowerCase('tr'))
+          .toLocaleLowerCase(getLanguage())
+          .includes(typed[1].toLocaleLowerCase(getLanguage()))
       )
       .slice(0, 6);
     if (!matches.length) {
@@ -932,33 +921,31 @@ export function mountSocial({
       found
         .map(
           (m) =>
-            `<button class="sh-result" ${click('jump', keyAttr(m.id) + ` data-scope="${x(m.scopeKey || scope(s))}"`)}><b>${x(getPerson(s, m.author).name)}</b><small>${messageTime(m.at, timeFormat)}</small><p>${x(spoilerPreview(m.text) || (m.attachment ? (attachmentState(s, m, m.scopeKey || scope(s)) === 'show' ? m.attachment.name : 'Gizli görsel') : 'Çıkartma'))}</p></button>`
+            `<button class="sh-result" ${click('jump', keyAttr(m.id) + ` data-scope="${x(m.scopeKey || scope(s))}"`)}><b>${x(getPerson(s, m.author).name)}</b><small>${messageTime(m.at, timeFormat)}</small><p>${x(spoilerPreview(m.text) || (m.attachment ? (attachmentState(s, m, m.scopeKey || scope(s)) === 'show' ? m.attachment.name : t('Gizli görsel')) : t('Çıkartma')))}</p></button>`
         )
-        .join('') || '<p class="sh-muted">Gösterilecek mesaj yok.</p>'
+        .join('') || `<p class="sh-muted">${t('Gösterilecek mesaj yok.')}</p>`
     );
   }
   function workspace(s) {
     if (home && !conversation(s)) return friends(s);
     const c = channel(s);
     if (!home && !c)
-      return `<section class="sh-forum"><h2>Görüntülenebilen kanal yok</h2>${canManageSpace(info(s)) ? btn('new-channel', 'Kanal Oluştur', '', 'sh-primary') : ''}</section>`;
+      return `<section class="sh-forum"><h2>${t('Görüntülenebilen kanal yok')}</h2>${canManageSpace(info(s)) ? btn('new-channel', t('Kanal Oluştur'), '', 'sh-primary') : ''}</section>`;
     if (!home && ['voice', 'video', 'stage'].includes(c?.type) && !serverCan(info(s), 'me', 'connect', c.id))
-      return '<section class="sh-voice-start"><p>Bu ses kanalına bağlanma iznin yok.</p></section>';
+      return `<section class="sh-voice-start"><p>${t('Bu ses kanalına bağlanma iznin yok.')}</p></section>`;
     if (!home && ['voice', 'video', 'stage'].includes(c?.type))
-      return `<section class="sh-voice-start"><div>${icon(channelIcons[c.type], 48)}<h1>${x(c.name)}</h1>${btn('call', c.type === 'stage' ? 'Sahneye Katıl' : 'Sese Katıl', '', 'sh-primary')}${btn('video', icon('camera') + ' Görüntülü Katıl')}</div></section>`;
+      return `<section class="sh-voice-start"><div>${icon(channelIcons[c.type], 48)}<h1>${x(c.name)}</h1>${btn('call', c.type === 'stage' ? t('Sahneye Katıl') : t('Sese Katıl'), '', 'sh-primary')}${btn('video', icon('camera') + ` ${t('Görüntülü Katıl')}`)}</div></section>`;
     if (!home && c?.type === 'forum')
-      return `<section class="sh-forum"><header><h2>${icon('forum', 24)} ${x(c.name)}</h2>${canManageSpace(info(s)) ? btn('new-thread', 'Yeni Gönderi', '', 'sh-primary') : ''}</header>${
-        visibleChannels(info(s))
+      return `<section class="sh-forum"><header><h2>${icon('forum', 24)} ${x(c.name)}</h2>${canManageSpace(info(s)) ? btn('new-thread', t('Yeni Gönderi'), '', 'sh-primary') : ''}</header>${visibleChannels(info(s))
           .filter((t) => t.parent === c.id)
-          .map((t) =>
+          .map((thread) =>
             btn(
               'channel',
-              `${icon('thread')} ${x(t.name)} <small>${(s.messages['server/' + serverId + '/' + t.id] || []).length} mesaj</small>`,
-              keyAttr(t.id)
+              `${icon('thread')} ${x(thread.name)} <small>${tp('{count} mesaj', (s.messages['server/' + serverId + '/' + thread.id] || []).length)}</small>`,
+              keyAttr(thread.id)
             )
           )
-          .join('') || '<p>İlk gönderiyi oluştur.</p>'
-      }</section>`;
+          .join('') || `<p>${t('İlk gönderiyi oluştur.')}</p>`}</section>`;
     return `<div class="sh-workspace">${timeline(s)}${aside ? panel(s) : memberVisible && (!home || conversation(s).people.length > 1) ? members(s) : ''}</div>`;
   }
   let sidebarMarkup = '',
@@ -1047,7 +1034,7 @@ export function mountSocial({
         .catch(() => {
           if (!closed && generation === drawId && box.isConnected) {
             const status = box.querySelector('.sh-file-status');
-            if (status) status.textContent = 'Ön izleme açılamadı.';
+            if (status) status.textContent = t('Ön izleme açılamadı.');
           }
         });
     }
@@ -1067,12 +1054,12 @@ export function mountSocial({
     const assigned = home ? [] : memberRoles(info(s), person);
     const mutual = listServers().filter((server) => s.serverInfo[server.id]?.members.includes(person));
     modal(
-      full ? 'Kullanıcı Profili' : 'Profil',
-      `<div class="sh-banner sh-effect-${x(p.effect || 'none')}" style="--banner:${/^#[a-f\d]{6}$/i.test(p.color) ? p.color : '#687d9b'}">${/^data:image\/(?:png|webp|gif|jpeg);base64,/i.test(p.banner || '') ? `<img alt="Profil afişi" src="${x(p.banner)}">` : ''}</div><div class="sh-profile-card">${avatar(p, 76)}
-      <h2>${x(p.name)}</h2>${full && p.endpoint ? `<p><b>Kimlik parmak izi</b><br><code class="peer-fingerprint">${x(p.endpoint.match(/.{8}/g).join(' '))}</code></p>` : ''}<small>${x(p.username || person)} · ${x(statuses[p.status] || 'Çevrim dışı')}</small>${p.pronouns ? `<p>${x(p.pronouns)}</p>` : ''}${assigned.length ? `<h4>Roller</h4><p>${assigned.map((r) => x(r.name)).join(', ')}</p>` : ''}${p.bio ? `<h4>Hakkımda</h4><p>${textLines(p.bio)}</p>` : ''}
-      ${person !== 'me' && !(getPreferences().streamer && getPreferences().streamerHideInfo) ? `<h4>Not</h4>${btn('person-note', x(s.personNotes?.[person] || 'Not ekle'), keyAttr(person))}` : ''}
-      ${full ? `<h4>Ortak Sunucular — ${mutual.length}</h4>${mutual.map((server) => btn('open-server', x(server.name), keyAttr(server.id))).join('')}` : btn('full-profile', 'Tam Profili Görüntüle', keyAttr(person))}
-      <footer>${person === 'me' ? btn('customize', 'Profili Düzenle') : r === 'blocked' ? btn('remove-relation', 'Engeli Kaldır', keyAttr(person)) : canMessagePerson(s, person) ? btn('start-dm', 'Mesaj Gönder', keyAttr(person), 'sh-primary') : r === 'incoming' ? btn('accept', 'Arkadaşlık İsteğini Kabul Et', keyAttr(person), 'sh-primary') : r === 'outgoing' ? btn('remove-relation', 'İsteği İptal Et', keyAttr(person)) : btn('add-known-friend', 'Arkadaş Ekle', keyAttr(person), 'sh-primary')}${person !== 'me' && r !== 'blocked' ? btn('block', 'Engelle', keyAttr(person)) : ''}</footer></div>`,
+      full ? t('Kullanıcı Profili') : t('Profil'),
+      `<div class="sh-banner sh-effect-${x(p.effect || 'none')}" style="--banner:${/^#[a-f\d]{6}$/i.test(p.color) ? p.color : '#687d9b'}">${/^data:image\/(?:png|webp|gif|jpeg);base64,/i.test(p.banner || '') ? `<img alt="${t('Profil afişi')}" src="${x(p.banner)}">` : ''}</div><div class="sh-profile-card">${avatar(p, 76)}
+      <h2>${x(p.name)}</h2>${full && p.endpoint ? `<p><b>${t('Kimlik parmak izi')}</b><br><code class="peer-fingerprint">${x(p.endpoint.match(/.{8}/g).join(' '))}</code></p>` : ''}<small>${x(p.username || person)} · ${x(t(statuses[p.status] || 'Çevrim dışı'))}</small>${p.pronouns ? `<p>${x(p.pronouns)}</p>` : ''}${assigned.length ? `<h4>${t('Roller')}</h4><p>${assigned.map((r) => x(r.name)).join(', ')}</p>` : ''}${p.bio ? `<h4>${t('Hakkımda')}</h4><p>${textLines(p.bio)}</p>` : ''}
+      ${person !== 'me' && !(getPreferences().streamer && getPreferences().streamerHideInfo) ? `<h4>${t('Not')}</h4>${btn('person-note', x(s.personNotes?.[person] || t('Not ekle')), keyAttr(person))}` : ''}
+      ${full ? `<h4>${t('Ortak Sunucular — {count}', { count: mutual.length })}</h4>${mutual.map((server) => btn('open-server', x(server.name), keyAttr(server.id))).join('')}` : btn('full-profile', t('Tam Profili Görüntüle'), keyAttr(person))}
+      <footer>${person === 'me' ? btn('customize', t('Profili Düzenle')) : r === 'blocked' ? btn('remove-relation', t('Engeli Kaldır'), keyAttr(person)) : canMessagePerson(s, person) ? btn('start-dm', t('Mesaj Gönder'), keyAttr(person), 'sh-primary') : r === 'incoming' ? btn('accept', t('Arkadaşlık İsteğini Kabul Et'), keyAttr(person), 'sh-primary') : r === 'outgoing' ? btn('remove-relation', t('İsteği İptal Et'), keyAttr(person)) : btn('add-known-friend', t('Arkadaş Ekle'), keyAttr(person), 'sh-primary')}${person !== 'me' && r !== 'blocked' ? btn('block', t('Engelle'), keyAttr(person)) : ''}</footer></div>`,
       full
     );
   }
@@ -1094,90 +1081,90 @@ export function mountSocial({
       person = getPerson(s, id);
     if (!mine && !Object.hasOwn(s.people, id)) return '';
     const relation = s.relations[id],
-      items = [actionItem('full-profile', 'Profili Görüntüle', attrs), menuDivider];
-    if (mine) items.push(actionItem('customize', 'Profili Düzenle'));
+      items = [actionItem('full-profile', t('Profili Görüntüle'), attrs), menuDivider];
+    if (mine) items.push(actionItem('customize', t('Profili Düzenle')));
     else {
       if (canMessagePerson(s, id))
         items.push(
-          actionItem('start-dm', 'Mesaj Gönder', attrs),
-          actionItem('voice-person', 'Sesli Ara', attrs),
-          actionItem('video-person', 'Görüntülü Ara', attrs)
+          actionItem('start-dm', t('Mesaj Gönder'), attrs),
+          actionItem('voice-person', t('Sesli Ara'), attrs),
+          actionItem('video-person', t('Görüntülü Ara'), attrs)
         );
       if (relation !== 'blocked' && content.querySelector('[name=body]'))
-        items.push(actionItem('mention-person', 'Bahset', attrs));
+        items.push(actionItem('mention-person', t('Bahset'), attrs));
       if (
         relation === 'friend' &&
         person.endpoint &&
         eligibleInviteSpaces(s, peerState(), listServers(), id, person.endpoint).length
       )
-        items.push(actionItem('invite-person', 'Sunucuya Davet Et', attrs));
+        items.push(actionItem('invite-person', t('Sunucuya Davet Et'), attrs));
       if (person.endpoint && (!relation || relation === 'none'))
-        items.push(actionItem('add-known-friend', 'Arkadaş Ekle', attrs));
+        items.push(actionItem('add-known-friend', t('Arkadaş Ekle'), attrs));
       if (relation === 'outgoing')
-        items.push(actionItem('remove-relation', 'Arkadaşlık İsteğini İptal Et', attrs));
+        items.push(actionItem('remove-relation', t('Arkadaşlık İsteğini İptal Et'), attrs));
       items.push(
         menuDivider,
         actionItem(
           'toggle-ignore',
-          ignoredPerson(person, getPreferences()) ? 'Yoksaymayı Bırak' : 'Yoksay',
+          ignoredPerson(person, getPreferences()) ? t('Yoksaymayı Bırak') : t('Yoksay'),
           attrs
         )
       );
       if (!(getPreferences().streamer && getPreferences().streamerHideInfo))
-        items.push(actionItem('person-note', s.personNotes?.[id] ? 'Notu Düzenle' : 'Not Ekle', attrs));
-      if (relation === 'friend') items.push(actionItem('confirm-remove', 'Arkadaşlıktan Çıkar', attrs));
-      if (relation === 'incoming') items.push(actionItem('accept', 'Arkadaşlık İsteğini Kabul Et', attrs));
+        items.push(actionItem('person-note', s.personNotes?.[id] ? t('Notu Düzenle') : t('Not Ekle'), attrs));
+      if (relation === 'friend') items.push(actionItem('confirm-remove', t('Arkadaşlıktan Çıkar'), attrs));
+      if (relation === 'incoming') items.push(actionItem('accept', t('Arkadaşlık İsteğini Kabul Et'), attrs));
       items.push(
         relation === 'blocked'
-          ? actionItem('remove-relation', 'Engeli Kaldır', attrs)
-          : actionItem('confirm-block', 'Engelle', attrs, 'danger')
+          ? actionItem('remove-relation', t('Engeli Kaldır'), attrs)
+          : actionItem('confirm-block', t('Engelle'), attrs, 'danger')
       );
     }
     if (!home && canManageMember(info(s), id)) {
       items.push(menuDivider);
-      if (info(s).roles.length) items.push(actionItem('member-roles', 'Rolleri Yönet', attrs));
+      if (info(s).roles.length) items.push(actionItem('member-roles', t('Rolleri Yönet'), attrs));
       items.push(
         actionItem(
           'moderate-time',
-          info(s).timeouts?.[id] > Date.now() ? 'Zaman Aşımını Kaldır' : 'Zaman Aşımı Uygula',
+          info(s).timeouts?.[id] > Date.now() ? t('Zaman Aşımını Kaldır') : t('Zaman Aşımı Uygula'),
           attrs
         )
       );
       items.push(
-        actionItem('moderate-kick', 'Sunucudan At', attrs, 'danger'),
-        actionItem('moderate-ban', 'Sunucudan Yasakla', attrs, 'danger')
+        actionItem('moderate-kick', t('Sunucudan At'), attrs, 'danger'),
+        actionItem('moderate-ban', t('Sunucudan Yasakla'), attrs, 'danger')
       );
     }
     if (person.username)
-      items.push(menuDivider, actionItem('copy', 'Kullanıcı Adını Kopyala', keyAttr(person.username)));
+      items.push(menuDivider, actionItem('copy', t('Kullanıcı Adını Kopyala'), keyAttr(person.username)));
     if (getPreferences().developerMode)
-      items.push(actionItem('copy', 'Kullanıcı Kimliğini Kopyala', keyAttr(mine ? getProfile().peerId : id)));
+      items.push(actionItem('copy', t('Kullanıcı Kimliğini Kopyala'), keyAttr(mine ? getProfile().peerId : id)));
     return items.join('');
   }
   function conversationMenu(s, id, left, top) {
     const dm = s.conversations.find((c) => c.id === id);
     if (!dm) return;
     const items = [
-      actionItem('dm', 'Sohbeti Aç', keyAttr(id)),
-      actionItem('dm-mark-read', 'Okundu Olarak İşaretle', keyAttr(id)),
+      actionItem('dm', t('Sohbeti Aç'), keyAttr(id)),
+      actionItem('dm-mark-read', t('Okundu Olarak İşaretle'), keyAttr(id)),
       actionItem(
         'dm-toggle-mute',
-        muted(dm.muted) ? 'Sohbetin Susturmasını Kaldır' : 'Sohbeti Sustur',
+        muted(dm.muted) ? t('Sohbetin Susturmasını Kaldır') : t('Sohbeti Sustur'),
         keyAttr(id)
       ),
-      actionItem('dm-mute-duration', 'Susturma Süresi', keyAttr(id)),
+      actionItem('dm-mute-duration', t('Susturma Süresi'), keyAttr(id)),
     ];
     if (!dm.group && !dm.archived && dm.people.length === 1) items.push(personItems(s, dm.people[0]));
     if (dm.group && !dm.archived)
       items.push(
-        actionItem('call-group', 'Sesli Arama Başlat', keyAttr(id)),
-        actionItem('video-group', 'Görüntülü Arama Başlat', keyAttr(id))
+        actionItem('call-group', t('Sesli Arama Başlat'), keyAttr(id)),
+        actionItem('video-group', t('Görüntülü Arama Başlat'), keyAttr(id))
       );
     if (dm.group && dm.embeddedRoom && !dm.archived)
-      items.push(actionItem('leave-peer-group', 'Gruptan Ayrıl', keyAttr(dm.embeddedRoom)));
-    items.push(actionItem('close-dm', 'Sohbeti Kapat', keyAttr(id)));
+      items.push(actionItem('leave-peer-group', t('Gruptan Ayrıl'), keyAttr(dm.embeddedRoom)));
+    items.push(actionItem('close-dm', t('Sohbeti Kapat'), keyAttr(id)));
     if (getPreferences().developerMode)
-      items.push(actionItem('copy', 'Kanal Kimliğini Kopyala', keyAttr(id)));
+      items.push(actionItem('copy', t('Kanal Kimliğini Kopyala'), keyAttr(id)));
     context(items.join(''), left, top);
   }
   function markUnread(s, id) {
@@ -1196,7 +1183,7 @@ export function mountSocial({
         {
           id: markerId,
           personName: getPerson(s, msg.author).name,
-          message: spoilerPreview(msg.text) || 'Mesaj',
+          message: spoilerPreview(msg.text) || t('Mesaj'),
           time: msg.at,
           destination: { ...route, messageId: id },
           mention: false,
@@ -1209,8 +1196,8 @@ export function mountSocial({
   }
   function chooseMute(target, id) {
     modal(
-      'Susturma Süresi',
-      `<form data-form="mute-duration" data-target="${target}" ${keyAttr(id)}><label>Süre<select name="duration">${muteDurations.map(([value, title]) => `<option value="${value}">${title}</option>`).join('')}</select></label><footer><button class="sh-primary">Sustur</button></footer></form>`
+      t('Susturma Süresi'),
+      `<form data-form="mute-duration" data-target="${target}" ${keyAttr(id)}><label>${t('Süre')}<select name="duration">${muteDurations.map(([value, title]) => `<option value="${value}">${x(t(title))}</option>`).join('')}</select></label><footer><button class="sh-primary">${t('Sustur')}</button></footer></form>`
     );
   }
   function forwardChoices(s) {
@@ -1247,12 +1234,12 @@ export function mountSocial({
     );
   }
   function forwardDialog(s, m) {
-    if (!canForward(s, m)) throw Error('Bu mesajı iletmeden önce içeriğini görüntüle.');
+    if (!canForward(s, m)) throw Error(t('Bu mesajı iletmeden önce içeriğini görüntüle.'));
     const choices = forwardChoices(s);
-    if (!choices.length) throw Error('İletebileceğin sohbet bulunamadı.');
+    if (!choices.length) throw Error(t('İletebileceğin sohbet bulunamadı.'));
     modal(
-      'Mesajı İlet',
-      `<form data-form="forward" ${keyAttr(m.id)}><p>En fazla beş sohbet seç.</p><div class="sh-picker">${choices.map(([key, title]) => `<label>${x(title)}<input type="checkbox" name="destination" value="${x(key)}"></label>`).join('')}</div><label>İsteğe bağlı not<textarea name="note" maxlength="500" rows="2"></textarea></label><p class="sh-muted">Mesajın mevcut içeriği kopyalanacak.</p><footer><button class="sh-primary">İlet</button></footer></form>`
+      t('Mesajı İlet'),
+      `<form data-form="forward" ${keyAttr(m.id)}><p>${t('En fazla beş sohbet seç.')}</p><div class="sh-picker">${choices.map(([key, title]) => `<label>${x(title)}<input type="checkbox" name="destination" value="${x(key)}"></label>`).join('')}</div><label>${t('İsteğe bağlı not')}<textarea name="note" maxlength="500" rows="2"></textarea></label><p class="sh-muted">${t('Mesajın mevcut içeriği kopyalanacak.')}</p><footer><button class="sh-primary">${t('İlet')}</button></footer></form>`
     );
   }
   function messageMenu(s, id, left, top) {
@@ -1263,26 +1250,26 @@ export function mountSocial({
     const spec = attachmentPreviewType(m.attachment),
       shown = m.attachment && attachmentState(s, m) === 'show';
     const fileActions = shown
-      ? actionItem('download', 'Dosyayı İndir', k) +
-        actionItem('copy-file-name', 'Dosya Adını Kopyala', k) +
+      ? actionItem('download', t('Dosyayı İndir'), k) +
+        actionItem('copy-file-name', t('Dosya Adını Kopyala'), k) +
         (spec && getPreferences().embeds
-          ? actionItem(spec.kind === 'image' ? 'preview-image' : 'preview-media', 'Ön İzleme', k)
+          ? actionItem(spec.kind === 'image' ? 'preview-image' : 'preview-media', t('Ön İzleme'), k)
           : '') +
         menuDivider
       : '';
     context(
       fileActions +
-        (can('reply') ? actionItem('reply', 'Yanıtla', k) : '') +
-        (can('react') ? actionItem('emote', 'Tepki Ekle', k) : '') +
-        (canForward(s, m) ? actionItem('forward', 'İlet', k) : '') +
-        (can('pin') ? actionItem('pin', m.pinned ? 'Sabitlemeyi Kaldır' : 'Mesajı Sabitle', k) : '') +
-        (!home && can('thread') ? actionItem('new-thread', 'Konu Oluştur', k) : '') +
-        actionItem('mark-unread', 'Okunmadı Olarak İşaretle', k) +
-        (m.text ? actionItem('copy-text', 'Metni Kopyala', k) : '') +
-        actionItem('copy-address', 'Mesaj Bağlantısını Kopyala', k) +
-        (getPreferences().developerMode ? actionItem('copy', 'Mesaj Kimliğini Kopyala', k) : '') +
-        (m.author === 'me' && can('edit') ? actionItem('edit', 'Mesajı Düzenle', k) : '') +
-        (m.author === 'me' && can('delete') ? actionItem('confirm-delete', 'Mesajı Sil', k, 'danger') : ''),
+        (can('reply') ? actionItem('reply', t('Yanıtla'), k) : '') +
+        (can('react') ? actionItem('emote', t('Tepki Ekle'), k) : '') +
+        (canForward(s, m) ? actionItem('forward', t('İlet'), k) : '') +
+        (can('pin') ? actionItem('pin', m.pinned ? t('Sabitlemeyi Kaldır') : t('Mesajı Sabitle'), k) : '') +
+        (!home && can('thread') ? actionItem('new-thread', t('Konu Oluştur'), k) : '') +
+        actionItem('mark-unread', t('Okunmadı Olarak İşaretle'), k) +
+        (m.text ? actionItem('copy-text', t('Metni Kopyala'), k) : '') +
+        actionItem('copy-address', t('Mesaj Bağlantısını Kopyala'), k) +
+        (getPreferences().developerMode ? actionItem('copy', t('Mesaj Kimliğini Kopyala'), k) : '') +
+        (m.author === 'me' && can('edit') ? actionItem('edit', t('Mesajı Düzenle'), k) : '') +
+        (m.author === 'me' && can('delete') ? actionItem('confirm-delete', t('Mesajı Sil'), k, 'danger') : ''),
       left,
       top
     );
@@ -1291,35 +1278,33 @@ export function mountSocial({
     const s = service.read(),
       c = channel(s);
     modal(
-      thread ? 'Konu Oluştur' : 'Kanal Oluştur',
-      `<form data-form="channel" data-parent="${x(thread ? c.id : '')}" data-origin="${x(origin)}"><label>${thread ? 'Başlık' : 'Kanal Adı'}<input name="name" required maxlength="100" autofocus></label>${
-        thread
-          ? '<input type="hidden" name="type" value="thread"><label>İlk Mesaj<textarea name="intro" rows="3"></textarea></label>'
-          : `<label>Kategori<select name="category">${[['', 'Kanal türüne göre'], ...categoriesOf(info(s)).map((g) => [g.id, g.name])].map(([key, title]) => `<option value="${x(key)}" ${key === category ? 'selected' : ''}>${x(title)}</option>`).join('')}</select></label><label>Kanal Türü<select name="type">${[
-              ['text', 'Metin'],
-              ['voice', 'Ses'],
-              ['video', 'Görüntü'],
-              ['forum', 'Forum'],
-              ['announcement', 'Duyuru'],
-              ['stage', 'Sahne'],
+      thread ? t('Konu Oluştur') : t('Kanal Oluştur'),
+      `<form data-form="channel" data-parent="${x(thread ? c.id : '')}" data-origin="${x(origin)}"><label>${thread ? t('Başlık') : t('Kanal Adı')}<input name="name" required maxlength="100" autofocus></label>${thread
+          ? `<input type="hidden" name="type" value="thread"><label>${t('İlk Mesaj')}<textarea name="intro" rows="3"></textarea></label>`
+          : `<label>${t('Kategori')}<select name="category">${[['', t('Kanal türüne göre')], ...categoriesOf(info(s)).map((g) => [g.id, g.name])].map(([key, title]) => `<option value="${x(key)}" ${key === category ? 'selected' : ''}>${x(title)}</option>`).join('')}</select></label><label>${t('Kanal Türü')}<select name="type">${[
+              ['text', t('Metin')],
+              ['voice', t('Ses')],
+              ['video', t('Görüntü')],
+              ['forum', t('Forum')],
+              ['announcement', t('Duyuru')],
+              ['stage', t('Sahne')],
             ]
               .map(([v, n]) => `<option value="${v}" ${v === type ? 'selected' : ''}>${n}</option>`)
-              .join('')}</select></label>`
-      }<footer><button class="sh-primary">Oluştur</button></footer></form>`
+              .join('')}</select></label>`}<footer><button class="sh-primary">${t('Oluştur')}</button></footer></form>`
     );
   }
   function groupForm() {
     const s = service.read();
     if (!Object.values(s.people).some((p) => s.relations[p.id] === 'friend')) {
       modal(
-        'Arkadaşlarını Seç',
-        '<p>Bir sohbet başlatmak için önce bir arkadaş ekle.</p>' + btn('tab', 'Arkadaş Ekle', keyAttr('add'))
+        t('Arkadaşlarını Seç'),
+        `<p>${t('Bir sohbet başlatmak için önce bir arkadaş ekle.')}</p>` + btn('tab', t('Arkadaş Ekle'), keyAttr('add'))
       );
       return;
     }
     const dialog = modal(
-      'Arkadaşlarını Seç',
-      `<form data-form="group"><p>Grup sohbeti ve araması için en az iki arkadaş seç. Davetler Arkadaşlar → Bekleyen bölümünde görünür.</p><label>Grup adı (isteğe bağlı)<input name="name" maxlength="80"></label><div class="sh-picker">${Object.values(
+      t('Arkadaşlarını Seç'),
+      `<form data-form="group"><p>${t('Grup sohbeti ve araması için en az iki arkadaş seç. Davetler Arkadaşlar → Bekleyen bölümünde görünür.')}</p><label>${t('Grup adı (isteğe bağlı)')}<input name="name" maxlength="80"></label><div class="sh-picker">${Object.values(
         s.people
       )
         .filter((p) => s.relations[p.id] === 'friend')
@@ -1329,14 +1314,14 @@ export function mountSocial({
         )
         .join(
           ''
-        )}</div><footer><small role="status"></small><button class="sh-primary" disabled>Grup oluştur</button></footer></form>`
+        )}</div><footer><small role="status"></small><button class="sh-primary" disabled>${t('Grup oluştur')}</button></footer></form>`
     );
     const form = dialog.querySelector('form');
     const updateSelection = () => {
       const count = form.querySelectorAll('input[name=people]:checked').length;
-      form.querySelector('small[role=status]').textContent = count + ' kişi seçildi';
+      form.querySelector('small[role=status]').textContent = tp('{count} kişi seçildi', count);
       const create = form.querySelector('button');
-      create.textContent = count === 1 ? 'Sohbeti aç' : 'Grup oluştur';
+      create.textContent = count === 1 ? t('Sohbeti aç') : t('Grup oluştur');
       create.disabled = count === 0;
     };
     form.addEventListener('change', updateSelection);
@@ -1350,7 +1335,7 @@ export function mountSocial({
     box.focus();
   }
   function showNotice(message) {
-    modal('Bildirim', `<p>${x(message)}</p>${btn('dismiss', 'Tamam')}`);
+    modal(t('Bildirim'), `<p>${x(message)}</p>${btn('dismiss', t('Tamam'))}`);
   }
   function toast(msg) {
     const node = document.createElement('div');
@@ -1364,9 +1349,9 @@ export function mountSocial({
     const s = service.read(),
       events = info(s).events || [];
     modal(
-      'Sunucu Etkinlikleri',
-      `<div class="sh-modal-list">${events.map((ev) => `<article><b>${x(ev.name)}</b><small>${x(new Date(ev.at).toLocaleString('tr-TR'))}</small>${btn('rsvp', ev.going ? 'İlgileniyorum ✓' : 'İlgileniyorum', keyAttr(ev.id))}</article>`).join('') || '<p>Planlanmış etkinlik yok.</p>'}</div>
-    ${canManageSpace(info(s)) ? `<form data-form="event"><label>Etkinlik adı<input name="name" required maxlength="90"></label><label>Başlangıç zamanı<input name="at" type="datetime-local" required></label><footer><button class="sh-primary">Etkinlik Oluştur</button></footer></form>` : ''}`
+      t('Sunucu Etkinlikleri'),
+      `<div class="sh-modal-list">${events.map((ev) => `<article><b>${x(ev.name)}</b><small>${x(new Date(ev.at).toLocaleString(getLanguage()))}</small>${btn('rsvp', ev.going ? t('İlgileniyorum ✓') : t('İlgileniyorum'), keyAttr(ev.id))}</article>`).join('') || `<p>${t('Planlanmış etkinlik yok.')}</p>`}</div>
+    ${canManageSpace(info(s)) ? `<form data-form="event"><label>${t('Etkinlik adı')}<input name="name" required maxlength="90"></label><label>${t('Başlangıç zamanı')}<input name="at" type="datetime-local" required></label><footer><button class="sh-primary">${t('Etkinlik Oluştur')}</button></footer></form>` : ''}`
     );
   }
   function quick() {
@@ -1376,13 +1361,13 @@ export function mountSocial({
       ...listServers().map((server) => ['open-server', server.id, server.name]),
     ];
     const p = modal(
-      'Sohbet bul ya da başlat',
-      `<input class="sh-quick-search" placeholder="Sohbet veya sunucu ara" aria-label="Ara"><div class="sh-quick-list">${choices.map(([act, id, name]) => btn(act, x(name), keyAttr(id))).join('')}</div>`
+      t('Sohbet bul ya da başlat'),
+      `<input class="sh-quick-search" placeholder="${t('Sohbet veya sunucu ara')}" aria-label="${t('Ara')}"><div class="sh-quick-list">${choices.map(([act, id, name]) => btn(act, x(name), keyAttr(id))).join('')}</div>`
     );
     p.querySelector('input').focus();
     p.querySelector('input').addEventListener('input', (e) => {
       for (const b of p.querySelectorAll('.sh-quick-list button'))
-        b.hidden = !b.textContent.toLocaleLowerCase('tr').includes(e.target.value.toLocaleLowerCase('tr'));
+        b.hidden = !b.textContent.toLocaleLowerCase(getLanguage()).includes(e.target.value.toLocaleLowerCase(getLanguage()));
     });
   }
   async function handle(e) {
@@ -1416,7 +1401,7 @@ export function mountSocial({
           'new-thread',
         ].includes(a)
       )
-        throw Error('Bu alanı yönetme iznin yok.');
+        throw Error(t('Bu alanı yönetme iznin yok.'));
       switch (a) {
         case 'dismiss':
           dismissPopup();
@@ -1433,8 +1418,8 @@ export function mountSocial({
           return;
         case 'inbox-requests': {
           modal(
-            'Mesaj İstekleri',
-            `<div class="sh-modal-list">${(s.messageRequests || []).map((q) => `<article><b>${x(getPerson(s, q.person).name)}</b><p>${textLines(q.text)}</p>${btn('allow-dm', 'Kabul Et', keyAttr(q.person))}${btn('decline-dm', 'Yoksay', keyAttr(q.person))}</article>`).join('') || '<p>Bekleyen mesaj isteği yok.</p>'}</div>`
+            t('Mesaj İstekleri'),
+            `<div class="sh-modal-list">${(s.messageRequests || []).map((q) => `<article><b>${x(getPerson(s, q.person).name)}</b><p>${textLines(q.text)}</p>${btn('allow-dm', t('Kabul Et'), keyAttr(q.person))}${btn('decline-dm', t('Yoksay'), keyAttr(q.person))}</article>`).join('') || `<p>${t('Bekleyen mesaj isteği yok.')}</p>`}</div>`
           );
           return;
         }
@@ -1446,9 +1431,9 @@ export function mountSocial({
           return;
         case 'friends-menu':
           context(
-            actionItem('inbox-requests', 'Mesaj İstekleri') +
-              actionItem('tab', 'Engellenenler', keyAttr('blocked')) +
-              actionItem('tab', 'Bekleyen', keyAttr('pending')),
+            actionItem('inbox-requests', t('Mesaj İstekleri')) +
+              actionItem('tab', t('Engellenenler'), keyAttr('blocked')) +
+              actionItem('tab', t('Bekleyen'), keyAttr('pending')),
             left,
             top
           );
@@ -1471,7 +1456,7 @@ export function mountSocial({
           return;
         case 'retry-peer':
           await runPeer('sync');
-          showNotice('Bağlantı yeniden deneniyor.');
+          showNotice(t('Bağlantı yeniden deneniyor.'));
           return;
         case 'cancel-join':
           service.cancelJoin(id);
@@ -1509,7 +1494,7 @@ export function mountSocial({
             )
           );
           render();
-          toast('Okundu olarak işaretlendi.');
+          toast(t('Okundu olarak işaretlendi.'));
           return;
         }
         case 'dm-toggle-mute': {
@@ -1533,8 +1518,8 @@ export function mountSocial({
             )
             .join('');
           modal(
-            'Rolleri Yönet',
-            `<form data-form="member-roles" ${keyAttr(id)}><p>${x(getPerson(s, id).name)}</p>${choices}<footer><button class="sh-primary">Kaydet</button></footer></form>`
+            t('Rolleri Yönet'),
+            `<form data-form="member-roles" ${keyAttr(id)}><p>${x(getPerson(s, id).name)}</p>${choices}<footer><button class="sh-primary">${t('Kaydet')}</button></footer></form>`
           );
           return;
         }
@@ -1549,18 +1534,18 @@ export function mountSocial({
                 : 'timeout'
               : a.slice(9);
           const title = {
-            timeout: 'Zaman Aşımı Uygula',
-            untimeout: 'Zaman Aşımını Kaldır',
-            ban: 'Sunucudan Yasakla',
-            kick: 'Sunucudan At',
+            timeout: t('Zaman Aşımı Uygula'),
+            untimeout: t('Zaman Aşımını Kaldır'),
+            ban: t('Sunucudan Yasakla'),
+            kick: t('Sunucudan At'),
           }[action];
           const duration =
             action === 'timeout'
-              ? '<label>Süre<select name="minutes"><option value="5">5 dakika</option><option value="10" selected>10 dakika</option><option value="60">1 saat</option><option value="1440">1 gün</option></select></label>'
+              ? `<label>${t('Süre')}<select name="minutes"><option value="5">${t('5 dakika')}</option><option value="10" selected>${t('10 dakika')}</option><option value="60">${t('1 saat')}</option><option value="1440">${t('1 gün')}</option></select></label>`
               : '';
           modal(
             title,
-            `<form data-form="moderate" ${keyAttr(id)} data-operation="${action}"><p>${x(getPerson(s, id).name)}</p>${duration}<footer>${btn('dismiss', 'Vazgeç')}<button class="sh-danger">${title}</button></footer></form>`
+            `<form data-form="moderate" ${keyAttr(id)} data-operation="${action}"><p>${x(getPerson(s, id).name)}</p>${duration}<footer>${btn('dismiss', t('Vazgeç'))}<button class="sh-danger">${title}</button></footer></form>`
           );
           return;
         }
@@ -1597,28 +1582,28 @@ export function mountSocial({
           return;
         case 'person-note': {
           const dialog = modal(
-            'Kişisel Not',
-            `<form data-form="note" ${keyAttr(id)}><label>Yalnızca sen görebilirsin<textarea name="note" maxlength="256">${x(s.personNotes?.[id] || '')}</textarea></label><footer><button class="sh-primary">Kaydet</button></footer></form>`
+            t('Kişisel Not'),
+            `<form data-form="note" ${keyAttr(id)}><label>${t('Yalnızca sen görebilirsin')}<textarea name="note" maxlength="256">${x(s.personNotes?.[id] || '')}</textarea></label><footer><button class="sh-primary">${t('Kaydet')}</button></footer></form>`
           );
           dialog.querySelector('textarea').focus();
           return;
         }
         case 'confirm-remove':
         case 'confirm-block': {
-          const title = a === 'confirm-remove' ? 'Arkadaşlıktan Çıkar' : 'Engelle';
+          const title = a === 'confirm-remove' ? t('Arkadaşlıktan Çıkar') : t('Engelle');
           modal(
             title,
-            `<p>${x(getPerson(s, id).name)} için bu işlemi onayla.</p><footer>${btn('dismiss', 'Vazgeç')}${btn(a === 'confirm-remove' ? 'remove-relation' : 'block', title, keyAttr(id), 'sh-danger')}</footer>`
+            `<p>${t('{name} için bu işlemi onayla.', { name: x(getPerson(s, id).name) })}</p><footer>${btn('dismiss', t('Vazgeç'))}${btn(a === 'confirm-remove' ? 'remove-relation' : 'block', title, keyAttr(id), 'sh-danger')}</footer>`
           );
           return;
         }
         case 'copy-peer-code':
           await copyFriendCode();
-          notify('Davet bağlantın kopyalandı.');
+          notify(t('Davet bağlantın kopyalandı.'));
           if (b.isConnected && !b.dataset.copied) {
             const label = [...b.childNodes];
             b.dataset.copied = 'true';
-            b.innerHTML = icon('check', 16) + ' Kopyalandı';
+            b.innerHTML = icon('check', 16) + ` ${t('Kopyalandı')}`;
             setTimeout(() => {
               b.replaceChildren(...label);
               delete b.dataset.copied;
@@ -1640,10 +1625,10 @@ export function mountSocial({
         }
         case 'compact-peer-link': {
           const friend = isFriendLink(id),
-            title = friend ? 'Arkadaş Ekle' : 'Sunucuya Katıl';
+            title = friend ? t('Arkadaş Ekle') : t('Sunucuya Katıl');
           modal(
             title,
-            `<p>${friend ? 'Bu kullanıcıya bir arkadaşlık isteği göndermek ister misin?' : 'Bu sunucuya katılmak ister misin?'}</p><footer>${btn('confirm-peer-link', friend ? 'Arkadaşlık İsteği Gönder' : 'Katıl', keyAttr(id), 'sh-primary')}</footer>`
+            `<p>${friend ? t('Bu kullanıcıya bir arkadaşlık isteği göndermek ister misin?') : t('Bu sunucuya katılmak ister misin?')}</p><footer>${btn('confirm-peer-link', friend ? t('Arkadaşlık İsteği Gönder') : t('Katıl'), keyAttr(id), 'sh-primary')}</footer>`
           );
           return;
         }
@@ -1687,10 +1672,10 @@ export function mountSocial({
             (r) => r.id === rid && r.accepted && r.owner !== peerState()?.id
           );
           if (!room) return;
-          const title = room.type === 'group' ? 'Gruptan Ayrıl' : 'Sunucudan Ayrıl';
+          const title = room.type === 'group' ? t('Gruptan Ayrıl') : t('Sunucudan Ayrıl');
           modal(
             title,
-            `<p>${x(room.title)} üyeliğinden ayrılmak istiyor musun?</p><footer>${btn('dismiss', 'Vazgeç')}${btn('confirm-peer-leave', 'Ayrıl', keyAttr(rid), 'sh-danger')}</footer>`
+            `<p>${t('{title} üyeliğinden ayrılmak istiyor musun?', { title: x(room.title) })}</p><footer>${btn('dismiss', t('Vazgeç'))}${btn('confirm-peer-leave', t('Ayrıl'), keyAttr(rid), 'sh-danger')}</footer>`
           );
           return;
         }
@@ -1719,7 +1704,7 @@ export function mountSocial({
           await runPeer('request', { code: 'turkcord:friend:' + peer.endpoint, note: '' });
           dismissPopup();
           render();
-          toast('Arkadaşlık isteği gönderildi.');
+          toast(t('Arkadaşlık isteği gönderildi.'));
           return;
         }
         case 'invite-person': {
@@ -1755,7 +1740,7 @@ export function mountSocial({
           else service.relation(id, 'friend');
           dismissPopup();
           render();
-          notify('İstek kabul edildi. Artık arkadaşsınız.');
+          notify(t('İstek kabul edildi. Artık arkadaşsınız.'));
           confirmAction(document.querySelector('#notice'));
           return;
         case 'remove-relation':
@@ -1897,20 +1882,20 @@ export function mountSocial({
         case 'mark-read':
           markSpacesRead([serverId], id);
           render();
-          toast('Okundu olarak işaretlendi.');
+          toast(t('Okundu olarak işaretlendi.'));
           return;
         case 'privacy':
           modal(
-            'Gizlilik Ayarları',
-            `<form data-form="space-privacy"><label class="sh-check"><input name="dm" type="checkbox" ${items.allowMemberDM !== false ? 'checked' : ''}> Sunucu üyelerinden direkt mesajlara izin ver</label><footer><button class="sh-primary">Kaydet</button></footer></form>`
+            t('Gizlilik Ayarları'),
+            `<form data-form="space-privacy"><label class="sh-check"><input name="dm" type="checkbox" ${items.allowMemberDM !== false ? 'checked' : ''}> ${t('Sunucu üyelerinden direkt mesajlara izin ver')}</label><footer><button class="sh-primary">${t('Kaydet')}</button></footer></form>`
           );
           return;
         case 'channel-clone': {
           const original = items.channels.find((v) => v.id === id);
           if (!original) return;
           modal(
-            'Kanalı Kopyala',
-            `<form data-form="channel-clone" ${keyAttr(id)}><label>Kanal Adı<input name="name" required maxlength="100" value="${x(original.name)}"></label><footer><button class="sh-primary">Kanal Oluştur</button></footer></form>`
+            t('Kanalı Kopyala'),
+            `<form data-form="channel-clone" ${keyAttr(id)}><label>${t('Kanal Adı')}<input name="name" required maxlength="100" value="${x(original.name)}"></label><footer><button class="sh-primary">${t('Kanal Oluştur')}</button></footer></form>`
           );
           return;
         }
@@ -1943,15 +1928,15 @@ export function mountSocial({
               ? `<fieldset><legend>${label}</legend>${items.roles.map((role) => `<label class="sh-check"><input type="checkbox" name="${field}" value="${x(role.id)}" ${group[field]?.includes(role.id) ? 'checked' : ''}> ${x(role.name)}</label>`).join('')}</fieldset>`
               : '';
           modal(
-            'Kategori Ayarları',
-            `<form data-form="edit-category" ${keyAttr(id)}><label>Kategori Adı<input name="name" required maxlength="100" value="${x(group.name)}"></label><h3>İzinler</h3><label class="sh-check"><input type="checkbox" name="private" ${group.private ? 'checked' : ''}> Özel Kategori</label>${roleRows('viewerRoles', 'Kategoriyi Görüntüleyebilen Roller')}<label class="sh-check"><input type="checkbox" name="readOnly" ${group.readOnly ? 'checked' : ''}> Yalnızca yöneticiler mesaj gönderebilir</label>${roleRows('speakerRoles', 'Mesaj Gönderebilen Roller')}<footer><button class="sh-primary">Değişiklikleri Kaydet</button></footer></form>`
+            t('Kategori Ayarları'),
+            `<form data-form="edit-category" ${keyAttr(id)}><label>${t('Kategori Adı')}<input name="name" required maxlength="100" value="${x(group.name)}"></label><h3>${t('İzinler')}</h3><label class="sh-check"><input type="checkbox" name="private" ${group.private ? 'checked' : ''}> ${t('Özel Kategori')}</label>${roleRows('viewerRoles', t('Kategoriyi Görüntüleyebilen Roller'))}<label class="sh-check"><input type="checkbox" name="readOnly" ${group.readOnly ? 'checked' : ''}> ${t('Yalnızca yöneticiler mesaj gönderebilir')}</label>${roleRows('speakerRoles', t('Mesaj Gönderebilen Roller'))}<footer><button class="sh-primary">${t('Değişiklikleri Kaydet')}</button></footer></form>`
           );
           return;
         }
         case 'category':
           modal(
-            'Kategori Oluştur',
-            `<form data-form="category"><label>Kategori Adı<input name="name" required maxlength="100"></label><footer><button class="sh-primary">Kategori Oluştur</button></footer></form>`
+            t('Kategori Oluştur'),
+            `<form data-form="category"><label>${t('Kategori Adı')}<input name="name" required maxlength="100"></label><footer><button class="sh-primary">${t('Kategori Oluştur')}</button></footer></form>`
           );
           return;
         case 'new-thread':
@@ -1977,8 +1962,8 @@ export function mountSocial({
             ? items.notificationOverrides?.[id] || ''
             : items.notifications || notificationModes[0];
           modal(
-            'Bildirim Ayarları',
-            `<form data-form="notify" ${keyAttr(id)}><label>Bildirim düzeyi<select name="mode">${id ? `<option value="" ${mode === '' ? 'selected' : ''}>Sunucu varsayılanı</option>` : ''}${notificationModes.map((v) => `<option ${v === mode ? 'selected' : ''}>${v}</option>`).join('')}</select></label>${id ? '' : `<label class="sh-check"><input type="checkbox" name="suppressEveryone" ${items.notificationOptions?.suppressEveryone ? 'checked' : ''}> @everyone ve @here bildirimlerini engelle</label>`}<footer><button class="sh-primary">Kaydet</button></footer></form>`
+            t('Bildirim Ayarları'),
+            `<form data-form="notify" ${keyAttr(id)}><label>${t('Bildirim düzeyi')}<select name="mode">${id ? `<option value="" ${mode === '' ? 'selected' : ''}>${t('Sunucu varsayılanı')}</option>` : ''}${notificationModes.map((v) => `<option value="${x(v)}" ${v === mode ? 'selected' : ''}>${x(t(v))}</option>`).join('')}</select></label>${id ? '' : `<label class="sh-check"><input type="checkbox" name="suppressEveryone" ${items.notificationOptions?.suppressEveryone ? 'checked' : ''}> ${t('@everyone ve @here bildirimlerini engelle')}</label>`}<footer><button class="sh-primary">${t('Kaydet')}</button></footer></form>`
           );
           return;
         }
@@ -1986,13 +1971,13 @@ export function mountSocial({
           if (/^https?:\/\//i.test(id) && URL.canParse(id))
             modal(
               new URL(id).hostname,
-              `<p class="sh-url">${x(id)}</p><footer>${btn('copy', 'Bağlantıyı Kopyala', keyAttr(id))}</footer>`
+              `<p class="sh-url">${x(id)}</p><footer>${btn('copy', t('Bağlantıyı Kopyala'), keyAttr(id))}</footer>`
             );
           return;
         case 'copy': {
           await navigator.clipboard.writeText(id);
           dismissPopup();
-          toast('Panoya kopyalandı.');
+          toast(t('Panoya kopyalandı.'));
           return;
         }
         case 'copy-text':
@@ -2000,7 +1985,7 @@ export function mountSocial({
           const m = service.message(k, id);
           if (!m) return;
           await navigator.clipboard.writeText(a === 'copy-text' ? m.text : messageAddress(k, id));
-          toast('Panoya kopyalandı.');
+          toast(t('Panoya kopyalandı.'));
           return;
         }
         case 'go-to-message': {
@@ -2011,7 +1996,7 @@ export function mountSocial({
             (r.serverId && !serverCan(s.serverInfo[r.serverId], 'me', 'view', r.channelId)) ||
             !service.message(target.scope, r.messageId)
           )
-            throw Error('Bu mesaj bu profilde bulunamadı.');
+            throw Error(t('Bu mesaj bu profilde bulunamadı.'));
           navigate(r);
           return;
         }
@@ -2108,8 +2093,8 @@ export function mountSocial({
           return;
         case 'gif':
           modal(
-            'GIF Seç',
-            `<div class="sh-gif-grid">${['orbit', 'bloom', 'wave'].map((name, i) => btn('send-gif', `<img alt="${['Yörünge', 'Çiçek', 'Dalgalar'][i]}" data-builtin-gif="${name}">`, keyAttr(name))).join('')}</div>${btn('pick-gif', 'Dosyadan GIF Seç')}`
+            t('GIF Seç'),
+            `<div class="sh-gif-grid">${['orbit', 'bloom', 'wave'].map((name, i) => btn('send-gif', `<img alt="${[t('Yörünge'), t('Çiçek'), t('Dalgalar')][i]}" data-builtin-gif="${name}">`, keyAttr(name))).join('')}</div>${btn('pick-gif', t('Dosyadan GIF Seç'))}`
           );
           return;
         case 'send-gif':
@@ -2147,10 +2132,10 @@ export function mountSocial({
         case 'pin': {
           const msg = service.message(k, id);
           if (!msg || !canActOnMessage(s, k, 'pin')) return;
-          const label = msg.pinned ? 'Sabitlemeyi Kaldır' : 'Mesajı Sabitle';
+          const label = msg.pinned ? t('Sabitlemeyi Kaldır') : t('Mesajı Sabitle');
           modal(
             label,
-            `<p>${msg.pinned ? 'Bu mesajın sabitlemesini kaldırmak' : 'Bu mesajı sabitlemek'} istiyor musun?</p><p class="sh-forward-preview">${x(spoilerPreview(msg.text).slice(0, 240) || 'Ekli mesaj')}</p><footer>${btn('dismiss', 'İptal Et')}${btn('pin-commit', label, keyAttr(id) + ` data-enabled="${!msg.pinned}"`, 'sh-primary')}</footer>`
+            `<p>${msg.pinned ? t('Bu mesajın sabitlemesini kaldırmak istiyor musun?') : t('Bu mesajı sabitlemek istiyor musun?')}</p><p class="sh-forward-preview">${x(spoilerPreview(msg.text).slice(0, 240) || t('Ekli mesaj'))}</p><footer>${btn('dismiss', t('İptal Et'))}${btn('pin-commit', label, keyAttr(id) + ` data-enabled="${!msg.pinned}"`, 'sh-primary')}</footer>`
           );
           return;
         }
@@ -2165,15 +2150,15 @@ export function mountSocial({
         case 'edit': {
           const m = service.message(k, id);
           modal(
-            'Mesajı Düzenle',
-            `<form data-form="edit" ${keyAttr(id)}><textarea name="body" required>${x(m.text)}</textarea><footer><button class="sh-primary">Kaydet</button></footer></form>`
+            t('Mesajı Düzenle'),
+            `<form data-form="edit" ${keyAttr(id)}><textarea name="body" required>${x(m.text)}</textarea><footer><button class="sh-primary">${t('Kaydet')}</button></footer></form>`
           );
           return;
         }
         case 'confirm-delete':
           modal(
-            'Mesajı Sil',
-            `<p>Bu mesajı silmek istiyor musun?</p>${btn('delete', 'Mesajı Sil', keyAttr(id), 'sh-danger')}`
+            t('Mesajı Sil'),
+            `<p>${t('Bu mesajı silmek istiyor musun?')}</p>${btn('delete', t('Mesajı Sil'), keyAttr(id), 'sh-danger')}`
           );
           return;
         case 'delete': {
@@ -2209,7 +2194,7 @@ export function mountSocial({
           if (preview && (!attachmentPreviewType(att) || !getPreferences().embeds)) return;
           if (transfers.has(identity)) return;
           transferErrors.delete(identity);
-          updateTransfer(identity, id, att.remote ? 'Dosya indiriliyor…' : 'Dosya açılıyor…');
+          updateTransfer(identity, id, att.remote ? t('Dosya indiriliyor…') : t('Dosya açılıyor…'));
           let blob;
           try {
             blob =
@@ -2219,11 +2204,11 @@ export function mountSocial({
                     updateTransfer(
                       identity,
                       id,
-                      'Dosya indiriliyor… ' + (total ? Math.round((done / total) * 100) : 100) + '%'
+                      `${t('Dosya indiriliyor…')} ` + (total ? Math.round((done / total) * 100) : 100) + '%'
                     )
                   )
                 : await loadAttachment(att.key));
-            if (!blob) throw Error('Ek dosyası bulunamadı.');
+            if (!blob) throw Error(t('Ek dosyası bulunamadı.'));
           } catch (error) {
             transferErrors.set(identity, error.message);
             return;
@@ -2279,7 +2264,7 @@ export function mountSocial({
           destinations.length > 5 ||
           destinations.some((key) => !available.has(key))
         )
-          throw Error('Geçerli 1–5 sohbet seç.');
+          throw Error(t('Geçerli 1–5 sohbet seç.'));
         f.dataset.sending = 'true';
         const submit = f.querySelector('button[type=submit],footer button');
         if (submit) submit.disabled = true;
@@ -2289,7 +2274,7 @@ export function mountSocial({
           if (msg.attachment) {
             const att = msg.attachment,
               blob = att.remote ? await fetchFile(k, msg.id, att) : await loadAttachment(att.key);
-            if (!blob) throw Error('Ek dosyası bulunamadı.');
+            if (!blob) throw Error(t('Ek dosyası bulunamadı.'));
             attachment = await saveAttachment(new File([blob], att.name, { type: att.type }));
             if (att.sensitive) attachment.sensitive = true;
           }
@@ -2301,7 +2286,7 @@ export function mountSocial({
             !canForward(fresh, current) ||
             JSON.stringify(current.attachment) !== JSON.stringify(msg.attachment)
           )
-            throw Error('Kaynak mesaj artık kullanılamıyor.');
+            throw Error(t('Kaynak mesaj artık kullanılamıyor.'));
           const body = {
             text: forwardText(msg.text, d.get('note')),
             sticker: msg.sticker,
@@ -2318,7 +2303,7 @@ export function mountSocial({
                 room = service.read().serverInfo[space];
               if (canManageSpace(room)) await publishSpace(space);
             }
-            if (closed || !f.isConnected) throw Error('İletme penceresi kapandı.');
+            if (closed || !f.isConnected) throw Error(t('İletme penceresi kapandı.'));
             service.send(target, body, { preserveDraft: true });
             completed++;
           }
@@ -2327,7 +2312,7 @@ export function mountSocial({
           if (completed) {
             dismissPopup();
             render();
-            toast(`${completed} sohbet iletildi. ${error.message}`);
+            toast(t('{completed} sohbet iletildi. {message}', { completed, message: error.message }));
             return;
           }
           throw error;
@@ -2337,14 +2322,14 @@ export function mountSocial({
         }
         dismissPopup();
         render();
-        toast('Mesaj iletildi.');
+        toast(t('Mesaj iletildi.'));
         return;
       }
       if (
         ['channel', 'category', 'edit-category', 'event', 'channel-clone'].includes(f.dataset.form) &&
         !canManageSpace(info(s))
       )
-        throw Error('Bu alanı yönetme iznin yok.');
+        throw Error(t('Bu alanı yönetme iznin yok.'));
       switch (f.dataset.form) {
         case 'space-privacy':
           service.change((s) => {
@@ -2354,11 +2339,11 @@ export function mountSocial({
           return;
         case 'channel-clone': {
           const name = String(d.get('name')).trim();
-          if (!name) throw Error('Bir kanal adı gir.');
+          if (!name) throw Error(t('Bir kanal adı gir.'));
           const channelId = service.change((s) => {
             const room = info(s),
               source = room.channels.find((ch) => ch.id === f.dataset.key);
-            if (!source) throw Error('Kanal bulunamadı.');
+            if (!source) throw Error(t('Kanal bulunamadı.'));
             const fresh = { id: crypto.randomUUID(), name };
             for (const prop of [
               'type',
@@ -2384,7 +2369,7 @@ export function mountSocial({
           const id = f.dataset.key;
           service.change((s) => {
             const room = info(s);
-            if (!canManageMember(room, id)) throw Error('Bu üyeyi yönetme iznin yok.');
+            if (!canManageMember(room, id)) throw Error(t('Bu üyeyi yönetme iznin yok.'));
             if (f.dataset.form === 'member-roles') {
               assignRole(room, id, d.getAll('role'));
               recordAudit(room, 'member.roles', id);
@@ -2435,8 +2420,8 @@ export function mountSocial({
                 else {
                   foundFriends = results;
                   flash = results.length
-                    ? 'İstek göndermek istediğin kişiyi seç.'
-                    : 'Bu kullanıcı adıyla kimse bulunamadı. Yazımı kontrol et.';
+                    ? t('İstek göndermek istediğin kişiyi seç.')
+                    : t('Bu kullanıcı adıyla kimse bulunamadı. Yazımı kontrol et.');
                 }
               }
             } catch (error) {
@@ -2449,13 +2434,13 @@ export function mountSocial({
           }
           requestBusy = false;
           if (!hasDirectoryAdapter()) {
-            flash = 'Bağlantı henüz hazır değil. Biraz sonra yeniden dene.';
+            flash = t('Bağlantı henüz hazır değil. Biraz sonra yeniden dene.');
             render();
             return;
           }
           const user = service.request(normalizeFriendQuery(code), '', self().username || 'me');
           requestQuery = '';
-          flash = user + ' için istek bu cihazda sıraya alındı.';
+          flash = t('{name} için istek bu cihazda sıraya alındı.', { name: user });
           render();
           confirmAction(content.querySelector('.sh-request-status'));
           return;
@@ -2475,7 +2460,7 @@ export function mountSocial({
           const selection = pendingFiles.slice(),
             reply = replyId;
           sending = true;
-          sendProgress = selection.length ? 'Dosyalar hazırlanıyor…' : '';
+          sendProgress = selection.length ? t('Dosyalar hazırlanıyor…') : '';
           render();
           let sent = 0;
           try {
@@ -2485,7 +2470,7 @@ export function mountSocial({
               let attachment;
               if (row) {
                 sendProgress =
-                  'Dosya hazırlanıyor ' + (sent + 1) + ' / ' + selection.length + ' · ' + row.file.name;
+                  t('Dosya hazırlanıyor {current} / {total} · {name}', { current: sent + 1, total: selection.length, name: row.file.name });
                 render();
                 attachment = await saveAttachment(row.file);
                 if (row.sensitive && isImageAttachment(attachment)) attachment.sensitive = true;
@@ -2506,7 +2491,7 @@ export function mountSocial({
             }
             sendProgress = '';
           } catch (error) {
-            sendProgress = (sent && selection.length ? sent + ' dosya gönderildi. ' : '') + error.message;
+            sendProgress = (sent && selection.length ? tp('{count} dosya gönderildi.', sent) + ' ' : '') + error.message;
           } finally {
             sending = false;
             if (!closed) {
@@ -2518,7 +2503,7 @@ export function mountSocial({
         }
         case 'edit-category': {
           const name = String(d.get('name')).trim();
-          if (!name) throw Error('Bir kategori adı gir.');
+          if (!name) throw Error(t('Bir kategori adı gir.'));
           service.change((s) =>
             updateCategory(info(s), f.dataset.key, {
               name,
@@ -2574,11 +2559,11 @@ export function mountSocial({
         case 'notify': {
           const mode = d.get('mode'),
             ch = f.dataset.key;
-          if (mode !== '' && !notificationModes.includes(mode)) throw Error('Bildirim düzeyi geçersiz.');
+          if (mode !== '' && !notificationModes.includes(mode)) throw Error(t('Bildirim düzeyi geçersiz.'));
           service.change((s) => {
             const room = info(s);
             if (ch) {
-              if (!visibleChannels(room).some((c) => c.id === ch)) throw Error('Kanal bulunamadı.');
+              if (!visibleChannels(room).some((c) => c.id === ch)) throw Error(t('Kanal bulunamadı.'));
               room.notificationOverrides ??= {};
               if (mode === '') delete room.notificationOverrides[ch];
               else room.notificationOverrides[ch] = mode;
@@ -2597,13 +2582,13 @@ export function mountSocial({
           service.change((s) => {
             if (f.dataset.target === 'dm') {
               const dm = s.conversations.find((c) => c.id === id);
-              if (!dm) throw Error('Sohbet bulunamadı.');
+              if (!dm) throw Error(t('Sohbet bulunamadı.'));
               dm.muted = expiry;
             } else {
               const room = info(s);
-              if (!room) throw Error('Sunucu bulunamadı.');
+              if (!room) throw Error(t('Sunucu bulunamadı.'));
               if (f.dataset.target === 'channel') {
-                if (!visibleChannels(room).some((c) => c.id === id)) throw Error('Kanal bulunamadı.');
+                if (!visibleChannels(room).some((c) => c.id === id)) throw Error(t('Kanal bulunamadı.'));
                 (room.mutedChannels ??= {})[id] = expiry;
               } else if (f.dataset.target === 'server') room.muted = expiry;
             }
@@ -2673,6 +2658,7 @@ export function mountSocial({
     }
   };
   const refreshPreferences = () => (route.call ? refreshSidebar() : render());
+  on(window, 'turkcord-language-change', () => render());
   on(window, 'profile-change', refreshPreferences);
   on(window, 'call-change', refreshSidebar);
   let knownRelations = JSON.stringify(service.stored().relations);
@@ -2802,16 +2788,16 @@ export function mountSocial({
       const group = categoriesOf(room).find((g) => g.id === id);
       if (!group) return;
       const actions = [
-        actionItem('collapse', 'Kategoriyi Daralt / Genişlet', keyAttr(group.storageKey || id)),
+        actionItem('collapse', t('Kategoriyi Daralt / Genişlet'), keyAttr(group.storageKey || id)),
       ];
       if (canManageSpace(room))
         actions.push(
           actionItem(
             'new-channel',
-            'Kanal Oluştur',
+            t('Kanal Oluştur'),
             keyAttr(id === 'voice' ? 'voice' : 'text') + ` data-category="${x(id)}"`
           ),
-          actionItem('edit-category', 'Kategori Düzenle', keyAttr(id))
+          actionItem('edit-category', t('Kategori Düzenle'), keyAttr(id))
         );
       context(actions.join(''), left, top);
       return;
@@ -2825,19 +2811,19 @@ export function mountSocial({
       attr = keyAttr(id);
     if (!visibleChannels(room).some((c) => c.id === id)) return;
     const choices = [
-      ['mark-read', 'Okundu Olarak İşaretle'],
-      ['toggle-mute', muted(room.mutedChannels?.[id]) ? 'Kanalın Susturmasını Kaldır' : 'Kanalı Sustur'],
-      ['mute-duration', 'Susturma Süresi'],
-      ['notify', 'Bildirim Ayarları'],
+      ['mark-read', t('Okundu Olarak İşaretle')],
+      ['toggle-mute', muted(room.mutedChannels?.[id]) ? t('Kanalın Susturmasını Kaldır') : t('Kanalı Sustur')],
+      ['mute-duration', t('Susturma Süresi')],
+      ['notify', t('Bildirim Ayarları')],
     ];
     if (canManageSpace(room))
       choices.push(
-        ['invite', 'Davet Oluştur'],
-        ['channel-settings', 'Kanalı Düzenle'],
-        ['channel-clone', 'Kanalı Kopyala'],
-        ['channel-delete', 'Kanalı Sil']
+        ['invite', t('Davet Oluştur')],
+        ['channel-settings', t('Kanalı Düzenle')],
+        ['channel-clone', t('Kanalı Kopyala')],
+        ['channel-delete', t('Kanalı Sil')]
       );
-    if (getPreferences().developerMode) choices.push(['copy', 'Kanal Kimliğini Kopyala']);
+    if (getPreferences().developerMode) choices.push(['copy', t('Kanal Kimliğini Kopyala')]);
     context(
       choices
         .map(([key, title]) => actionItem(key, title, attr, key === 'channel-delete' ? 'danger' : ''))
@@ -2905,8 +2891,8 @@ export function mountSocial({
       if (msg?.text) {
         e.preventDefault();
         void navigator.clipboard.writeText(msg.text).then(
-          () => toast('Panoya kopyalandı.'),
-          () => toast('Kopyalanamadı.')
+          () => toast(t('Panoya kopyalandı.')),
+          () => toast(t('Kopyalanamadı.'))
         );
       }
       return;

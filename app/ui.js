@@ -1,3 +1,4 @@
+import { getLanguage, t } from './i18n.js';
 import { navigateMenu } from './chat-interactions.js';
 
 export function el(tag, cls = '', text) {
@@ -43,7 +44,7 @@ export function avatar(person, cls = '') {
       .slice(0, 2)
       .map((s) => s[0])
       .join('')
-      .toLocaleUpperCase('tr');
+      .toLocaleUpperCase(getLanguage());
   return a;
 }
 // Pointer positions and client rects use viewport pixels. A fixed element's
@@ -135,7 +136,7 @@ export function modal(title, { canDismiss = () => true } = {}) {
   box.setAttribute('aria-modal', 'true');
   box.setAttribute('aria-label', title);
   const head = el('header', 'sg-dialog-head');
-  head.append(el('h2', '', title), action('Kapat', 'x', close));
+  head.append(el('h2', '', title), action(t('Kapat'), 'x', close));
   const body = el('div', 'sg-dialog-body');
   box.append(head, body);
   layer.append(box);

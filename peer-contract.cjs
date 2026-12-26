@@ -1,4 +1,5 @@
 'use strict';
+const { msg } = require('./app/locale-format.mjs');
 // Version one of the native packet and renderer command boundary.
 const { createHash, createPublicKey } = require('node:crypto');
 const operations = Object.freeze([
@@ -47,7 +48,7 @@ function digest(text) {
   return createHash('sha256').update(text).digest('hex');
 }
 function actor(id) {
-  if (!endpoint(id)) throw Error('Geçersiz eş kimliği.');
+  if (!endpoint(id)) throw Error(msg('Geçersiz eş kimliği.'));
   const hash = digest('turkcord.actor.v1/' + id);
   return [
     hash.slice(0, 8),
@@ -61,7 +62,7 @@ function directScope(a, b) {
   return 'dm/n1.' + digest(['turkcord.dm.v1', ...[a, b].sort()].join('/'));
 }
 function publicKey(id) {
-  if (!endpoint(id)) throw Error('Geçersiz anahtar.');
+  if (!endpoint(id)) throw Error(msg('Geçersiz anahtar.'));
   return createPublicKey({
     format: 'jwk',
     key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(id, 'hex').toString('base64url') },

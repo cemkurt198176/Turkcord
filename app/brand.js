@@ -1,8 +1,9 @@
+import { msg } from './i18n.js';
 export const emblems = [
-  ['Varsayılan', 'mark'],
-  ['Varyant 1', 'variation1'],
-  ['Varyant 2', 'variation2'],
-  ['Varyant 3', 'variation3'],
+  [msg('Varsayılan'), 'mark'],
+  [msg('Varyant 1'), 'variation1'],
+  [msg('Varyant 2'), 'variation2'],
+  [msg('Varyant 3'), 'variation3'],
 ];
 const previous = { Aurora: 'Varyant 1', Kömür: 'Varyant 2', Günbatımı: 'Varyant 3' };
 export function currentEmblem(label) {

@@ -542,7 +542,7 @@ textarea.st-field {
   min-width: 0;
 }
 .st-file-picker::before {
-  content: 'Dosya seç';
+  content: attr(data-picker-label);
   flex: none;
   border-radius: 6px;
   color: var(--tc-text);

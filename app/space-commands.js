@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { read, write } from './state.js';
 import { serverCan } from './server-policy.js';
 import { muted } from './chat-interactions.js';
@@ -14,21 +15,21 @@ export function spaceCommands(room) {
   const commands = [];
   if (canManageSpace(room))
     commands.push(
-      ['invite', 'Kişileri Davet Et'],
-      ['server-settings', 'Sunucu Ayarları'],
-      ['new-channel', 'Kanal Oluştur'],
-      ['category', 'Kategori Oluştur'],
-      ['events', 'Etkinlik Oluştur']
+      ['invite', t('Kişileri Davet Et')],
+      ['server-settings', t('Sunucu Ayarları')],
+      ['new-channel', t('Kanal Oluştur')],
+      ['category', t('Kategori Oluştur')],
+      ['events', t('Etkinlik Oluştur')]
     );
-  else commands.push(['events', 'Etkinlikler']);
+  else commands.push(['events', t('Etkinlikler')]);
   commands.push(
-    ['mark-read', 'Okundu Olarak İşaretle'],
-    ['toggle-mute', muted(room?.muted) ? 'Sunucunun Susturmasını Kaldır' : 'Sunucuyu Sustur'],
-    ['mute-duration', 'Susturma Süresi'],
-    ['notify', 'Bildirim Ayarları'],
-    ['privacy', 'Gizlilik Ayarları']
+    ['mark-read', t('Okundu Olarak İşaretle')],
+    ['toggle-mute', muted(room?.muted) ? t('Sunucunun Susturmasını Kaldır') : t('Sunucuyu Sustur')],
+    ['mute-duration', t('Susturma Süresi')],
+    ['notify', t('Bildirim Ayarları')],
+    ['privacy', t('Gizlilik Ayarları')]
   );
-  if (room?.embeddedRoom && room.joinedByGrant) commands.push(['leave-peer-space', 'Sunucudan Ayrıl']);
+  if (room?.embeddedRoom && room.joinedByGrant) commands.push(['leave-peer-space', t('Sunucudan Ayrıl')]);
   return commands;
 }
 

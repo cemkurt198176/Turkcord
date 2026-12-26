@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { categoryOf, categoriesOf, inheritCategory } from './space-categories.js';
 import { roomFromTemplate } from './space-templates.js';
 import { fileDigest } from './attachment-cache.js';
@@ -10,7 +11,7 @@ import { emptySocialState, migrateLegacySocial, socialKey } from './legacy-socia
 
 export const createSocialState = emptySocialState;
 export function defaultChannels() {
-  return [{ id: 'genel', name: 'genel', type: 'text' }];
+  return [{ id: 'genel', name: t('genel'), type: 'text' }];
 }
 const id = () => globalThis.crypto.randomUUID();
 
@@ -111,7 +112,7 @@ export class LocalSocialService {
   page(scope, before = null, limit = 60) {
     const s = this.stored();
     if (!scopeExists(s, scope) || !Number.isInteger(limit) || limit < 1 || limit > 199)
-      throw Error('Geçersiz sohbet sayfası.');
+      throw Error(t('Geçersiz sohbet sayfası.'));
     const legacy = (s.messages[scope] || [])
       .filter((m) => !before || compare(m, before) < 0)
       .sort(compare)
@@ -138,9 +139,9 @@ export class LocalSocialService {
       handle.includes('..') ||
       Object.hasOwn(Object.prototype, handle)
     )
-      throw Error('Eş kimliği geçersiz.');
+      throw Error(t('Eş kimliği geçersiz.'));
     const own = JSON.parse(this.storage.getItem('turkcord.v1.profile'))?.peerId;
-    if (peerId === own) throw Error('Kendi kimliğin zaten bu cihazda.');
+    if (peerId === own) throw Error(t('Kendi kimliğin zaten bu cihazda.'));
     this.change((s) => {
       s.people[peerId] = {
         status: 'offline',
@@ -157,10 +158,10 @@ export class LocalSocialService {
   queueJoin(input) {
     const code = input.trim();
     if (!/^[A-Za-z0-9_-]{6,96}$/.test(code) || Object.hasOwn(Object.prototype, code))
-      throw Error('Geçerli bir davet kodu gir.');
+      throw Error(t('Geçerli bir davet kodu gir.'));
     const result = this.change((s) => {
       s.joinRequests ??= {};
-      if (Object.hasOwn(s.joinRequests, code)) throw Error('Bu davet zaten sırada.');
+      if (Object.hasOwn(s.joinRequests, code)) throw Error(t('Bu davet zaten sırada.'));
       s.joinRequests[code] = { id: id(), code, at: Date.now() };
       return code;
     });
@@ -189,7 +190,7 @@ export class LocalSocialService {
       !Array.isArray(channels) ||
       channels.length > 1000
     )
-      throw Error('Alan izni geçersiz.');
+      throw Error(t('Alan izni geçersiz.'));
     const seen = new Set(),
       types = ['text', 'voice', 'video', 'forum', 'thread', 'stage', 'announcement'];
     const safeChannels = channels.map((ch) => {
@@ -204,7 +205,7 @@ export class LocalSocialService {
         !ch.name.trim() ||
         ch.name.length > 100
       )
-        throw Error('Kanal izni geçersiz.');
+        throw Error(t('Kanal izni geçersiz.'));
       seen.add(ch.id);
       return {
         id: ch.id,
@@ -214,16 +215,16 @@ export class LocalSocialService {
         readOnly: ch.canSend !== true,
       };
     });
-    if (safeChannels.some((ch) => ch.parent && !seen.has(ch.parent))) throw Error('Konu kanalı bulunamadı.');
+    if (safeChannels.some((ch) => ch.parent && !seen.has(ch.parent))) throw Error(t('Konu kanalı bulunamadı.'));
     const own = JSON.parse(this.storage.getItem('turkcord.v1.profile'))?.peerId;
-    if (!uuid.test(own)) throw Error('Yerel profil kimliği yok.');
+    if (!uuid.test(own)) throw Error(t('Yerel profil kimliği yok.'));
     const spaceId = space.id;
     this.change((s) => {
       if (revision <= (s.membershipVersions?.[spaceId] || 0)) return;
       const existing = s.serverInfo[spaceId];
       if (!Object.hasOwn(s.joinRequests || {}, code) && !existing?.joinedByGrant)
-        throw Error('Bekleyen davet bulunamadı.');
-      if (existing && !existing.joinedByGrant) throw Error('Alan kimliği yerel bir alanla çakışıyor.');
+        throw Error(t('Bekleyen davet bulunamadı.'));
+      if (existing && !existing.joinedByGrant) throw Error(t('Alan kimliği yerel bir alanla çakışıyor.'));
       const room = existing || { members: ['me'], roles: [], assignments: {} };
       Object.assign(room, {
         joinedByGrant: true,
@@ -241,11 +242,11 @@ export class LocalSocialService {
   }
   revokeMembershipGrant(spaceId, revision) {
     if (!uuid.test(spaceId) || !Number.isSafeInteger(revision) || revision < 1)
-      throw Error('Geçersiz üyelik sürümü.');
+      throw Error(t('Geçersiz üyelik sürümü.'));
     this.change((s) => {
       if (revision <= (s.membershipVersions?.[spaceId] || 0)) return;
       if (s.serverInfo[spaceId] && !s.serverInfo[spaceId].joinedByGrant)
-        throw Error('Yerel alan üyeliği çakışıyor.');
+        throw Error(t('Yerel alan üyeliği çakışıyor.'));
       delete s.serverInfo[spaceId];
       (s.membershipVersions ??= {})[spaceId] = revision;
     });
@@ -262,7 +263,7 @@ export class LocalSocialService {
       members.length > 100 ||
       members.some((p) => !uuid.test(p))
     )
-      throw Error('Geçersiz grup üyeliği.');
+      throw Error(t('Geçersiz grup üyeliği.'));
     const own = JSON.parse(this.storage.getItem('turkcord.v1.profile'))?.peerId;
     this.change((s) => {
       if (revision <= (s.groupVersions?.[groupId] || 0)) return;
@@ -272,7 +273,7 @@ export class LocalSocialService {
       } else {
         const people = [...new Set(members)].filter((id) => id !== own).sort();
         if (!people.length || people.some((p) => !Object.hasOwn(s.people, p)))
-          throw Error('Grup üyelerinin kimlikleri doğrulanmalı.');
+          throw Error(t('Grup üyelerinin kimlikleri doğrulanmalı.'));
         const detail = { id: groupId, name: name.trim(), people, group: true, archived: false };
         if (group) Object.assign(group, detail);
         else s.conversations.unshift(detail);
@@ -289,7 +290,7 @@ export class LocalSocialService {
         request = s.addressRequests[handle],
         peer = s.people[peerId];
       if (!request || peer?.username !== handle || peer.peerId !== peerId || s.relations[peerId] !== 'none')
-        throw Error('Bu istek doğrulanmış kişiyle eşleşmiyor.');
+        throw Error(t('Bu istek doğrulanmış kişiyle eşleşmiyor.'));
       s.relations[peerId] = 'outgoing';
       (s.requestNotes ??= {})[peerId] = request.note;
       delete s.addressRequests[handle];
@@ -304,16 +305,16 @@ export class LocalSocialService {
   request(username, note = '', self = '') {
     const key = username.trim().toLowerCase();
     if (!/^[a-z0-9._]{2,32}$/.test(key) || key.includes('..') || Object.hasOwn(Object.prototype, key))
-      throw Error('2–32 karakter kullan. Harf, sayı, nokta ve alt çizgi girebilirsin.');
-    if (key === self.toLowerCase() || key === 'me') throw Error('Kendine istek gönderemezsin.');
+      throw Error(t('2–32 karakter kullan. Harf, sayı, nokta ve alt çizgi girebilirsin.'));
+    if (key === self.toLowerCase() || key === 'me') throw Error(t('Kendine istek gönderemezsin.'));
     const result = this.change((s) => {
       const peer = Object.values(s.people).find((p) => p.username?.toLowerCase() === key || p.id === key);
       const relation = peer && s.relations[peer.id];
-      if (relation === 'friend') throw Error('Zaten arkadaşsınız.');
+      if (relation === 'friend') throw Error(t('Zaten arkadaşsınız.'));
       if (relation === 'outgoing' || Object.hasOwn(s.addressRequests, key))
-        throw Error('Bu kullanıcı için bekleyen bir istek var.');
-      if (relation === 'incoming') throw Error('Bu kullanıcının isteği Bekleyen sekmesinde.');
-      if (relation === 'blocked') throw Error('Önce bu kullanıcının engelini kaldır.');
+        throw Error(t('Bu kullanıcı için bekleyen bir istek var.'));
+      if (relation === 'incoming') throw Error(t('Bu kullanıcının isteği Bekleyen sekmesinde.'));
+      if (relation === 'blocked') throw Error(t('Önce bu kullanıcının engelini kaldır.'));
       s.addressRequests[key] = { id: id(), username: key, note: note.slice(0, 120), at: Date.now() };
       return key;
     });
@@ -330,12 +331,12 @@ export class LocalSocialService {
   }
   relation(person, relation) {
     this.change((s) => {
-      if (!Object.hasOwn(s.people, person)) throw Error('Kullanıcı bulunamadı.');
+      if (!Object.hasOwn(s.people, person)) throw Error(t('Kullanıcı bulunamadı.'));
       if (
         !['none', 'friend', 'blocked'].includes(relation) ||
         (relation === 'friend' && s.relations[person] !== 'incoming')
       )
-        throw Error('Bu ilişki değişikliği uygulanamaz.');
+        throw Error(t('Bu ilişki değişikliği uygulanamaz.'));
       s.relations[person] = relation;
       if (s.people[person]?.peerId) queueControl(s, { type: 'friend.set', person, relation });
     });
@@ -345,9 +346,9 @@ export class LocalSocialService {
     const people = [...new Set(members)].sort();
     const result = this.change((s) => {
       if (!people.length || people.some((p) => !Object.hasOwn(s.people, p) || s.relations[p] === 'blocked'))
-        throw Error('Geçerli üyeler seç.');
+        throw Error(t('Geçerli üyeler seç.'));
       if (people.length === 1 && s.people[people[0]].endpoint && s.relations[people[0]] !== 'friend')
-        throw Error('Önce arkadaşlık isteği onaylanmalı.');
+        throw Error(t('Önce arkadaşlık isteği onaylanmalı.'));
       const current =
         people.length === 1 &&
         s.conversations.find(
@@ -371,17 +372,17 @@ export class LocalSocialService {
     return result;
   }
   send(key, body, { preserveDraft = false } = {}) {
-    if (!body.text?.trim() && !body.sticker && !body.attachment && !body.animation) throw Error('Mesaj boş.');
+    if (!body.text?.trim() && !body.sticker && !body.attachment && !body.animation) throw Error(t('Mesaj boş.'));
     const check = (s) => {
-      if (!scopeExists(s, key)) throw Error('Sohbet bulunamadı.');
+      if (!scopeExists(s, key)) throw Error(t('Sohbet bulunamadı.'));
       if (key.startsWith('server/')) {
         const [, space, channel] = key.split('/');
         if (!serverCan(s.serverInfo[space], 'me', 'send', channel))
-          throw Error('Bu kanala mesaj gönderme iznin yok.');
+          throw Error(t('Bu kanala mesaj gönderme iznin yok.'));
       }
       if (key.startsWith('dm/')) {
         const conv = s.conversations.find((c) => key === 'dm/' + c.id);
-        if (!canSendConversation(s, conv)) throw Error('Bu sohbette mesaj gönderilemez.');
+        if (!canSendConversation(s, conv)) throw Error(t('Bu sohbette mesaj gönderilemez.'));
       }
     };
     if (this.history) {
@@ -416,11 +417,11 @@ export class LocalSocialService {
   messageAction(key, msgId, action, value) {
     const s = this.stored(),
       legacy = s.messages[key]?.some((m) => m.id === msgId);
-    if (!canActOnMessage(s, key, action)) throw Error('Bu sohbette bu işleme izin verilmiyor.');
+    if (!canActOnMessage(s, key, action)) throw Error(t('Bu sohbette bu işleme izin verilmiyor.'));
     if (this.history && !legacy) {
-      if (!scopeExists(s, key)) throw Error('Sohbet bulunamadı.');
+      if (!scopeExists(s, key)) throw Error(t('Sohbet bulunamadı.'));
       const m = this.history.run('message', key, msgId);
-      if (!m) throw Error('Mesaj bulunamadı.');
+      if (!m) throw Error(t('Mesaj bulunamadı.'));
       const payload = {
         edit: { text: value?.trim() },
         pin: { enabled: !m.pinned },
@@ -437,7 +438,7 @@ export class LocalSocialService {
     this.change((s) => {
       const list = s.messages[key] || [];
       const m = list.find((m) => m.id === msgId);
-      if (!m) throw Error('Mesaj bulunamadı.');
+      if (!m) throw Error(t('Mesaj bulunamadı.'));
       if (action === 'react') {
         m.reactions ??= {};
         if (m.reactions[value]) delete m.reactions[value];
@@ -460,14 +461,14 @@ export class LocalSocialService {
         event.type
       )
     )
-      throw Error('Bilinmeyen yerel olay.');
+      throw Error(t('Bilinmeyen yerel olay.'));
     if (typeof event.id !== 'string' || !event.id || event.id.length > 120)
-      throw Error('Geçersiz olay kimliği.');
+      throw Error(t('Geçersiz olay kimliği.'));
     const outcome = this.change((s) => {
       s.processedEvents ??= [];
       if (s.processedEvents.includes(event.id)) return 'duplicate';
       const person = event.person;
-      if (!Object.hasOwn(s.people, person)) throw Error('Kullanıcı bulunamadı.');
+      if (!Object.hasOwn(s.people, person)) throw Error(t('Kullanıcı bulunamadı.'));
       const relation = s.relations[person],
         prefs = getPreferences(this.storage);
       const context = {
@@ -509,7 +510,7 @@ export class LocalSocialService {
           });
       } else if (event.type === 'channel.message') {
         const room = s.serverInfo[event.serverId];
-        if (typeof event.text !== 'string' || !event.text.trim()) throw Error('Mesaj boş.');
+        if (typeof event.text !== 'string' || !event.text.trim()) throw Error(t('Mesaj boş.'));
         const key = 'server/' + event.serverId + '/' + event.channelId;
         const ch = room?.channels.find((c) => c.id === event.channelId);
         const previous = (s.messages[key] || []).findLast((m) => m.author === person);
@@ -540,7 +541,7 @@ export class LocalSocialService {
         addDM(s.requestNotes?.[person], 'me');
         result = 'friend';
       } else if (event.type === 'message.created') {
-        if (typeof event.text !== 'string' || !event.text.trim()) throw Error('Mesaj boş.');
+        if (typeof event.text !== 'string' || !event.text.trim()) throw Error(t('Mesaj boş.'));
         const sharedServer = Object.values(s.serverInfo).some(
           (room) => room.members.includes(person) && room.allowMemberDM !== false
         );
@@ -592,7 +593,7 @@ export class LocalSocialService {
     return room;
   }
   channel(serverId, name, type, parent = '', categoryId = '') {
-    if (!name.trim()) throw Error('Bir kanal adı gir.');
+    if (!name.trim()) throw Error(t('Bir kanal adı gir.'));
     const channel = this.change((s) => {
       const channel = { id: id(), name: name.trim(), type, parent, categoryId };
       const room = s.serverInfo[serverId],

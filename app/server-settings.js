@@ -1,3 +1,4 @@
+import { t, tp, getLanguage, msg } from './i18n.js';
 import { getPreferences } from './settings-store.js';
 import { settingsFilePicker } from './settings-nav.js';
 import { peerState } from './embedded-peers.js';
@@ -28,48 +29,48 @@ import {
 } from './server-policy.js';
 
 const pages = [
-  ['overview', 'Sunucu Profili'],
-  ['tag', 'Sunucu Etiketi'],
-  ['onboarding', 'Katılım'],
-  ['emoji', 'Emoji'],
-  ['stickers', 'Çıkartmalar'],
-  ['sounds', 'Ses Paneli'],
-  ['members', 'Üyeler'],
-  ['roles', 'Rolleri Yönet'],
-  ['invites', 'Davetler'],
-  ['access', 'Erişim'],
-  ['integrations', 'Entegrasyonlar'],
-  ['moderation', 'Güvenlik Kurulumu'],
-  ['audit', 'Denetim Kaydı'],
-  ['bans', 'Yasaklar'],
+  ['overview', msg('Sunucu Profili')],
+  ['tag', msg('Sunucu Etiketi')],
+  ['onboarding', msg('Katılım')],
+  ['emoji', msg('Emoji')],
+  ['stickers', msg('Çıkartmalar')],
+  ['sounds', msg('Ses Paneli')],
+  ['members', msg('Üyeler')],
+  ['roles', msg('Rolleri Yönet')],
+  ['invites', msg('Davetler')],
+  ['access', msg('Erişim')],
+  ['integrations', msg('Entegrasyonlar')],
+  ['moderation', msg('Güvenlik Kurulumu')],
+  ['audit', msg('Denetim Kaydı')],
+  ['bans', msg('Yasaklar')],
   ['automod', 'AutoMod'],
-  ['community', 'Topluluğu Etkinleştir'],
-  ['template', 'Sunucu Şablonu'],
+  ['community', msg('Topluluğu Etkinleştir')],
+  ['template', msg('Sunucu Şablonu')],
 ];
 const groups = {
-  overview: 'Genel',
-  emoji: 'İçerik',
-  members: 'Üye yönetimi',
-  moderation: 'Güvenlik',
-  community: 'Topluluk',
+  overview: msg('Genel'),
+  emoji: msg('İçerik'),
+  members: msg('Üye yönetimi'),
+  moderation: msg('Güvenlik'),
+  community: msg('Topluluk'),
 };
 const auditNames = {
-  join: 'Sunucuya katıldı',
-  kick: 'Sunucudan atıldı',
-  ban: 'Yasaklandı',
-  unban: 'Yasak kaldırıldı',
-  voiceMute: 'Sunucuda susturuldu',
-  voiceUnmute: 'Sunucuda susturma kaldırıldı',
-  voiceDeafen: 'Sunucuda sağırlaştırıldı',
-  voiceUndeafen: 'Sunucuda sağırlaştırma kaldırıldı',
-  timeout: 'Zaman aşımı uygulandı',
-  untimeout: 'Zaman aşımı kaldırıldı',
-  role: 'Rol düzenlendi',
-  assign: 'Rol atandı',
-  removeRole: 'Rol silindi',
-  quality: 'Ses ve yayın kalitesi kaydedildi',
-  welcome: 'Karşılama ayarları kaydedildi',
-  profile: 'Sunucu profili güncellendi',
+  join: msg('Sunucuya katıldı'),
+  kick: msg('Sunucudan atıldı'),
+  ban: msg('Yasaklandı'),
+  unban: msg('Yasak kaldırıldı'),
+  voiceMute: msg('Sunucuda susturuldu'),
+  voiceUnmute: msg('Sunucuda susturma kaldırıldı'),
+  voiceDeafen: msg('Sunucuda sağırlaştırıldı'),
+  voiceUndeafen: msg('Sunucuda sağırlaştırma kaldırıldı'),
+  timeout: msg('Zaman aşımı uygulandı'),
+  untimeout: msg('Zaman aşımı kaldırıldı'),
+  role: msg('Rol düzenlendi'),
+  assign: msg('Rol atandı'),
+  removeRole: msg('Rol silindi'),
+  quality: msg('Ses ve yayın kalitesi kaydedildi'),
+  welcome: msg('Karşılama ayarları kaydedildi'),
+  profile: msg('Sunucu profili güncellendi'),
 };
 function node(tag, cls, text) {
   const n = document.createElement(tag);
@@ -146,14 +147,14 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
   const nav = node('nav', 'st-nav'),
     guildTitle = node('strong', 'sgs-guild'),
     links = node('div', 'st-sidebar-list');
-  nav.setAttribute('aria-label', 'Sunucu ayarları');
+  nav.setAttribute('aria-label', t('Sunucu ayarları'));
   nav.append(guildTitle, links);
   const main = node('div', 'st-main'),
     head = node('div', 'st-header'),
-    title = node('h1', null, 'Sunucu Ayarları');
+    title = node('h1', null, t('Sunucu Ayarları'));
   const closeButton = button('×', close, 'st-close');
-  closeButton.setAttribute('aria-label', 'Kapat');
-  closeButton.title = 'Kapat (Esc)';
+  closeButton.setAttribute('aria-label', t('Kapat'));
+  closeButton.title = t('Kapat (Esc)');
   head.append(title, closeButton);
   const scroll = node('div', 'st-scroll'),
     body = node('div', 'st-content sgs-body');
@@ -165,7 +166,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
   box.tabIndex = -1;
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
-  box.setAttribute('aria-label', 'Sunucu Ayarları');
+  box.setAttribute('aria-label', t('Sunucu Ayarları'));
   layer.append(box);
   const siblings = [...document.body.children].filter((n) => n instanceof HTMLElement && !n.inert);
   siblings.forEach((n) => (n.inert = true));
@@ -195,6 +196,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     clearPreviews();
     clearTimeout(timer);
     openServer = null;
+    window.removeEventListener('turkcord-language-change', languageChanged);
     layer.remove();
     window.dispatchEvent(new Event('settings-visibility-change'));
     siblings.forEach((n) => (n.inert = false));
@@ -240,7 +242,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
       box.inert = false;
       (origin?.isConnected ? origin : box).focus({ preventScroll: true });
     }
-    const cancel = button('Vazgeç', dismiss);
+    const cancel = button(t('Vazgeç'), dismiss);
     const ok = button(
       title,
       () => {
@@ -263,7 +265,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
   function update(fn) {
     service.change((s) => {
       const room = s.serverInfo[serverId];
-      if (!room || (room.joinedByGrant && room.owner !== 'me')) throw Error('Bu sunucuyu yönetme iznin yok.');
+      if (!room || (room.joinedByGrant && room.owner !== 'me')) throw Error(t('Bu sunucuyu yönetme iznin yok.'));
       return fn(room, s);
     });
     window.dispatchEvent(new Event('social-change'));
@@ -303,9 +305,9 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     const prev = links.scrollTop;
     links.replaceChildren();
     for (const [id, name] of pages) {
-      if (groups[id]) links.append(node('div', 'st-grouplabel', groups[id]));
+      if (groups[id]) links.append(node('div', 'st-grouplabel', t(groups[id])));
       const item = button(
-        name,
+        t(name),
         () => {
           if (page === id) return;
           page = id;
@@ -349,18 +351,18 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     }
   }
   function overview(s, srv, meta) {
-    const sec = group('Sunucu Profili'),
+    const sec = group(t('Sunucu Profili')),
       f = node('form', 'sgs-form'),
       name = textField(meta.name),
       desc = node('textarea', 'st-field');
     name.required = true;
     desc.maxLength = 1024;
     desc.value = srv.bio || '';
-    f.append(label('Ad', name), label('Açıklama', desc));
+    f.append(label(t('Ad'), name), label(t('Açıklama'), desc));
     sec.append(f);
     for (const [key, text] of [
-      ['icon', 'Simge'],
-      ['banner', 'Afiş'],
+      ['icon', t('Simge')],
+      ['banner', t('Afiş')],
     ]) {
       if (/^data:image\//.test(meta[key] || '')) {
         const img = node('img', 'st-server-preview');
@@ -379,16 +381,16 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
       file.name = key;
       f.append(label(text, file));
       if (meta[key] || (key === 'icon' && meta.emblem)) {
-        const omit = check('Kaldır · ' + text, false);
+        const omit = check(`${t('Kaldır ·')} ` + text, false);
         omit.i.name = 'remove-' + key;
         f.append(omit.l);
       }
     }
     submit(
       f,
-      'Değişiklikleri Kaydet',
+      t('Değişiklikleri Kaydet'),
       async () => {
-        if (!name.value.trim()) throw Error('Bir sunucu adı gir.');
+        if (!name.value.trim()) throw Error(t('Bir sunucu adı gir.'));
         const fields = { name: name.value.trim() };
         for (const field of ['icon', 'banner']) {
           const file = f.elements.namedItem(field)?.files?.[0];
@@ -404,7 +406,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
             continue;
           }
           if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.type))
-            throw Error('Desteklenen bir görsel biçimi seç.');
+            throw Error(t('Desteklenen bir görsel biçimi seç.'));
           fields[field] = await new Promise((ok, fail) => {
             const reader = new FileReader();
             reader.onload = () => ok(reader.result);
@@ -416,7 +418,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
           try {
             await img.decode();
           } catch {
-            throw Error('Görsel okunamadı.');
+            throw Error(t('Görsel okunamadı.'));
           }
         }
         saveServers(listServers().map((g) => (g.id === serverId ? { ...g, ...fields } : g)));
@@ -425,22 +427,22 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
           recordAudit(server, 'profile', fields.name);
         });
         refresh();
-        notify('Sunucu profili kaydedildi.');
+        notify(t('Sunucu profili kaydedildi.'));
       },
       notify
     );
     quality(s, srv);
   }
   function roles(s, srv) {
-    const section = group('Roller'),
+    const section = group(t('Roller')),
       search = textField('');
     search.type = 'search';
-    search.placeholder = 'Rolleri Ara';
-    search.setAttribute('aria-label', 'Rolleri Ara');
+    search.placeholder = t('Rolleri Ara');
+    search.setAttribute('aria-label', t('Rolleri Ara'));
     const tools = node('div', 'sgs-tools');
     tools.append(
       search,
-      button('Rol Oluştur', () => {
+      button(t('Rol Oluştur'), () => {
         roleId = 'new';
         refresh();
       })
@@ -449,7 +451,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     const options = [
       ['@everyone', '@everyone'],
       ...srv.roles.map((r) => [r.id, r.name]),
-      ['new', 'Yeni Rol'],
+      ['new', t('Yeni Rol')],
     ];
     if (!options.some(([k]) => k === roleId)) roleId = '@everyone';
     const picker = select(options, roleId);
@@ -457,12 +459,12 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
       roleId = picker.value;
       refresh();
     };
-    section.append(label('Rol', picker));
+    section.append(label(t('Rol'), picker));
     search.oninput = () => {
       for (const opt of picker.options)
         opt.hidden =
           opt.value !== 'new' &&
-          !opt.textContent.toLocaleLowerCase('tr').includes(search.value.toLocaleLowerCase('tr'));
+          !opt.textContent.toLocaleLowerCase(getLanguage()).includes(search.value.toLocaleLowerCase(getLanguage()));
     };
     const role = srv.roles.find((r) => r.id === roleId),
       everyone = roleId === '@everyone',
@@ -473,7 +475,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     color.value = role?.color || '#b95355';
     if (!everyone) {
       name.required = true;
-      f.append(label('Rol Adı', name), label('Rol Rengi', color));
+      f.append(label(t('Rol Adı'), name), label(t('Rol Rengi'), color));
     }
     const controls = {};
     for (const [key, text] of Object.entries(serverPermissions)) {
@@ -483,17 +485,17 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
           (key === 'manageChannels' && role?.manage ? true : undefined) ??
           srv.everyone?.[key] ??
           ['view', 'send', 'react', 'connect', 'speak', 'stream'].includes(key));
-      const toggle = check(text, value);
+      const toggle = check(t(text), value);
       controls[key] = toggle.i;
       f.append(toggle.l);
     }
     section.append(f);
     submit(
       f,
-      'Rolü Kaydet',
+      t('Rolü Kaydet'),
       () => {
         const perms = Object.fromEntries(Object.entries(controls).map(([k, input]) => [k, input.checked]));
-        if (!everyone && !name.value.trim()) throw Error('Bir rol adı gir.');
+        if (!everyone && !name.value.trim()) throw Error(t('Bir rol adı gir.'));
         update((server) => {
           if (everyone) server.everyone = perms;
           else {
@@ -513,14 +515,14 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
           recordAudit(server, 'role', everyone ? '@everyone' : name.value.trim());
         });
         refresh();
-        notify('Rol kaydedildi.');
+        notify(t('Rol kaydedildi.'));
       },
       notify
     );
     if (role)
       section.append(
-        button('Rolü Sil', () =>
-          confirm('Rolü Sil', role.name + ' rolü tüm üye ve kanal atamalarından kaldırılacak.', () => {
+        button(t('Rolü Sil'), () =>
+          confirm(t('Rolü Sil'), t('{name} rolü tüm üye ve kanal atamalarından kaldırılacak.', { name: role.name }), () => {
             update((server) => {
               removeRole(server, role.id);
               recordAudit(server, 'removeRole', role.name);
@@ -532,16 +534,16 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
       );
   }
   function members(s, srv) {
-    const sec = group('Üyeler');
+    const sec = group(t('Üyeler'));
     if (!srv.members.length) {
-      sec.append(node('p', 'st-help', 'Bu sunucuda başka üye bulunmuyor.'));
+      sec.append(node('p', 'st-help', t('Bu sunucuda başka üye bulunmuyor.')));
       return;
     }
     for (const id of srv.members) {
       const p = id === 'me' ? getProfile() : s.people[id];
       if (!p) continue;
       if (id === (srv.owner || 'me')) {
-        line(sec, p.name, node('span', 'st-value', 'Sunucu sahibi'));
+        line(sec, p.name, node('span', 'st-value', t('Sunucu sahibi')));
         continue;
       }
       const picker = node('details'),
@@ -574,7 +576,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
         sec,
         p.name,
         picker,
-        button('İzinleri Gör', () => {
+        button(t('İzinleri Gör'), () => {
           selectedMember = id;
           page = 'moderation';
           refresh(false);
@@ -583,29 +585,29 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     }
   }
   function moderation(s, srv) {
-    const setup = group('Güvenlik Kurulumu');
+    const setup = group(t('Güvenlik Kurulumu'));
     const verified = select(
       [
-        ['none', 'Yok'],
-        ['low', 'Düşük'],
-        ['medium', 'Orta'],
-        ['high', 'Yüksek'],
-        ['highest', 'En yüksek'],
+        ['none', t('Yok')],
+        ['low', t('Düşük')],
+        ['medium', t('Orta')],
+        ['high', t('Yüksek')],
+        ['highest', t('En yüksek')],
       ],
       srv.verification || 'none'
     );
-    verified.setAttribute('aria-label', 'Doğrulama Seviyesi');
+    verified.setAttribute('aria-label', t('Doğrulama Seviyesi'));
     verified.onchange = () => {
       update((server) => {
         server.verification = verified.value;
-        recordAudit(server, 'Doğrulama seviyesi güncellendi', verified.selectedOptions[0].text);
+        recordAudit(server, msg('Doğrulama seviyesi güncellendi'), verified.selectedOptions[0].text);
       });
-      notify('Doğrulama seviyesi kaydedildi.');
+      notify(t('Doğrulama seviyesi kaydedildi.'));
     };
-    line(setup, 'Doğrulama Seviyesi', verified);
-    const sec = group('Üye Yönetimi');
+    line(setup, t('Doğrulama Seviyesi'), verified);
+    const sec = group(t('Üye Yönetimi'));
     const members = srv.members.filter((id) => id !== (srv.owner || 'me'));
-    if (!members.length) sec.append(node('p', 'st-help', 'Yönetilebilecek başka üye yok.'));
+    if (!members.length) sec.append(node('p', 'st-help', t('Yönetilebilecek başka üye yok.')));
     else {
       if (!members.includes(selectedMember)) selectedMember = members[0];
       const id = selectedMember,
@@ -618,31 +620,31 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
         selectedMember = picker.value;
         refresh();
       };
-      sec.append(label('Üye', picker));
+      sec.append(label(t('Üye'), picker));
       const timeout = (srv.timeouts?.[id] || 0) > Date.now();
       if (timeout)
         line(
           sec,
-          'Zaman aşımı bitişi',
-          node('span', 'st-value', new Date(srv.timeouts[id]).toLocaleString('tr'))
+          t('Zaman aşımı bitişi'),
+          node('span', 'st-value', new Date(srv.timeouts[id]).toLocaleString(getLanguage()))
         );
       const duration = select(
         [
-          [1, '1 dakika'],
-          [5, '5 dakika'],
-          [10, '10 dakika'],
-          [60, '1 saat'],
-          [1440, '1 gün'],
-          [10080, '1 hafta'],
+          [1, t('1 dakika')],
+          [5, t('5 dakika')],
+          [10, t('10 dakika')],
+          [60, t('1 saat')],
+          [1440, t('1 gün')],
+          [10080, t('1 hafta')],
         ],
         10
       );
-      duration.setAttribute('aria-label', 'Zaman aşımı süresi');
+      duration.setAttribute('aria-label', t('Zaman aşımı süresi'));
       line(
         sec,
-        'Zaman Aşımı',
+        t('Zaman Aşımı'),
         ...(timeout ? [] : [duration]),
-        button(timeout ? 'Kaldır' : 'Uygula', () => {
+        button(timeout ? t('Kaldır') : t('Uygula'), () => {
           update((server) =>
             moderateMember(server, id, timeout ? 'untimeout' : 'timeout', Number(duration.value))
           );
@@ -650,14 +652,14 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
         })
       );
       for (const [action, text] of [
-        ['kick', 'Sunucudan At'],
-        ['ban', 'Yasakla'],
+        ['kick', t('Sunucudan At')],
+        ['ban', t('Yasakla')],
       ])
         line(
           sec,
           text,
           button(text, () =>
-            confirm(text, n + ' için bu moderasyon işlemi uygulanacak.', () => {
+            confirm(text, t('{name} için bu moderasyon işlemi uygulanacak.', { name: n }), () => {
               update((server) => moderateMember(server, id, action));
               refresh();
             })
@@ -668,39 +670,39 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
           srv.channels[0]?.id
         ),
         result = node('div', 'sgs-perms');
-      ch.setAttribute('aria-label', 'Kanal');
+      ch.setAttribute('aria-label', t('Kanal'));
       const sync = () => {
         result.replaceChildren();
         for (const [k, l] of Object.entries(serverPermissions))
           line(
             result,
-            l,
-            node('span', 'st-value', serverCan(srv, id, k, ch.value) ? 'İzin verildi' : 'İzin yok')
+            t(l),
+            node('span', 'st-value', serverCan(srv, id, k, ch.value) ? t('İzin verildi') : t('İzin yok'))
           );
       };
-      sec.append(label('Geçerli Kanal İzinleri', ch), result);
+      sec.append(label(t('Geçerli Kanal İzinleri'), ch), result);
       ch.onchange = sync;
       sync();
     }
   }
   function bans(s, srv) {
-    const bans = group('Yasaklar');
-    bans.append(node('p', 'st-help', (srv.bans?.length || 0) + ' yasaklı kullanıcı'));
+    const bans = group(t('Yasaklar'));
+    bans.append(node('p', 'st-help', tp('{count} yasaklı kullanıcı', srv.bans?.length || 0)));
     for (const id of srv.bans || [])
       line(
         bans,
         s.people[id]?.name || id,
-        button('Yasağı Kaldır', () => {
+        button(t('Yasağı Kaldır'), () => {
           update((server) => moderateMember(server, id, 'unban'));
           refresh();
         })
       );
   }
   function onboarding(s, srv) {
-    const sec = group('Katılım'),
+    const sec = group(t('Katılım')),
       f = node('form', 'sgs-form'),
       w = srv.welcome || {},
-      enabled = check('Yeni üyeleri karşıla', w.enabled);
+      enabled = check(t('Yeni üyeleri karşıla'), w.enabled);
     const channels = srv.channels
         .filter((c) => ['text', 'announcement'].includes(c.type))
         .map((c) => [c.id, c.name]),
@@ -711,19 +713,19 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     const role = select([['', '@everyone'], ...safeRoles.map((r) => [r.id, r.name])], w.role || ''),
       msg = node('textarea', 'st-field');
     msg.maxLength = 400;
-    msg.value = w.message ?? 'Hoş geldin, {üye}!';
+    msg.value = w.message ?? t('Hoş geldin, {member}!', { member: '{üye}' });
     f.append(
       enabled.l,
-      label('Karşılama Kanalı', ch),
-      label('Başlangıç Rolü', role),
-      label('Karşılama Mesajı', msg)
+      label(t('Karşılama Kanalı'), ch),
+      label(t('Başlangıç Rolü'), role),
+      label(t('Karşılama Mesajı'), msg)
     );
     sec.append(f);
     submit(
       f,
-      'Değişiklikleri Kaydet',
+      t('Değişiklikleri Kaydet'),
       () => {
-        if (enabled.i.checked && !ch.value) throw Error('Önce bir metin kanalı oluştur.');
+        if (enabled.i.checked && !ch.value) throw Error(t('Önce bir metin kanalı oluştur.'));
         update((server) => {
           server.welcome = {
             enabled: enabled.i.checked,
@@ -733,28 +735,28 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
           };
           recordAudit(server, 'welcome', ch.selectedOptions[0]?.text || '');
         });
-        notify('Katılım ayarları kaydedildi.');
+        notify(t('Katılım ayarları kaydedildi.'));
       },
       notify
     );
   }
   function quality(s, srv) {
-    const section = group('Ses ve Yayın Kalitesi'),
+    const section = group(t('Ses ve Yayın Kalitesi')),
       f = node('form', 'sgs-form'),
       prefs = srv.quality || {};
     const limits = (values, unit, saved) =>
-      select([[0, 'Sınır yok'], ...values.map((x) => [x, x + unit])], saved ?? 0);
+      select([[0, t('Sınır yok')], ...values.map((x) => [x, x + unit])], saved ?? 0);
     const bitrate = limits([24, 32, 48, 64, 96, 128, 256, 384], ' kbps', prefs.bitrateKbps),
       height = limits([480, 720, 1080, 1440, 2160], 'p', prefs.height),
       fps = limits([15, 30, 60], ' FPS', prefs.fps);
     bitrate.name = 'bitrateKbps';
     height.name = 'height';
     fps.name = 'fps';
-    f.append(label('Ses Bit Hızı', bitrate), label('Yayın Çözünürlüğü', height), label('Kare Hızı', fps));
+    f.append(label(t('Ses Bit Hızı'), bitrate), label(t('Yayın Çözünürlüğü'), height), label(t('Kare Hızı'), fps));
     section.append(f);
     submit(
       f,
-      'Değişiklikleri Kaydet',
+      t('Değişiklikleri Kaydet'),
       () => {
         update((server) => {
           server.quality = { bitrateKbps: +bitrate.value, height: +height.value, fps: +fps.value };
@@ -764,38 +766,38 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
             [bitrate, height, fps].map((s) => s.selectedOptions[0].textContent).join(' / ')
           );
         });
-        notify('Kalite tercihleri kaydedildi.');
+        notify(t('Kalite tercihleri kaydedildi.'));
       },
       notify
     );
   }
   function tag(s, srv) {
-    const sec = group('Sunucu Etiketi'),
+    const sec = group(t('Sunucu Etiketi')),
       f = node('form', 'sgs-form'),
       t = textField(srv.tag || '', 4);
-    f.append(label('Etiket', t));
+    f.append(label(t('Etiket'), t));
     sec.append(f);
     submit(
       f,
-      'Değişiklikleri Kaydet',
+      t('Değişiklikleri Kaydet'),
       () => {
         update((server) => {
           server.tag = t.value.trim();
-          recordAudit(server, 'Sunucu etiketi güncellendi', server.tag);
+          recordAudit(server, msg('Sunucu etiketi güncellendi'), server.tag);
         });
         refresh();
-        notify('Sunucu etiketi kaydedildi.');
+        notify(t('Sunucu etiketi kaydedildi.'));
       },
       notify
     );
-    if (srv.tag) line(sec, 'Önizleme', node('strong', 'st-value', srv.tag));
+    if (srv.tag) line(sec, t('Önizleme'), node('strong', 'st-value', srv.tag));
   }
   function assets(s, srv) {
     const kind = page,
       dict = {
-        emoji: ['Emoji', 'Emoji Yükle'],
-        stickers: ['Çıkartmalar', 'Çıkartma Yükle'],
-        sounds: ['Ses Paneli', 'Ses Yükle'],
+        emoji: [t('Emoji'), t('Emoji Yükle')],
+        stickers: [t('Çıkartmalar'), t('Çıkartma Yükle')],
+        sounds: [t('Ses Paneli'), t('Ses Yükle')],
       };
     const audio = kind === 'sounds',
       [heading, upload] = dict[kind],
@@ -807,7 +809,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     file.type = 'file';
     file.required = true;
     file.accept = audio ? 'audio/*' : 'image/png,image/jpeg,image/gif,image/webp';
-    f.append(label('Ad', name), label('Dosya', file));
+    f.append(label(t('Ad'), name), label(t('Dosya'), file));
     sec.append(f);
     submit(
       f,
@@ -815,35 +817,35 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
       async () => {
         const title = name.value.trim(),
           blob = file.files[0];
-        if (!title || !blob) throw Error('Ad ve dosya seç.');
+        if (!title || !blob) throw Error(t('Ad ve dosya seç.'));
         if (
           audio
             ? !blob.type.startsWith('audio/')
             : !['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(blob.type)
         )
-          throw Error('Desteklenen bir dosya türü seç.');
+          throw Error(t('Desteklenen bir dosya türü seç.'));
         const attachment = await saveAttachment(blob);
         try {
           update((server) => {
             server.assets ??= {};
             (server.assets[kind] ??= []).push({ id: crypto.randomUUID(), name: title, attachment });
-            recordAudit(server, 'Öğe yüklendi', title);
+            recordAudit(server, msg('Öğe yüklendi'), title);
           });
         } catch (e) {
           await removeAttachment(attachment.key);
           throw e;
         }
         refresh();
-        notify('Dosya kaydedildi.');
+        notify(t('Dosya kaydedildi.'));
       },
       notify
     );
     for (const asset of srv.assets?.[kind] || []) {
       const inline = node('div', 'sgs-asset'),
-        preview = button(audio ? 'Dinle' : 'Önizleme', async () => {
+        preview = button(audio ? t('Dinle') : t('Önizleme'), async () => {
           try {
             const bytes = await loadAttachment(asset.attachment.key);
-            if (!bytes) throw Error('Dosya bulunamadı.');
+            if (!bytes) throw Error(t('Dosya bulunamadı.'));
             if (!inline.isConnected) return;
             const url = URL.createObjectURL(bytes);
             previewUrls.add(url);
@@ -862,14 +864,14 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
           }
         });
       if (audio) preview.dataset.noButtonSound = '';
-      const remove = button('Kaldır', () =>
-        confirm('Öğeyi Kaldır', asset.name + ' sunucu koleksiyonundan kaldırılacak.', () => {
+      const remove = button(t('Kaldır'), () =>
+        confirm(t('Öğeyi Kaldır'), t('{name} sunucu koleksiyonundan kaldırılacak.', { name: asset.name }), () => {
           update((server) => {
             server.assets[kind] = server.assets[kind].filter((a) => a.id !== asset.id);
-            recordAudit(server, 'Öğe kaldırıldı', asset.name);
+            recordAudit(server, msg('Öğe kaldırıldı'), asset.name);
           });
           if (!attachmentInUse(service.read(), asset.attachment.key))
-            void removeAttachment(asset.attachment.key).catch(() => notify('Dosya depodan kaldırılamadı.', true));
+            void removeAttachment(asset.attachment.key).catch(() => notify(t('Dosya depodan kaldırılamadı.'), true));
           refresh();
         })
       );
@@ -878,19 +880,19 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     }
   }
   function invites(s, srv) {
-    const sec = group('Davetler'),
+    const sec = group(t('Davetler')),
       f = node('form', 'sgs-form');
     line(
       sec,
-      'Davetler',
-      button(srv.invitesPaused ? 'Davetleri Sürdür' : 'Davetleri Duraklat', () => {
+      t('Davetler'),
+      button(srv.invitesPaused ? t('Davetleri Sürdür') : t('Davetleri Duraklat'), () => {
         update((server) => (server.invitesPaused = !server.invitesPaused));
         refresh();
       })
     );
     if (peerState() && !hasDirectoryAdapter()) {
       const create = button(
-        'Davet Oluştur',
+        t('Davet Oluştur'),
         () => {
           close();
           openSpaceInvitePicker(serverId);
@@ -903,34 +905,34 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
         node(
           'p',
           'st-help',
-          'Kişisel davetler arkadaşının alan izinlerine bağlıdır. Kısa bağlantıyı veya çevrimdışı bağlantıyı paylaşabilirsin.'
+          t('Kişisel davetler arkadaşının alan izinlerine bağlıdır. Kısa bağlantıyı veya çevrimdışı bağlantıyı paylaşabilirsin.')
         )
       );
       return;
     }
     const duration = select(
         [
-          [60, '1 saat'],
-          [1440, '1 gün'],
-          [10080, '7 gün'],
-          [0, 'Süresiz'],
+          [60, t('1 saat')],
+          [1440, t('1 gün')],
+          [10080, t('7 gün')],
+          [0, t('Süresiz')],
         ],
         1440
       ),
       uses = select(
         [
-          [0, 'Sınırsız'],
+          [0, t('Sınırsız')],
           [1, '1'],
           [5, '5'],
           [10, '10'],
         ],
         0
       );
-    f.append(label('Davet Süresi', duration), label('Kullanım Sınırı', uses));
+    f.append(label(t('Davet Süresi'), duration), label(t('Kullanım Sınırı'), uses));
     sec.append(f);
     submit(
       f,
-      'Davet Oluştur',
+      t('Davet Oluştur'),
       () => {
         update((server) => createLocalInvite(server, { minutes: +duration.value, maxUses: +uses.value }));
         refresh();
@@ -943,17 +945,17 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
       const code = node('code', 'st-value', hidden ? '••••••••' : invite.id);
       line(
         sec,
-        invite.uses + ' kullanım',
+        tp('{count} kullanım', invite.uses),
         code,
-        button('Kopyala', async () => {
+        button(t('Kopyala'), async () => {
           try {
             await navigator.clipboard.writeText(invite.id);
-            notify('Davet kodu kopyalandı.');
+            notify(t('Davet kodu kopyalandı.'));
           } catch {
-            notify('Davet kodu kopyalanamadı.', true);
+            notify(t('Davet kodu kopyalanamadı.'), true);
           }
         }),
-        button('İptal Et', () => {
+        button(t('İptal Et'), () => {
           update((server) => (server.invites = server.invites.filter((i) => i.id !== invite.id)));
           refresh();
         })
@@ -961,27 +963,27 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     }
   }
   function accessPage(s, srv) {
-    const sec = group('Erişim'),
+    const sec = group(t('Erişim')),
       f = node('form', 'sgs-form');
     const mode = select(
       [
-        ['invite', 'Davet ile'],
-        ['review', 'Başvuru ile'],
+        ['invite', t('Davet ile')],
+        ['review', t('Başvuru ile')],
       ],
       srv.admission || 'invite'
     );
-    f.append(label('Üye Katılımı', mode));
+    f.append(label(t('Üye Katılımı'), mode));
     sec.append(f);
     submit(
       f,
-      'Değişiklikleri Kaydet',
+      t('Değişiklikleri Kaydet'),
       () => {
         update((server) => {
           server.admission = mode.value;
-          recordAudit(server, 'Erişim ayarları güncellendi', mode.selectedOptions[0].text);
+          recordAudit(server, msg('Erişim ayarları güncellendi'), mode.selectedOptions[0].text);
         });
         refresh();
-        notify('Erişim ayarları kaydedildi.');
+        notify(t('Erişim ayarları kaydedildi.'));
       },
       notify
     );
@@ -992,14 +994,14 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
         sec,
         s.people[id]?.name || id,
         ...[
-          ['Kabul Et', true],
-          ['Reddet', false],
+          [t('Kabul Et'), true],
+          [t('Reddet'), false],
         ].map(([title, accept]) =>
           button(title, () => {
             update((server, state) => {
               if (accept) joinServer(state, serverId, id);
               server.applications = server.applications.filter((v) => v !== id);
-              recordAudit(server, accept ? 'Başvuru onaylandı' : 'Başvuru reddedildi', id);
+              recordAudit(server, accept ? msg('Başvuru onaylandı') : msg('Başvuru reddedildi'), id);
             });
             refresh();
           })
@@ -1007,7 +1009,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
       );
   }
   function integrations(s, srv) {
-    const sec = group('Entegrasyonlar'),
+    const sec = group(t('Entegrasyonlar')),
       f = node('form', 'sgs-form'),
       name = textField('', 60);
     name.required = true;
@@ -1016,23 +1018,23 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
       channels.map((c) => [c.id, c.name]),
       channels[0]?.id
     );
-    f.append(label('Yerel Entegrasyon Adı', name), label('Bildirim Kanalı', channel));
+    f.append(label(t('Yerel Entegrasyon Adı'), name), label(t('Bildirim Kanalı'), channel));
     sec.append(f);
     submit(
       f,
-      'Entegrasyon Ekle',
+      t('Entegrasyon Ekle'),
       () => {
-        if (!name.value.trim() || !channel.value) throw Error('Bir ad ve metin kanalı seç.');
+        if (!name.value.trim() || !channel.value) throw Error(t('Bir ad ve metin kanalı seç.'));
         update((server) => {
           (server.integrations ??= []).push({
             id: crypto.randomUUID(),
             name: name.value.trim(),
             channel: channel.value,
           });
-          recordAudit(server, 'Entegrasyon eklendi', name.value.trim());
+          recordAudit(server, msg('Entegrasyon eklendi'), name.value.trim());
         });
         refresh();
-        notify('Entegrasyon eklendi.');
+        notify(t('Entegrasyon eklendi.'));
       },
       notify
     );
@@ -1040,7 +1042,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
       line(
         sec,
         integration.name,
-        button('Kaldır', () => {
+        button(t('Kaldır'), () => {
           update(
             (server) =>
               (server.integrations = server.integrations.filter((item) => item.id !== integration.id))
@@ -1052,15 +1054,15 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
   function automod(s, srv) {
     const sec = group('AutoMod'),
       f = node('form', 'sgs-form'),
-      enabled = check('Anahtar kelime kuralını etkinleştir', srv.autoMod?.enabled);
+      enabled = check(t('Anahtar kelime kuralını etkinleştir'), srv.autoMod?.enabled);
     const words = node('textarea', 'st-field');
     words.value = (srv.autoMod?.words || []).join('\n');
     words.maxLength = 2000;
-    f.append(enabled.l, label('Engellenecek kelimeler (her satıra bir tane)', words));
+    f.append(enabled.l, label(t('Engellenecek kelimeler (her satıra bir tane)'), words));
     sec.append(f);
     submit(
       f,
-      'Kuralı Kaydet',
+      t('Kuralı Kaydet'),
       () => {
         const terms = [
           ...new Set(
@@ -1070,90 +1072,90 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
               .filter(Boolean)
           ),
         ];
-        if (enabled.i.checked && !terms.length) throw Error('En az bir kelime gir.');
+        if (enabled.i.checked && !terms.length) throw Error(t('En az bir kelime gir.'));
         update((server) => {
           server.autoMod = { enabled: enabled.i.checked, words: terms };
-          recordAudit(server, 'AutoMod kuralı güncellendi', terms.length + ' kelime');
+          recordAudit(server, msg('AutoMod kuralı güncellendi'), tp('{count} kelime', terms.length));
         });
         refresh();
-        notify('Kural kaydedildi.');
+        notify(t('Kural kaydedildi.'));
       },
       notify
     );
     const test = textField('', 500),
       result = node('output', 'st-value');
-    sec.append(label('Kuralı Dene', test), result);
+    sec.append(label(t('Kuralı Dene'), test), result);
     test.oninput = () => {
       result.textContent = test.value
         ? autoModMatch(srv, test.value, 'fixture')
-          ? 'Mesaj engellenecek'
-          : 'Mesaja izin verilecek'
+          ? t('Mesaj engellenecek')
+          : t('Mesaja izin verilecek')
         : '';
     };
   }
   function community(s, srv) {
-    const sec = group('Topluluğu Etkinleştir'),
+    const sec = group(t('Topluluğu Etkinleştir')),
       f = node('form', 'sgs-form'),
-      enabled = check('Topluluk sunucusu', srv.community?.enabled);
+      enabled = check(t('Topluluk sunucusu'), srv.community?.enabled);
     const candidates = srv.channels
         .filter((c) => ['text', 'announcement'].includes(c.type))
         .map((c) => [c.id, c.name]),
       rules = select(candidates, srv.community?.rules || candidates[0]?.[0]),
       news = select(candidates, srv.community?.news || candidates.at(-1)?.[0]);
-    f.append(enabled.l, label('Kurallar Kanalı', rules), label('Topluluk Güncellemeleri Kanalı', news));
+    f.append(enabled.l, label(t('Kurallar Kanalı'), rules), label(t('Topluluk Güncellemeleri Kanalı'), news));
     sec.append(f);
     submit(
       f,
-      'Değişiklikleri Kaydet',
+      t('Değişiklikleri Kaydet'),
       () => {
-        if (enabled.i.checked && (!rules.value || !news.value)) throw Error('Bir metin kanalı oluştur.');
+        if (enabled.i.checked && (!rules.value || !news.value)) throw Error(t('Bir metin kanalı oluştur.'));
         update((server) => {
           server.community = { enabled: enabled.i.checked, rules: rules.value, news: news.value };
-          recordAudit(server, 'Topluluk ayarı güncellendi', enabled.i.checked ? 'Etkin' : 'Kapalı');
+          recordAudit(server, msg('Topluluk ayarı güncellendi'), enabled.i.checked ? t('Etkin') : t('Kapalı'));
         });
         refresh();
-        notify('Topluluk ayarları kaydedildi.');
+        notify(t('Topluluk ayarları kaydedildi.'));
       },
       notify
     );
-    if (srv.community?.enabled) line(sec, 'Topluluk Durumu', node('span', 'st-value', 'Etkin'));
+    if (srv.community?.enabled) line(sec, t('Topluluk Durumu'), node('span', 'st-value', t('Etkin')));
   }
   function template(s, srv, meta) {
-    const sec = group('Sunucu Şablonu'),
+    const sec = group(t('Sunucu Şablonu')),
       f = node('form', 'sgs-form'),
-      name = textField(meta.name + ' Şablonu');
+      name = textField(t('{name} Şablonu', { name: meta.name }));
     name.required = true;
-    f.append(label('Şablon Adı', name));
+    f.append(label(t('Şablon Adı'), name));
     sec.append(f);
     submit(
       f,
-      'Şablon Oluştur',
+      t('Şablon Oluştur'),
       () => {
-        if (!name.value.trim()) throw Error('Bir ad gir.');
+        if (!name.value.trim()) throw Error(t('Bir ad gir.'));
         update((server) => {
           server.template = { name: name.value.trim(), ...snapshotSpace(server) };
-          recordAudit(server, 'Şablon oluşturuldu', name.value.trim());
+          recordAudit(server, msg('Şablon oluşturuldu'), name.value.trim());
         });
         refresh();
-        notify('Şablon oluşturuldu.');
+        notify(t('Şablon oluşturuldu.'));
       },
       notify
     );
-    const t = srv.template;
-    if (!t) return;
+    const template = srv.template;
+    if (!template) return;
     const use = node('form', 'sgs-form'),
-      target = textField(t.name);
+      target = textField(template.name);
     target.required = true;
-    use.append(label('Yeni Sunucu Adı', target));
+    use.append(label(t('Yeni Sunucu Adı'), target));
     sec.append(use);
     submit(
       use,
-      'Şablondan Sunucu Oluştur',
+      t('Şablondan Sunucu Oluştur'),
       () => {
-        if (!target.value.trim()) throw Error('Bir ad gir.');
+        if (!target.value.trim()) throw Error(t('Bir ad gir.'));
         const id = crypto.randomUUID(),
           record = { id, name: target.value.trim(), color: meta.color, icon: '' };
-        service.change((state) => (state.serverInfo[id] = instantiateSpace(t)));
+        service.change((state) => (state.serverInfo[id] = instantiateSpace(template)));
         try {
           saveServers([...listServers(), record]);
         } catch (e) {
@@ -1162,31 +1164,33 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
           });
           throw e;
         }
-        notify('Yeni sunucu oluşturuldu.');
+        notify(t('Yeni sunucu oluşturuldu.'));
       },
       notify
     );
     line(
       sec,
-      t.name,
-      node('span', 'st-value', t.channels.length + ' kanal · ' + t.roles.length + ' rol'),
-      button('Şablonu Kaldır', () => {
+      template.name,
+      node('span', 'st-value', [tp('{count} kanal', template.channels.length), tp('{count} rol', template.roles.length)].join(' · ')),
+      button(t('Şablonu Kaldır'), () => {
         update((server) => delete server.template);
         refresh();
       })
     );
   }
   function audit(s, srv) {
-    const g = group('Denetim Kaydı');
+    const g = group(t('Denetim Kaydı'));
     for (const e of srv.audit || [])
       line(
         g,
-        auditNames[e.event] || e.event,
+        t(auditNames[e.event] || e.event),
         node('span', 'st-value', s.people[e.subject]?.name || e.subject),
-        node('time', 'st-help', new Date(e.at).toLocaleString('tr'))
+        node('time', 'st-help', new Date(e.at).toLocaleString(getLanguage()))
       );
-    if (!srv.audit?.length) g.append(node('p', 'st-help', 'Henüz bir yönetim işlemi yok.'));
+    if (!srv.audit?.length) g.append(node('p', 'st-help', t('Henüz bir yönetim işlemi yok.')));
   }
+  const languageChanged = () => refresh();
+  window.addEventListener('turkcord-language-change', languageChanged);
   openServer = close;
   document.addEventListener('keydown', keys, true);
   layer.onmousedown = (e) => {

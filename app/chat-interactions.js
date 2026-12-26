@@ -1,3 +1,4 @@
+import { t, getLanguage, msg } from './i18n.js';
 // Message addresses are meaningful only inside a profile that already has the conversation.
 export function messageAddress(scope, messageId) {
   return 'turkcord://message/' + [...scope.split('/'), messageId].map(encodeURIComponent).join('/');
@@ -25,28 +26,29 @@ export function parseMessageAddress(text) {
 const clocks = new Map();
 export function messageTime(timestamp, preference) {
   const format = ['12', '24'].includes(preference) ? preference : 'auto';
-  if (!clocks.has(format)) {
+  const cacheKey = getLanguage() + format;
+  if (!clocks.has(cacheKey)) {
     const options = { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' };
     if (format !== 'auto') options.hourCycle = format === '12' ? 'h12' : 'h23';
-    clocks.set(format, new Intl.DateTimeFormat('tr-TR', options));
+    clocks.set(cacheKey, new Intl.DateTimeFormat(getLanguage(), options));
   }
-  return clocks.get(format).format(timestamp);
+  return clocks.get(cacheKey).format(timestamp);
 }
 
-export const notificationModes = ['Tüm Mesajlar', 'Yalnızca @bahsetmeler', 'Hiçbiri'];
+export const notificationModes = [msg('Tüm Mesajlar'), msg('Yalnızca @bahsetmeler'), msg('Hiçbiri')];
 export const muteDurations = [
-  ['15', '15 dakika'],
-  ['60', '1 saat'],
-  ['180', '3 saat'],
-  ['480', '8 saat'],
-  ['1440', '24 saat'],
-  ['always', 'Ben açana kadar'],
+  ['15', msg('15 dakika')],
+  ['60', msg('1 saat')],
+  ['180', msg('3 saat')],
+  ['480', msg('8 saat')],
+  ['1440', msg('24 saat')],
+  ['always', msg('Ben açana kadar')],
 ];
 export function muted(value, now = Date.now()) {
   return value === true || (Number.isFinite(value) && value > now);
 }
 export function muteExpiry(duration, now = Date.now()) {
-  if (!muteDurations.some(([id]) => id === duration)) throw Error('Geçersiz susturma süresi.');
+  if (!muteDurations.some(([id]) => id === duration)) throw Error(t('Geçersiz susturma süresi.'));
   return duration === 'always' ? true : now + Number(duration) * 60000;
 }
 export function serverAlertsEnabled(room, channelId, mentioned, now = Date.now()) {

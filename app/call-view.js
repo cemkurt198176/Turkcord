@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { action, avatar, el, placeOverlay } from './ui.js';
 import { activeAudioLevel, maintainPlayback } from './call-media.mjs';
 import { decorateWhiteboard } from './whiteboard.js';
@@ -18,11 +19,11 @@ export function syncFeed(parent, item) {
     if (current?.classList.contains(cls)) return current;
     next = doc.createElement(standalone && !loading ? 'button' : 'span');
     next.className = cls;
-    next.textContent = loading ? 'Bağlanıyor…' : 'Yayını izle';
+    next.textContent = loading ? t('Bağlanıyor…') : t('Yayını izle');
     if (loading) next.setAttribute('role', 'status');
     else if (standalone) {
       next.type = 'button';
-      next.setAttribute('aria-label', item.name + ' · Yayını izle');
+      next.setAttribute('aria-label', item.name + ' · ' + t('Yayını izle'));
       next.onclick = () => item.setWatching(true);
     }
   } else if (item.stream) {
@@ -330,13 +331,13 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
     });
     const views = () => {
       if (!full) {
-        if (selected === item.key) command('Izgara görünümü', returnGrid);
-        else command('Odaklan', () => focus(item.key));
-        if (!waitingForShare(item)) command('Tam ekran', () => void fullscreen(item));
-        command('Kullanıcıyı Ayrı Pencereye Al', () => popout(item.key), { icon: 'external-link' });
+        if (selected === item.key) command(t('Izgara görünümü'), returnGrid);
+        else command(t('Odaklan'), () => focus(item.key));
+        if (!waitingForShare(item)) command(t('Tam ekran'), () => void fullscreen(item));
+        command(t('Kullanıcıyı Ayrı Pencereye Al'), () => popout(item.key), { icon: 'external-link' });
       } else {
-        command('Tam ekrandan çık', () => void exitFullscreen());
-        command('Kullanıcıyı Ayrı Pencereye Al', () => popout(item.key), {
+        command(t('Tam ekrandan çık'), () => void exitFullscreen());
+        command(t('Kullanıcıyı Ayrı Pencereye Al'), () => popout(item.key), {
           icon: 'external-link',
           external: true,
         });
@@ -379,35 +380,35 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
     };
   }
   function tile(item, size) {
-    let t = tiles.get(item.key);
-    if (!t) {
-      t = el('article', 'call-tile');
-      t.dataset.feed = item.key;
-      tiles.set(item.key, t);
-      t.append(el('button', 'feed-hit'), el('span', 'tile-label'), el('div', 'feed-tools'));
+    let tileNode = tiles.get(item.key);
+    if (!tileNode) {
+      tileNode = el('article', 'call-tile');
+      tileNode.dataset.feed = item.key;
+      tiles.set(item.key, tileNode);
+      tileNode.append(el('button', 'feed-hit'), el('span', 'tile-label'), el('div', 'feed-tools'));
     }
-    t.className = 'call-tile ' + size;
-    t.classList.toggle('speaking', activeAudioLevel(item.speaking));
-    t.dataset.callConnected = String(item.connected !== false);
-    t.dataset.callMuted = String(Boolean(item.muted));
-    t.dataset.callDeaf = String(Boolean(item.deaf));
-    const [hit, label, tools] = t.children;
+    tileNode.className = 'call-tile ' + size;
+    tileNode.classList.toggle('speaking', activeAudioLevel(item.speaking));
+    tileNode.dataset.callConnected = String(item.connected !== false);
+    tileNode.dataset.callMuted = String(Boolean(item.muted));
+    tileNode.dataset.callDeaf = String(Boolean(item.deaf));
+    const [hit, label, tools] = tileNode.children;
     hit.type = 'button';
     const waiting = waitingForShare(item);
     const actionLabel = waiting
       ? item.watching
-        ? 'Bağlanıyor…'
-        : 'Yayını izle'
+        ? t('Bağlanıyor…')
+        : t('Yayını izle')
       : size === 'call-spotlight'
-        ? 'Izgara görünümü'
-        : 'Odaklan';
+        ? t('Izgara görünümü')
+        : t('Odaklan');
     hit.setAttribute('aria-label', item.name + ' · ' + actionLabel);
     if (waiting) hit.removeAttribute('aria-pressed');
     else hit.setAttribute('aria-pressed', String(size === 'call-spotlight'));
     if (waiting && item.watching) hit.setAttribute('aria-disabled', 'true');
     else hit.removeAttribute('aria-disabled');
     syncFeed(hit, item);
-    label.textContent = item.name + (item.connected === false ? ' · Bağlanıyor…' : '');
+    label.textContent = item.name + (item.connected === false ? ' · ' + t('Bağlanıyor…') : '');
     const activate = () => {
       if (waiting) {
         if (!item.watching) item.setWatching(true);
@@ -433,7 +434,7 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
       if (waiting) return;
       void fullscreen(item);
     };
-    t.oncontextmenu = (e) => {
+    tileNode.oncontextmenu = (e) => {
       e.preventDefault();
       openMenu(item, hit, { x: e.clientX, y: e.clientY });
     };
@@ -450,21 +451,21 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
       }
     };
     if (!tools.childElementCount) {
-      const latest = () => sources().find((s) => s.key === t.dataset.feed);
+      const latest = () => sources().find((s) => s.key === tileNode.dataset.feed);
       tools.append(
-        action('Tam ekran', 'maximize', () => {
+        action(t('Tam ekran'), 'maximize', () => {
           const src = latest();
           if (src) void fullscreen(src);
         }),
-        action('Görüntü seçenekleri', 'ellipsis', (e) => {
+        action(t('Görüntü seçenekleri'), 'ellipsis', (e) => {
           const src = latest();
           if (src) openMenu(src, e.currentTarget);
         })
       );
     }
     tools.firstElementChild.hidden = waiting;
-    decorateWhiteboard(t, item);
-    return t;
+    decorateWhiteboard(tileNode, item);
+    return tileNode;
   }
   function syncFull() {
     if (!full) return;
@@ -479,7 +480,7 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
     full.classList.toggle('speaking', activeAudioLevel(item.speaking));
     full.dataset.callConnected = String(item.connected !== false);
     full.querySelector('.tile-label').textContent =
-      item.name + (item.connected === false ? ' · Bağlanıyor…' : '');
+      item.name + (item.connected === false ? ' · ' + t('Bağlanıyor…') : '');
     decorateWhiteboard(full, item);
   }
   async function fullscreen(item) {
@@ -495,15 +496,15 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
     fullKey = item.key;
     full = el('section', 'expanded-call');
     full.tabIndex = -1;
-    full.setAttribute('aria-label', item.name + ' · Tam ekran');
+    full.setAttribute('aria-label', item.name + ' · ' + t('Tam ekran'));
     const host = full,
       feed = el('button', 'expanded-feed'),
       controls = el('div', 'expanded-tools'),
       label = el('span', 'tile-label');
     feed.type = 'button';
-    feed.setAttribute('aria-label', item.name + ' · Tam ekrandan çık');
-    const exit = action('Tam ekrandan çık', 'maximize', () => void exitFullscreen());
-    const options = action('Görüntü seçenekleri', 'ellipsis', (e) =>
+    feed.setAttribute('aria-label', item.name + ' · ' + t('Tam ekrandan çık'));
+    const exit = action(t('Tam ekrandan çık'), 'maximize', () => void exitFullscreen());
+    const options = action(t('Görüntü seçenekleri'), 'ellipsis', (e) =>
       openMenu(sources().find((s) => s.key === fullKey) || item, e.currentTarget)
     );
     feed.onclick = (e) => {
@@ -541,7 +542,7 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
       if (host.isConnected) exit.focus();
     } catch (error) {
       if (host === full) dismissFullscreen();
-      report('Tam ekran açılamadı. ' + error.message);
+      report(t("Tam ekran açılamadı. {reason}", { reason: error.message }));
     }
   }
   function layout(stage, suggestion) {
@@ -572,7 +573,7 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
           el(
             'p',
             'call-empty-view',
-            'Gösterilecek görüntü yok. Görüntü seçeneklerinden katılımcıları yeniden gösterebilirsin.'
+            t('Gösterilecek görüntü yok. Görüntü seçeneklerinden katılımcıları yeniden gösterebilirsin.')
           )
         );
       }
@@ -583,13 +584,13 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
       root.className = 'call-focus';
       if (!actions) {
         actions = el('div', 'focus-actions');
-        const grid = action('Izgara görünümü', 'users', returnGrid);
-        grid.append(el('span', '', 'Izgara görünümü'));
+        const grid = action(t('Izgara görünümü'), 'users', returnGrid);
+        grid.append(el('span', '', t('Izgara görünümü')));
         actions.append(grid);
       }
       const others = items.filter((i) => i.key !== selected);
       if (others.length) {
-        const show = hideStrip ? 'Üyeleri göster' : 'Üyeleri gizle';
+        const show = hideStrip ? t('Üyeleri göster') : t('Üyeleri gizle');
         const button =
           actions.children[1] ||
           action(show, 'users', () => {

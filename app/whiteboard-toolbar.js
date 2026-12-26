@@ -1,3 +1,5 @@
+import { callLabel } from './call-window-language.js';
+import { t } from './i18n.js';
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const fraction = (value) => (Number.isFinite(value) ? clamp(value, 0, 1) : 0);
 
@@ -194,8 +196,7 @@ export class ToolbarPlacement {
     this.bar.dataset.orientation = this.vertical ? 'vertical' : 'horizontal';
     this.bar.setAttribute('aria-orientation', this.bar.dataset.orientation);
     this.rotate.setAttribute('aria-pressed', String(this.vertical));
-    this.rotate.title = this.vertical ? 'Yatay araç çubuğuna geç' : 'Dikey araç çubuğuna geç';
-    this.rotate.setAttribute('aria-label', this.rotate.title);
+    callLabel(this.rotate, 'label', () => this.vertical ? t('Yatay araç çubuğuna geç') : t('Dikey araç çubuğuna geç'));
   }
   travel() {
     const margin = this.overlay.classList.contains('wb-small') ? 4 : 8;

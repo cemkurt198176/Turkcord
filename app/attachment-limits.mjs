@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 export const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024;
 export const MAX_ATTACHMENT_BATCH_BYTES = 100 * 1024 * 1024;
 export const MAX_ATTACHMENT_FILES = 10;
@@ -23,8 +24,8 @@ export function validateAttachmentFile(file) {
     typeof file.type !== 'string' ||
     utf8.encode(file.type).length > 256
   )
-    throw Error('Dosya adı veya türü geçersiz.');
-  if (!validAttachmentSize(file.size)) throw Error('Bir dosya en fazla 100 MB olabilir.');
+    throw Error(t('Dosya adı veya türü geçersiz.'));
+  if (!validAttachmentSize(file.size)) throw Error(t('Bir dosya en fazla 100 MB olabilir.'));
   return file;
 }
 export function addAttachmentFiles(current, newFiles) {
@@ -32,9 +33,9 @@ export function addAttachmentFiles(current, newFiles) {
     ...current,
     ...Array.from(newFiles, (file) => ({ file: validateAttachmentFile(file), sensitive: false })),
   ];
-  if (next.length > MAX_ATTACHMENT_FILES) throw Error('Bir defada en fazla 10 dosya ekleyebilirsin.');
+  if (next.length > MAX_ATTACHMENT_FILES) throw Error(t('Bir defada en fazla 10 dosya ekleyebilirsin.'));
   if (next.reduce((total, row) => total + row.file.size, 0) > MAX_ATTACHMENT_BATCH_BYTES)
-    throw Error('Bir defada eklenen dosyaların toplamı en fazla 100 MB olabilir.');
+    throw Error(t('Bir defada eklenen dosyaların toplamı en fazla 100 MB olabilir.'));
   return next;
 }
 export function safeDownloadName(name) {

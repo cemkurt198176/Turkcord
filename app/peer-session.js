@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { attachFileChannel } from './attachment-channel.js';
 import { attachHistoryChannel } from './sync-channel.mjs';
 import { captureLimit, senderBudget, bridgeVideoBitrate } from './bandwidth.js';
@@ -22,7 +23,7 @@ export function bridgeDescription(description) {
 
 export function bridgeCandidate(sdp, { address, port } = {}) {
   if (!Number.isInteger(port) || port < 1 || port > 65535)
-    throw Error('Medya köprüsü bağlantı noktası geçersiz.');
+    throw Error(t('Medya köprüsü bağlantı noktası geçersiz.'));
   const octets = typeof address === 'string' ? address.split('.') : [];
   if (
     octets.length !== 4 ||
@@ -30,7 +31,7 @@ export function bridgeCandidate(sdp, { address, port } = {}) {
     Number(octets[0]) === 0 ||
     Number(octets[0]) >= 224
   )
-    throw Error('Medya köprüsü yerel adresi geçersiz.');
+    throw Error(t('Medya köprüsü yerel adresi geçersiz.'));
   const lines = sdp.split(/\r?\n/),
     media = [];
   let sessionUfrag = '',
@@ -51,7 +52,7 @@ export function bridgeCandidate(sdp, { address, port } = {}) {
   const section = media.find((item) => item.mid === bundle) || media[0],
     ufrag = section?.ufrag || sessionUfrag;
   if (!section?.mid || !ufrag || !/^[A-Za-z0-9+/_-]{1,256}$/.test(ufrag))
-    throw Error('Medya köprüsü için ICE bilgisi eksik.');
+    throw Error(t('Medya köprüsü için ICE bilgisi eksik.'));
   return {
     candidate:
       'candidate:tcbridge 1 udp 2113937151 ' + address + ' ' + port + ' typ host generation 0 ufrag ' + ufrag,
@@ -90,7 +91,7 @@ export async function connectPeer(
   const canBridge =
     call && typeof grant.mediaBridge?.open === 'function' && typeof grant.mediaBridge?.close === 'function';
   const bridgeMode = canBridge && grant.bridgeMode === true;
-  if (grant.bridgeMode && !bridgeMode) throw Error('Medya köprüsü bu eşte kullanılamıyor.');
+  if (grant.bridgeMode && !bridgeMode) throw Error(t('Medya köprüsü bu eşte kullanılamıyor.'));
   const pc = new RTCPeerConnection(
     bridgeMode ? { iceServers: [], bundlePolicy: 'max-bundle' } : { iceServers: grant.iceServers || [] }
   );
@@ -270,7 +271,7 @@ export async function connectPeer(
       description.sdp.length > 131072
     )
       throw Error('Unexpected session description');
-    if (Boolean(packet.bridgeMode) !== bridgeMode) throw Error('Medya köprüsü görüşme modu uyuşmuyor.');
+    if (Boolean(packet.bridgeMode) !== bridgeMode) throw Error(t('Medya köprüsü görüşme modu uyuşmuyor.'));
     if (pc.remoteDescription) {
       if (description.sdp === remoteWireSDP) return;
       throw Error('Unexpected session description');
@@ -298,7 +299,7 @@ export async function connectPeer(
     () =>
       close(
         Error(
-          'Medya bağlantısı kurulamadı. Doğrudan bağlantı engelleniyorsa Ağ ayarlarında bir TURN sunucusu tanımlayın.'
+          t('Medya bağlantısı kurulamadı. Doğrudan bağlantı engelleniyorsa Ağ ayarlarında bir TURN sunucusu tanımlayın.')
         )
       ),
     45000
@@ -328,13 +329,13 @@ export async function connectPeer(
           armDirectGrace();
           if (!disconnectedTimer)
             disconnectedTimer = setTimeout(
-              () => close(Error('Eşin medya bağlantısı kesildi. Yeniden bağlanılıyor.')),
+              () => close(Error(t('Eşin medya bağlantısı kesildi. Yeniden bağlanılıyor.'))),
               22000
             );
           onState(pc.connectionState);
           return;
         }
-        close(Error('Ses ve görüntü bağlantısı kesildi. Ağdaki eş ve TURN ayarlarını kontrol edin.'));
+        close(Error(t('Ses ve görüntü bağlantısı kesildi. Ağdaki eş ve TURN ayarlarını kontrol edin.')));
         return;
       }
       if (pc.connectionState === 'closed') {
@@ -353,7 +354,7 @@ export async function connectPeer(
         clearTimeout(disconnectedTimer);
         armDirectGrace();
         disconnectedTimer = setTimeout(
-          () => close(Error('Eşin medya bağlantısı kesildi. Yeniden bağlanılıyor.')),
+          () => close(Error(t('Eşin medya bağlantısı kesildi. Yeniden bağlanılıyor.'))),
           !bridgeMode && canBridge && remoteBridgeCapable ? 22000 : 10000
         );
       }

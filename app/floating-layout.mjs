@@ -1,3 +1,4 @@
+import { msg } from './locale-format.mjs';
 export const MAX_DIMENSION = 8;
 const MAX_AUTO_TILES = 16;
 const AUTO_TILE_WIDTH = 192;
@@ -11,7 +12,7 @@ const cellParts = (key) => String(key).split(':').map(Number);
 
 export function rectangle(columns, rows) {
   if (!integer(columns, 1, MAX_DIMENSION) || !integer(rows, 1, MAX_DIMENSION))
-    throw Error('Geçersiz ızgara boyutu.');
+    throw Error(msg('Geçersiz ızgara boyutu.'));
   const cells = [];
   for (let row = 0; row < rows; row++)
     for (let column = 0; column < columns; column++) cells.push(cellKey(column, row));

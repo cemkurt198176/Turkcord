@@ -1,4 +1,6 @@
 'use strict';
+const { msg } = require('./app/locale-format.mjs');
+
 const fs = require('node:fs');
 const { join } = require('node:path');
 const { randomBytes, randomUUID, scrypt } = require('node:crypto');
@@ -11,7 +13,7 @@ function seal(data, key) {
   return Buffer.concat([prefix, nonce, Buffer.from(sodium.crypto_secretbox_easy(data, nonce, key))]);
 }
 function open(blob, key) {
-  if (blob.length < 44 || !blob.subarray(0, 4).equals(prefix)) throw Error('Anahtar dosyası okunamadı.');
+  if (blob.length < 44 || !blob.subarray(0, 4).equals(prefix)) throw Error(msg('Anahtar dosyası okunamadı.'));
   return Buffer.from(sodium.crypto_secretbox_open_easy(blob.subarray(28), blob.subarray(4, 28), key));
 }
 class ProfileVault {
@@ -48,7 +50,7 @@ class ProfileVault {
         value = randomBytes(32);
         this.write(file, seal(value, key));
       }
-      if (value.length !== 32) throw Error('Geçersiz yerel anahtar.');
+      if (value.length !== 32) throw Error(msg('Geçersiz yerel anahtar.'));
       this.key = value;
       this.profile = account.id;
     } finally {
@@ -57,7 +59,7 @@ class ProfileVault {
     }
   }
   async rewrap(account, password, newSalt) {
-    if (!this.key || this.profile !== account.id) throw Error('Önce oturumu yeniden aç.');
+    if (!this.key || this.profile !== account.id) throw Error(msg('Önce oturumu yeniden aç.'));
     const key = await this.wrapKey(account, password, newSalt);
     try {
       this.write(this.path(account, newSalt), seal(this.key, key));
@@ -102,11 +104,11 @@ class ProfileVault {
     return true;
   }
   protect(bytes) {
-    if (!this.key) throw Error('Oturum kilitli.');
+    if (!this.key) throw Error(msg('Oturum kilitli.'));
     return seal(bytes, this.key);
   }
   unprotect(bytes) {
-    if (!this.key) throw Error('Oturum kilitli.');
+    if (!this.key) throw Error(msg('Oturum kilitli.'));
     return open(Buffer.from(bytes), this.key);
   }
   lock() {

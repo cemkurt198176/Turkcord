@@ -1,4 +1,5 @@
 'use strict';
+const { msg } = require('./app/locale-format.mjs');
 
 const { join } = require('node:path');
 const { PeerMail, mailReady } = require('./peer-mail.cjs');
@@ -7,7 +8,7 @@ const { MAX_ROWS, FRAME_BUDGET } = require('./sync-store.cjs');
 const originPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const HEX = /^[0-9a-f]{64}$/;
 function check(ok) {
-  if (!ok) throw Error('Posta iletisi veya erişim izni geçersiz.');
+  if (!ok) throw Error(msg('Posta iletisi veya erişim izni geçersiz.'));
 }
 function count(n) {
   return Number.isSafeInteger(n) && n >= 0;

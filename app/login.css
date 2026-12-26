@@ -152,6 +152,24 @@ main {
   min-width: 0;
   padding: 40px clamp(26px, 5.2vw, 100px);
 }
+.gate-language {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .6rem;
+  margin-bottom: 1.25rem;
+  color: var(--muted);
+  font-size: .85rem;
+}
+.gate-language select {
+  max-width: 60%;
+  padding: .35rem .6rem;
+  border: 1px solid #554448;
+  border-radius: 6px;
+  background: #251e21;
+  color: #f3eaec;
+  font: inherit;
+}
 .gate {
   width: min(100%, 440px);
 }

@@ -1,3 +1,4 @@
+import { getLanguage, msg, t } from './i18n.js';
 // The shell owns application navigation and the persistent device dock.
 // The active call can outlive any one mounted conversation or channel.
 
@@ -121,27 +122,27 @@ function renderTitle() {
     glyph(route.type === 'server' ? 'hash' : route.conversationId ? 'message-circle' : 'users', 14),
     document.createTextNode(
       route.type === 'server'
-        ? listServers().find((s) => s.id === route.serverId)?.name || 'Sunucu'
+        ? listServers().find((s) => s.id === route.serverId)?.name || t('Sunucu')
         : route.conversationId
-          ? 'Direkt Mesajlar'
-          : 'Arkadaşlar'
+          ? t('Direkt Mesajlar')
+          : t('Arkadaşlar')
     )
   );
-  const back = action('Geri', 'arrow-left', () => go(-1)),
-    forward = action('İleri', 'arrow-right', () => go(1));
+  const back = action(t('Geri'), 'arrow-left', () => go(-1)),
+    forward = action(t('İleri'), 'arrow-right', () => go(1));
   back.disabled = index === 0;
   forward.disabled = index === history.length - 1;
   $('history-tools').replaceChildren(back, forward);
 }
 function help() {
-  const m = modal('Klavye Kısayolları');
+  const m = modal(t('Klavye Kısayolları'));
   for (const [key, , description] of defaultShortcuts)
-    m.body.append(el('p', 'sg-doc', chordLabel(key) + '    ' + description));
+    m.body.append(el('p', 'sg-doc', chordLabel(key) + '    ' + t(description)));
   for (const [key, description] of [
-    ['Ctrl + F', 'Sohbette ara'],
-    ['Ctrl + E', 'Emoji Seç'],
-    ['Ctrl + G', 'GIF Seç'],
-    ['Esc', 'Açık menüyü kapat'],
+    ['Ctrl + F', t('Sohbette ara')],
+    ['Ctrl + E', t('Emoji Seç')],
+    ['Ctrl + G', t('GIF Seç')],
+    ['Esc', t('Açık menüyü kapat')],
   ])
     m.body.append(el('p', 'sg-doc', key + '    ' + description));
 }
@@ -162,17 +163,17 @@ function quickSwitch() {
       ]);
     }
   }
-  const m = modal('Hızlı Geçiş'),
+  const m = modal(t('Hızlı Geçiş')),
     search = el('input'),
     results = el('div', 'sh-quick-list');
   search.type = 'search';
-  search.placeholder = 'Sohbet, sunucu veya kanal ara';
-  search.setAttribute('aria-label', 'Hızlı Geçiş');
+  search.placeholder = t('Sohbet, sunucu veya kanal ara');
+  search.setAttribute('aria-label', t('Hızlı Geçiş'));
   function render() {
-    const query = search.value.toLocaleLowerCase('tr').trim();
+    const query = search.value.toLocaleLowerCase(getLanguage()).trim();
     results.replaceChildren(
       ...choices
-        .filter(([name]) => name.toLocaleLowerCase('tr').includes(query))
+        .filter(([name]) => name.toLocaleLowerCase(getLanguage()).includes(query))
         .slice(0, 100)
         .map(([name, target]) =>
           textButton(name, () => {
@@ -181,7 +182,7 @@ function quickSwitch() {
           })
         )
     );
-    if (!results.childElementCount) results.append(el('p', '', 'Sonuç yok.'));
+    if (!results.childElementCount) results.append(el('p', '', t('Sonuç yok.')));
   }
   search.oninput = render;
   search.onkeydown = (e) => {
@@ -245,18 +246,28 @@ function activateSocialCommand(command) {
 function inbox() {
   showInbox(navigate);
 }
-$('window-tools').append(
-  action('Gelen Kutusu', 'inbox', inbox),
-  action('Yardım', 'circle-help', help),
-  action('Küçült', 'minus', () => window.desktop.windowAction('minimize')),
-  action('Ekranı kapla veya geri yükle', 'square', () => window.desktop.windowAction('maximize')),
-  action('Pencereyi kapat', 'x', () => window.desktop.windowAction('close'))
-);
+function renderWindowTools() {
+  $('window-tools').replaceChildren(
+    action(t('Gelen Kutusu'), 'inbox', inbox),
+    action(t('Yardım'), 'circle-help', help),
+    action(t('Küçült'), 'minus', () => window.desktop.windowAction('minimize')),
+    action(t('Ekranı kapla veya geri yükle'), 'square', () => window.desktop.windowAction('maximize')),
+    action(t('Pencereyi kapat'), 'x', () => window.desktop.windowAction('close'))
+  );
+}
+renderWindowTools();
+window.addEventListener('turkcord-language-change', () => {
+  renderWindowTools();
+  renderTitle();
+  renderRail();
+  renderDock();
+  if (route.call && call.active) showCall($('view-header'), $('workspace'), settings, navigate);
+});
 function serverMenu(anchor, s) {
   const folders = read('folders', []);
   const service = getSocialService(),
     room = service.read().serverInfo[s.id] || service.server(s.id);
-  const items = [textButton('Sunucuyu aç', () => navigate({ type: 'server', serverId: s.id }))];
+  const items = [textButton(t('Sunucuyu aç'), () => navigate({ type: 'server', serverId: s.id }))];
   for (const [command, label] of spaceCommands(room)) {
     items.push(
       textButton(label, () => {
@@ -266,12 +277,12 @@ function serverMenu(anchor, s) {
       })
     );
   }
-  if (canManageSpace(room)) items.push(textButton('Sunucu adını düzenle', () => serverForm(s)));
-  items.push(textButton('Klasör oluştur', () => folderForm(s.id)));
+  if (canManageSpace(room)) items.push(textButton(t('Sunucu adını düzenle'), () => serverForm(s)));
+  items.push(textButton(t('Klasör oluştur'), () => folderForm(s.id)));
   for (const f of folders.filter((f) => !f.members.includes(s.id)))
-    items.push(textButton(f.name + ' klasörüne taşı', () => moveServer(s.id, f.id)));
+    items.push(textButton(t('{folder} klasörüne taşı', { folder: f.name }), () => moveServer(s.id, f.id)));
   if (folders.some((f) => f.members.includes(s.id)))
-    items.push(textButton('Klasörden çıkar', () => moveServer(s.id, null)));
+    items.push(textButton(t('Klasörden çıkar'), () => moveServer(s.id, null)));
   showRailMenu(anchor, items);
 }
 function showRailMenu(anchor, items) {
@@ -280,12 +291,12 @@ function showRailMenu(anchor, items) {
   for (const item of items) item.setAttribute('role', 'menuitem');
 }
 function editFolder(folder) {
-  const m = modal('Klasör Ayarları'),
+  const m = modal(t('Klasör Ayarları')),
     form = el('form'),
     name = el('input'),
     color = el('input');
-  const title = el('label', '', 'Klasör adı'),
-    shade = el('label', '', 'Klasör rengi');
+  const title = el('label', '', t('Klasör adı')),
+    shade = el('label', '', t('Klasör rengi'));
   name.required = true;
   name.maxLength = 60;
   name.value = folder.name;
@@ -293,7 +304,7 @@ function editFolder(folder) {
   color.value = folder.color || '#b95355';
   title.append(name);
   shade.append(color);
-  const save = textButton('Kaydet', () => {}, 'primary');
+  const save = textButton(t('Kaydet'), () => {}, 'primary');
   save.type = 'submit';
   form.append(title, shade, save);
   form.onsubmit = (e) => {
@@ -325,16 +336,16 @@ function moveServer(serverId, folderId) {
   renderRail();
 }
 function folderForm(id, other) {
-  const m = modal('Klasör oluştur'),
+  const m = modal(t('Klasör oluştur')),
     form = el('form'),
-    label = el('label', '', 'Klasör adı'),
+    label = el('label', '', t('Klasör adı')),
     name = el('input');
   name.required = true;
   name.maxLength = 60;
-  name.value = 'Sunucular';
+  name.value = t('Sunucular');
   label.append(name);
   form.append(label);
-  const save = textButton('Oluştur', () => {}, 'primary');
+  const save = textButton(t('Oluştur'), () => {}, 'primary');
   save.type = 'submit';
   form.append(save);
   form.onsubmit = (e) => {
@@ -361,9 +372,9 @@ function serverForm(server) {
     openSpaceSetup((id) => navigate({ type: 'server', serverId: id }));
     return;
   }
-  const m = modal('Sunucuyu düzenle'),
+  const m = modal(t('Sunucuyu düzenle')),
     form = el('form'),
-    label = el('label', '', 'Sunucu adı'),
+    label = el('label', '', t('Sunucu adı')),
     name = el('input');
   name.required = true;
   name.maxLength = 100;
@@ -371,21 +382,21 @@ function serverForm(server) {
   label.append(name);
   form.append(label);
   const choices = el('fieldset', 'emblem-picker'),
-    legend = el('legend', '', 'Sunucu simgesi');
+    legend = el('legend', '', t('Sunucu simgesi'));
   choices.append(legend);
-  for (const [title, mark] of [['Baş harfler', ''], ...emblems.slice(1)]) {
+  for (const [title, mark] of [[msg('Baş harfler'), ''], ...emblems.slice(1)]) {
     const option = el('label', 'emblem-choice'),
       input = el('input');
     input.type = 'radio';
     input.name = 'emblem';
     input.value = mark;
-    input.setAttribute('aria-label', title);
+    input.setAttribute('aria-label', t(title));
     input.checked = !server.icon && mark === (server.emblem || '');
-    option.title = title;
+    option.title = t(title);
     option.append(input, mark ? emblemImage(mark) : el('span', '', 'Aa'));
     choices.append(option);
   }
-  const save = textButton('Kaydet', () => {}, 'primary');
+  const save = textButton(t('Kaydet'), () => {}, 'primary');
   save.type = 'submit';
   form.append(choices, save);
   form.onsubmit = (e) => {
@@ -441,7 +452,7 @@ function serverItem(s) {
           .slice(0, 2)
           .map((part) => part[0])
           .join('')
-          .toLocaleUpperCase('tr');
+          .toLocaleUpperCase(getLanguage());
       },
       { once: true }
     );
@@ -479,7 +490,7 @@ function renderRail() {
     servers = listServers(),
     folders = read('folders', []);
   const [home, button] = railButton(
-    'Direkt Mesajlar',
+    t('Direkt Mesajlar'),
     null,
     () => navigate({ type: 'home' }),
     route.type === 'home'
@@ -512,8 +523,8 @@ function renderRail() {
     btn.oncontextmenu = (e) => {
       e.preventDefault();
       showRailMenu(btn, [
-        textButton('Klasör Ayarları', () => editFolder(f)),
-        textButton('Klasörü Okundu Olarak İşaretle', () => {
+        textButton(t('Klasör Ayarları'), () => editFolder(f)),
+        textButton(t('Klasörü Okundu Olarak İşaretle'), () => {
           markSpacesRead(f.members);
           closePopover();
           renderRail();
@@ -537,25 +548,25 @@ function renderRail() {
     rail.append(group);
   }
   rail.append(
-    railButton('Bir Sunucu Ekle', 'plus', () => serverForm())[0],
-    railButton('Keşfet', 'compass', discovery)[0]
+    railButton(t('Bir Sunucu Ekle'), 'plus', () => serverForm())[0],
+    railButton(t('Keşfet'), 'compass', discovery)[0]
   );
 }
 const statusLabels = {
-  online: 'Çevrim içi',
-  idle: 'Boşta',
-  dnd: 'Rahatsız Etmeyin',
-  offline: 'Görünmez',
-  invisible: 'Görünmez',
+  online: msg('Çevrim içi'),
+  idle: msg('Boşta'),
+  dnd: msg('Rahatsız Etmeyin'),
+  offline: msg('Görünmez'),
+  invisible: msg('Görünmez'),
 };
 function accountMenu(anchor) {
   const p = getProfile(),
     head = el('h3', '', p.name),
     detail = el('p', '', p.username),
-    items = [head, detail, textButton('Profilleri Düzenle', () => settings('profile')), el('div', 'divider')];
+    items = [head, detail, textButton(t('Profilleri Düzenle'), () => settings('profile')), el('div', 'divider')];
   for (const [key, name] of Object.entries(statusLabels).filter(([k]) => k !== 'offline'))
     items.push(
-      textButton((p.status === key ? '✓  ' : '') + name, () => {
+      textButton((p.status === key ? '✓  ' : '') + t(name), () => {
         updateProfile({ status: key });
         closePopover();
       })
@@ -563,7 +574,7 @@ function accountMenu(anchor) {
   if (window.desktop?.accounts)
     items.push(
       el('div', 'divider'),
-      textButton('Hesap Değiştir', () => {
+      textButton(t('Hesap Değiştir'), () => {
         closePopover();
         void switchIdentity();
       })
@@ -574,11 +585,11 @@ function renderDock() {
   const p = getProfile(),
     dock = $('userdock'),
     row = el('div', 'user-controls'),
-    profile = action('Profil ve durum', null, (e) => accountMenu(e.currentTarget), 'user-id'),
+    profile = action(t('Profil ve durum'), null, (e) => accountMenu(e.currentTarget), 'user-id'),
     av = avatar(p),
     labels = el('span');
   av.append(el('i', 'sg-presence ' + p.status));
-  labels.append(el('strong', '', p.name), el('small', '', statusLabels[p.status] || 'Çevrim içi'));
+  labels.append(el('strong', '', p.name), el('small', '', t(statusLabels[p.status] || msg('Çevrim içi'))));
   profile.dataset.key = 'me';
   profile.append(av, labels);
   const mic = action(
@@ -588,7 +599,7 @@ function renderDock() {
     microphoneMuted() ? 'off' : ''
   );
   const headphones = action(
-    call.deaf ? 'Sağırlığı kaldır' : 'Sağırlaştır',
+    call.deaf ? t('Sağırlığı kaldır') : t('Sağırlaştır'),
     call.deaf ? 'headphone-off' : 'headphones',
     toggleDeafen,
     call.deaf ? 'off' : ''
@@ -614,10 +625,10 @@ function renderDock() {
   row.append(
     profile,
     mic,
-    action('Mikrofon ayarları', 'chevron-down', input, 'paired'),
+    action(t('Mikrofon ayarları'), 'chevron-down', input, 'paired'),
     headphones,
-    action('Ses çıkışı ayarları', 'chevron-down', output, 'paired'),
-    action('Kullanıcı Ayarları', 'settings', () => settings('account'))
+    action(t('Ses çıkışı ayarları'), 'chevron-down', output, 'paired'),
+    action(t('Kullanıcı Ayarları'), 'settings', () => settings('account'))
   );
   dock.replaceChildren();
   if (call.active) {
@@ -685,16 +696,16 @@ window.addEventListener('social-incoming', (e) => {
     }
     if (prefs.ringSound && !prefs.muteNotifications && !(prefs.streamer && prefs.streamerMute))
       void playSound('ring').catch(() => {});
-    const m = modal('Gelen arama');
+    const m = modal(t('Gelen arama'));
     m.body.append(
       avatar(p),
       el('h3', '', p.name),
-      textButton('Reddet', () => {
+      textButton(t('Reddet'), () => {
         setStatus('declined');
         m.close();
       }),
       textButton(
-        'Katıl',
+        t('Katıl'),
         () => {
           setStatus('answered');
           m.close();
@@ -737,7 +748,7 @@ function syncFloatingShortcut() {
     .then((registered) => {
       if (key && key === floatingKey && !registered)
         notify(
-          chordLabel(key) + ' başka bir uygulamada kullanılıyor. Kısayol yalnızca Turkcord içinde çalışacak.'
+          t('{shortcut} başka bir uygulamada kullanılıyor. Kısayol yalnızca Turkcord içinde çalışacak.', { shortcut: chordLabel(key) })
         );
     });
 }

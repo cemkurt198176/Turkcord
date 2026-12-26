@@ -1,3 +1,5 @@
+import { getLanguage } from './i18n.js';
+
 export function shouldSpeak(prefs, { message = false, selected = false, status = 'online' } = {}) {
   if (
     !message ||
@@ -20,7 +22,11 @@ export function speakLocally(
   // Select an installed system voice because conversations can be private.
   try {
     const voices = synthesis.getVoices().filter((voice) => voice.localService === true);
-    const voice = voices.find((voice) => voice.lang.toLowerCase().startsWith('tr')) || voices[0];
+    const locale = getLanguage().toLowerCase();
+    const base = locale.split('-')[0];
+    const voice = voices.find((candidate) => candidate.lang.toLowerCase() === locale)
+      || voices.find((candidate) => candidate.lang.toLowerCase().split('-')[0] === base)
+      || voices.find((candidate) => candidate.default) || voices[0];
     const message = text.trim().slice(0, 600);
     if (!voice || !message) return false;
     const utterance = new Utterance(message);

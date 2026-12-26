@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.07 — 2026-12-26
+
+- Choose from 12 interface languages at sign-in or in **User Settings → Language & Time**. Fresh installations open in English. Existing installations keep Turkish until you switch. Your selection stays with the portable copy.
+- Switch the language of menus, calls, sharing controls, drawing tools and settings while the app is running. Conversations and names people have chosen are preserved.
+- The GitHub README now covers installation, controls and development in English. Catalog checks cover new interface text, placeholders and plural forms.
+
 ## v1.06 — 2026-12-26
 
 - Replaced the single button click with 18 wooden sound variations. Buttons, navigation, opening, closing, switching on, switching off, confirming and drawing tools each have a distinct sound.

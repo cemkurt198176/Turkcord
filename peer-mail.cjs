@@ -1,4 +1,5 @@
 'use strict';
+const { msg } = require('./app/locale-format.mjs');
 
 const { DatabaseSync } = require('node:sqlite');
 const { createHash, createPublicKey, sign, verify } = require('node:crypto');
@@ -55,7 +56,7 @@ function checkEnvelope(f) {
       typeof f.signature === 'string' &&
       /^[A-Za-z0-9_-]{86}$/.test(f.signature) &&
       f.id === envelopeId(f),
-    'Posta zarfı geçersiz veya süresi dolmuş.'
+    msg('Posta zarfı geçersiz veya süresi dolmuş.')
   );
   const sig = Buffer.from(f.signature, 'base64url');
   const publicKey = createPublicKey({
@@ -64,13 +65,13 @@ function checkEnvelope(f) {
   });
   check(
     sig.toString('base64url') === f.signature && verify(null, envelopeBytes(f), publicKey, sig),
-    'Posta imzası geçersiz.'
+    msg('Posta imzası geçersiz.')
   );
 }
 class PeerMail {
   // Construct after mailReady. SQLite stores only sealed envelopes plus routing and explicit local preferences.
   constructor(file, ledger) {
-    check(typeof sodium.crypto_box_seal === 'function', 'Posta şifrelemesi hazır değil.');
+    check(typeof sodium.crypto_box_seal === 'function', msg('Posta şifrelemesi hazır değil.'));
     this.ledger = ledger;
     this.db = new DatabaseSync(file);
     try {
@@ -128,7 +129,7 @@ class PeerMail {
         relays.length <= 4 &&
         new Set(relays).size === relays.length &&
         relays.every((id) => key(id) && this.ledger.trusted(id)),
-      'Yalnızca onaylı arkadaşlar posta düğümü olabilir.'
+      msg('Yalnızca onaylı arkadaşlar posta düğümü olabilir.')
     );
     this.tx(() => {
       this.db.prepare('UPDATE options SET serve=? WHERE singleton=1').run(Number(serve));
@@ -142,7 +143,7 @@ class PeerMail {
   enroll(authRecipient) {
     check(
       this.settings().serve && this.ledger.trusted(authRecipient),
-      'Posta kutusu kapalı veya eş yetkisiz.'
+      msg('Posta kutusu kapalı veya eş yetkisiz.')
     );
     this.db
       .prepare(
@@ -152,7 +153,7 @@ class PeerMail {
       .run(authRecipient, this.ledger.generation(authRecipient), Date.now() + 30 * DAY);
   }
   unenroll(authRecipient) {
-    check(key(authRecipient), 'Geçersiz eş.');
+    check(key(authRecipient), msg('Geçersiz eş.'));
     this.tx(() => {
       this.db.prepare('DELETE FROM subscribers WHERE peer=?').run(authRecipient);
       this.db.prepare('DELETE FROM spool WHERE recipient=?').run(authRecipient);
@@ -161,19 +162,19 @@ class PeerMail {
   seal(relayId, to, payload, logicalId) {
     check(
       this.settings().relays.includes(relayId) && this.ledger.trusted(to) && to !== relayId,
-      'Yetkisiz alıcı veya posta düğümü.'
+      msg('Yetkisiz alıcı veya posta düğümü.')
     );
     check(
       typeof logicalId === 'string' &&
         /^[\x21-\x7e]{1,150}$/.test(logicalId) &&
         payload &&
         typeof payload === 'object',
-      'Geçersiz ileti.'
+      msg('Geçersiz ileti.')
     );
     const generation = this.ledger.generation(to);
     const plain = tuple(DOMAIN, generation, logicalId, payload);
     try {
-      check(plain.length <= MAX_PAYLOAD, 'Posta içeriği çok büyük.');
+      check(plain.length <= MAX_PAYLOAD, msg('Posta içeriği çok büyük.'));
       const publicKey = sodium.crypto_sign_ed25519_pk_to_curve25519(Buffer.from(to, 'hex'));
       const ciphertext = Buffer.from(sodium.crypto_box_seal(plain, publicKey)).toString('base64url');
       const f = {
@@ -203,7 +204,7 @@ class PeerMail {
         f?.sender === authSender &&
         f.relay === this.ledger.id &&
         this.ledger.trusted(f.to),
-      'İletme yetkisi yok.'
+      msg('İletme yetkisi yok.')
     );
     checkEnvelope(f);
     return this.tx(() => {
@@ -211,7 +212,7 @@ class PeerMail {
       const receiverGen = this.ledger.generation(f.to),
         senderGen = this.ledger.generation(authSender);
       const sub = this.db.prepare('SELECT generation FROM subscribers WHERE peer=?').get(f.to);
-      check(sub?.generation === receiverGen, 'Alıcı posta kutusunu etkinleştirmedi.');
+      check(sub?.generation === receiverGen, msg('Alıcı posta kutusunu etkinleştirmedi.'));
       const exists = this.db.prepare('SELECT 1 FROM spool WHERE id=?').get(f.id);
       if (exists) return false;
       const frame = JSON.stringify(f),
@@ -230,7 +231,7 @@ class PeerMail {
           counts.from_bytes + bytes <= 1024 * 1024 &&
           counts.to_bytes + bytes <= 4 * 1024 * 1024 &&
           counts.pair_count < 64,
-        'Posta saklama kotası dolu.'
+        msg('Posta saklama kotası dolu.')
       );
       this.db
         .prepare('INSERT INTO spool VALUES(?,?,?,?,?,?,?,?)')
@@ -248,7 +249,7 @@ class PeerMail {
         Number.isInteger(offset) &&
         offset >= 0 &&
         offset <= 2048,
-      'Posta alma yetkisi yok.'
+      msg('Posta alma yetkisi yok.')
     );
     return this.tx(() => {
       this.clean();
@@ -256,7 +257,7 @@ class PeerMail {
       check(
         this.db.prepare('SELECT generation FROM subscribers WHERE peer=?').get(authRecipient)?.generation ===
           generation,
-        'Posta kutusu etkin değil.'
+        msg('Posta kutusu etkin değil.')
       );
       const result = [];
       for (const row of this.db
@@ -280,7 +281,7 @@ class PeerMail {
         f?.to === this.ledger.id &&
         f.relay === authRelay &&
         this.ledger.trusted(f.sender),
-      'Güvenilmeyen posta düğümü veya gönderen.'
+      msg('Güvenilmeyen posta düğümü veya gönderen.')
     );
     checkEnvelope(f);
     const seed = this.ledger.transportSeed();
@@ -300,7 +301,7 @@ class PeerMail {
           digest(DOMAIN, generation, logicalId) === f.tag &&
           payload &&
           typeof payload === 'object',
-        'Eski veya geçersiz posta yetkisi.'
+        msg('Eski veya geçersiz posta yetkisi.')
       );
       return { id: f.id, sender: f.sender, payload };
     } finally {
@@ -311,7 +312,7 @@ class PeerMail {
     }
   }
   ack(authRecipient, id) {
-    check(this.settings().serve && this.ledger.trusted(authRecipient) && key(id), 'Geçersiz posta onayı.');
+    check(this.settings().serve && this.ledger.trusted(authRecipient) && key(id), msg('Geçersiz posta onayı.'));
     return Boolean(
       this.db
         .prepare('DELETE FROM spool WHERE id=? AND recipient=? AND recipient_gen=?')

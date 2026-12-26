@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 // Binds authenticated peer grants to local devices and received tracks.
 // Scope changes terminate the old call before the next provider is activated.
 
@@ -256,7 +257,7 @@ export async function downloadPeerAttachment(scope, id, att, onProgress) {
     authorized.key !== att?.key ||
     authorized.size !== att?.size
   )
-    throw Error('Ek dosyası artık bu konuşmada yok.');
+    throw Error(t('Ek dosyası artık bu konuşmada yok.'));
   const links = [...sessions.values()]
     .filter((e) => e.scope === scope && e.purpose === 'history')
     .map((e) => e.link?.files);
@@ -270,21 +271,21 @@ export async function downloadPeerAttachment(scope, id, att, onProgress) {
   );
   const latest = window.desktop.history.run('message', scope, id)?.attachment;
   if (latest?.digest !== att.digest || latest.key !== att.key || latest.size !== att.size)
-    throw Error('Ek dosyası artık bu konuşmada yok.');
+    throw Error(t('Ek dosyası artık bu konuşmada yok.'));
   return blob;
 }
 export function contactable() {
   return Boolean(provider?.invite);
 }
 export async function inviteCaller(id) {
-  if (!provider?.invite || !currentScope) throw Error('Bağlantı hizmeti hazır değil.');
+  if (!provider?.invite || !currentScope) throw Error(t('Bağlantı hizmeti hazır değil.'));
   await provider.invite(currentScope, id);
 }
 export function canInviteStageSpeaker(id) {
   return Boolean(currentScope && provider?.canInviteStage?.(currentScope, id));
 }
 export async function inviteStageSpeaker(id) {
-  if (!canInviteStageSpeaker(id)) throw Error('Bu katılımcıyı sahneye davet edemezsin.');
+  if (!canInviteStageSpeaker(id)) throw Error(t('Bu katılımcıyı sahneye davet edemezsin.'));
   await provider.inviteStage(currentScope, id);
 }
 async function accept(adapter, grant) {

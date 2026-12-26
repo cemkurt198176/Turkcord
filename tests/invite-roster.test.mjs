@@ -1,3 +1,4 @@
+import { t as translate } from '../app/i18n.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -204,7 +205,7 @@ test('queued peer writes recheck eligibility and only commit membership after a 
   const first = publishSpace('a', ['ada']);
   const duplicate = publishSpace('a', ['ada']);
   await first;
-  await assert.rejects(duplicate, /davet/);
+  await assert.rejects(duplicate, { message: translate('Bu arkadaş artık davet edilemiyor.') });
   assert.equal(published, 1);
   assert.deepEqual(service.stored().serverInfo.a.members, ['me', 'ada']);
   const paused = publishSpace('a', ['bora']);

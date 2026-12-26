@@ -1,3 +1,4 @@
+const { msg } = require('./app/locale-format.mjs');
 // Local profile registry and sign-in transitions. Profile IDs also select browser
 // storage origins, so changes to their mapping require a data migration.
 
@@ -21,11 +22,11 @@ function atomicJSON(file, value) {
   }
 }
 function fields(name, username) {
-  if (typeof name !== 'string' || typeof username !== 'string') throw Error('Ad ve kullanıcı adı gir.');
+  if (typeof name !== 'string' || typeof username !== 'string') throw Error(msg('Ad ve kullanıcı adı gir.'));
   name = name.trim();
   username = username.trim().toLowerCase();
   if (!name || name.length > 60 || /[\u0000-\u001f]/u.test(name) || !/^[a-z0-9._]{2,32}$/.test(username)) {
-    throw Error('Bir ad ve 2–32 karakterlik bir kullanıcı adı gir (a–z, 0–9, nokta veya alt çizgi).');
+    throw Error(msg('Bir ad ve 2–32 karakterlik bir kullanıcı adı gir (a–z, 0–9, nokta veya alt çizgi).'));
   }
   return { name, username };
 }
@@ -36,7 +37,7 @@ function passwordInput(password, creating) {
     Buffer.byteLength(password) > 1024 ||
     (creating && [...password].length < 10)
   )
-    throw Error('Parola en az 10 karakter olmalı ve 1024 baytı geçmemeli.');
+    throw Error(msg('Parola en az 10 karakter olmalı ve 1024 baytı geçmemeli.'));
 }
 async function verifier(password) {
   passwordInput(password, true);
@@ -61,13 +62,13 @@ function validId(id) {
 }
 function checkRegistry(value) {
   if (value?.version !== 2 || !uuid.test(value.deviceId) || !Array.isArray(value.accounts))
-    throw Error('Yerel profil dizini geçersiz.');
+    throw Error(msg('Yerel profil dizini geçersiz.'));
   const ids = new Set(),
     handles = new Set(),
     peers = new Set();
   for (const a of value.accounts) {
     if (!a || !validId(a.id) || !uuid.test(a.peerId) || ids.has(a.id) || peers.has(a.peerId))
-      throw Error('Yerel profil kimliği geçersiz.');
+      throw Error(msg('Yerel profil kimliği geçersiz.'));
     ids.add(a.id);
     peers.add(a.peerId);
     if (a.legacy === true && a.id === 'default' && !a.name && !a.username && !a.verifier) continue;
@@ -78,7 +79,7 @@ function checkRegistry(value) {
       handles.has(a.username) ||
       (a.legacy === true ? Boolean(a.verifier) : !validVerifier(a.verifier))
     )
-      throw Error('Yerel profil kaydı geçersiz.');
+      throw Error(msg('Yerel profil kaydı geçersiz.'));
     handles.add(a.username);
   }
   return value;
@@ -101,7 +102,7 @@ class LocalAccounts {
       return;
     }
     if (hasRegistry && (!old || Object.hasOwn(old, 'version') || !Array.isArray(old.accounts)))
-      throw Error('Desteklenmeyen yerel profil dizini.');
+      throw Error(msg('Desteklenmeyen yerel profil dizini.'));
     const legacy =
       old?.accounts ??
       (existsSync(join(folder, 'web', 'Local Storage', 'leveldb')) ||
@@ -110,7 +111,7 @@ class LocalAccounts {
         : []);
     const rows = legacy.map((a) => {
       if (!validId(a.id) || Object.hasOwn(a, 'verifier') || Object.hasOwn(a, 'legacy'))
-        throw Error('Geçersiz eski profil.');
+        throw Error(msg('Geçersiz eski profil.'));
       const seeded =
         a.id === 'default' &&
         ((!a.username && !a.name) || (a.username === 'deniz.local' && a.name === 'Deniz'));
@@ -148,7 +149,7 @@ class LocalAccounts {
         : this.active.id + '.turkcord';
   }
   get identity() {
-    if (!this.active) throw Error('Önce oturum aç.');
+    if (!this.active) throw Error(msg('Önce oturum aç.'));
     const { id, username, name, peerId } = this.active;
     return { id, username, name, peerId, deviceId: this.state.deviceId };
   }
@@ -160,10 +161,10 @@ class LocalAccounts {
   }
   unique(identity, except) {
     if (this.state.accounts.some((a) => a.id !== except && a.username === identity.username))
-      throw Error('Kullanıcı adı zaten kullanılıyor.');
+      throw Error(msg('Kullanıcı adı zaten kullanılıyor.'));
   }
   async exclusive(run) {
-    if (this.busy) throw Error('Önceki işlem tamamlanıyor.');
+    if (this.busy) throw Error(msg('Önceki işlem tamamlanıyor.'));
     this.busy = true;
     try {
       return await run();
@@ -180,7 +181,7 @@ class LocalAccounts {
     );
     if (a) {
       if (!(await matches(password, a.verifier)))
-        throw Error('Bu kullanıcı adı için yarım kalan kurulumun parolasını gir.');
+        throw Error(msg('Bu kullanıcı adı için yarım kalan kurulumun parolasını gir.'));
     } else {
       a = {
         ...values,
@@ -215,7 +216,7 @@ class LocalAccounts {
   }
   async register(name, username, password, recovery = null) {
     return this.exclusive(async () => {
-      if (this.active) throw Error('Önce oturumu kilitle.');
+      if (this.active) throw Error(msg('Önce oturumu kilitle.'));
       const values = fields(name, username);
       this.unique(values);
       return this.createAccount(values, password, null, recovery);
@@ -223,10 +224,10 @@ class LocalAccounts {
   }
   async login(username, password) {
     return this.exclusive(async () => {
-      if (this.active) throw Error('Oturum zaten açık.');
+      if (this.active) throw Error(msg('Oturum zaten açık.'));
       const handle = typeof username === 'string' ? username.trim().toLowerCase() : '';
       const a = this.state.accounts.find((a) => !a.legacy && a.username === handle);
-      if (!a || !(await matches(password, a.verifier))) throw Error('Kullanıcı adı veya parola hatalı.');
+      if (!a || !(await matches(password, a.verifier))) throw Error(msg('Kullanıcı adı veya parola hatalı.'));
       await this.vault?.unlock(a, password);
       this.unlocked = a.id;
       return this.identity;
@@ -235,7 +236,7 @@ class LocalAccounts {
   async enroll(code, name, username, password) {
     return this.exclusive(async () => {
       if (this.active || !/^[a-f0-9]{40}$/.test(code) || !existsSync(this.upgrades))
-        throw Error('Geçersiz profil kurulum kodu.');
+        throw Error(msg('Geçersiz profil kurulum kodu.'));
       const codes = JSON.parse(readFileSync(this.upgrades, 'utf8'));
       const match = codes.find(
         (c) =>
@@ -244,7 +245,7 @@ class LocalAccounts {
           timingSafeEqual(Buffer.from(c.setupCode, 'hex'), Buffer.from(code, 'hex'))
       );
       const prior = this.state.accounts.find((a) => a.id === match?.profile && a.legacy);
-      if (!prior) throw Error('Geçersiz veya kullanılmış kurulum kodu.');
+      if (!prior) throw Error(msg('Geçersiz veya kullanılmış kurulum kodu.'));
       const values = fields(name, username);
       this.unique(values, prior.id);
       const identity = await this.createAccount(values, password, prior);
@@ -299,12 +300,12 @@ class LocalAccounts {
     }
   }
   remember(enabled) {
-    if (!this.active || this.busy) throw Error('Oturum değiştirilemiyor.');
+    if (!this.active || this.busy) throw Error(msg('Oturum değiştirilemiyor.'));
     if (!enabled) {
       this.forgetSession();
       return false;
     }
-    if (!this.canRemember) throw Error('Windows oturum koruması kullanılamıyor.');
+    if (!this.canRemember) throw Error(msg('Windows oturum koruması kullanılamıyor.'));
     const payload = {
       device: this.state.deviceId,
       profile: this.active.id,
@@ -320,9 +321,9 @@ class LocalAccounts {
     this.unlocked = null;
   }
   describe(name, username) {
-    if (this.busy || !this.active) throw Error('Profil şu anda değiştirilemiyor.');
+    if (this.busy || !this.active) throw Error(msg('Profil şu anda değiştirilemiyor.'));
     const values = fields(name, username);
-    if (values.username !== this.active.username) throw Error('Oturum açma kullanıcı adı değiştirilemez.');
+    if (values.username !== this.active.username) throw Error(msg('Oturum açma kullanıcı adı değiştirilemez.'));
     if (values.name !== this.active.name)
       this.save({
         ...this.state,
@@ -338,16 +339,16 @@ class LocalAccounts {
       !(await matches(password, who.verifier)) ||
       this.active?.id !== who.id
     )
-      throw Error('Geçerli parola hatalı.');
+      throw Error(msg('Geçerli parola hatalı.'));
   }
   async changePassword(current, next) {
     return this.exclusive(async () => {
       const a = this.active;
-      if (!a || !(await matches(current, a.verifier))) throw Error('Geçerli parola hatalı.');
+      if (!a || !(await matches(current, a.verifier))) throw Error(msg('Geçerli parola hatalı.'));
       const updated = await verifier(next);
-      if (this.active?.id !== a.id) throw Error('Oturum sona erdi.');
+      if (this.active?.id !== a.id) throw Error(msg('Oturum sona erdi.'));
       await this.vault?.rewrap(a, next, updated.salt);
-      if (this.active?.id !== a.id) throw Error('Oturum sona erdi.');
+      if (this.active?.id !== a.id) throw Error(msg('Oturum sona erdi.'));
       this.forgetSession();
       this.save({
         ...this.state,

@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { AUTO_PREVIEW_BYTES, safeDownloadName } from './attachment-limits.mjs';
 
 const imageTypes = {
@@ -61,7 +62,7 @@ export function createAttachmentPreview(blob, attachment, { gifs, onLoad } = {})
   const error = document.createElement('p');
   error.className = 'sh-attachment-error';
   error.hidden = true;
-  error.textContent = 'Bu ek bu cihazda ön izlenemiyor. Dosyayı indirerek açabilirsin.';
+  error.textContent = t('Bu ek bu cihazda ön izlenemiyor. Dosyayı indirerek açabilirsin.');
   media.addEventListener(
     'error',
     () => {
@@ -70,14 +71,14 @@ export function createAttachmentPreview(blob, attachment, { gifs, onLoad } = {})
     { once: true }
   );
   if (spec.kind === 'image') {
-    media.alt = 'Mesaj eki';
+    media.alt = t('Mesaj eki');
     media.addEventListener('load', () => onLoad?.(), { once: true });
     if (spec.mime === 'image/gif' && gifs) gifs.bindAttachment(media, url, blob);
     else media.src = url;
   } else {
     media.controls = true;
     media.preload = 'metadata';
-    media.setAttribute('aria-label', attachment.name || 'Mesaj eki');
+    media.setAttribute('aria-label', attachment.name || t('Mesaj eki'));
     media.addEventListener('loadedmetadata', () => onLoad?.(), { once: true });
     media.src = url;
   }

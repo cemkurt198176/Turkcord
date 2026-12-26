@@ -1,4 +1,5 @@
 'use strict';
+const { msg } = require('./app/locale-format.mjs');
 const { randomUUID, sign, verify } = require('node:crypto');
 const { endpoint, publicKey } = require('./peer-contract.cjs');
 const DURATION = 15 * 60 * 1000;
@@ -10,7 +11,7 @@ function issue(ledger, requester, recipient, now = Date.now()) {
   const source = ledger.generation(requester),
     target = ledger.generation(recipient);
   if (!source || !target || requester === recipient)
-    throw Error('Tanıştırmak için iki farklı, onaylanmış arkadaş seç.');
+    throw Error(msg('Tanıştırmak için iki farklı, onaylanmış arkadaş seç.'));
   const fields = [ledger.id, requester, recipient, source, target, now, randomUUID()];
   const signature = sign(null, bytes(fields), ledger.signingKey()).toString('base64url');
   const token = Buffer.from(JSON.stringify([...fields, signature])).toString('base64url');

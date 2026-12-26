@@ -1,3 +1,4 @@
+import { t, getLanguage } from './i18n.js';
 import { el, glyph, modal, textButton } from './ui.js';
 import { emblems, emblemImage } from './brand.js';
 import { getProfile, listServers, saveServers } from './state.js';
@@ -10,7 +11,7 @@ import { confirmAction } from './action-feedback.js';
 
 export function openSpaceSetup(onCreated) {
   if (document.querySelector('.space-setup')) return;
-  const dialog = modal('Bir Sunucu Oluştur');
+  const dialog = modal(t('Bir Sunucu Oluştur'));
   dialog.box.classList.add('space-setup');
   let template = 'custom',
     audience = '',
@@ -37,49 +38,49 @@ export function openSpaceSetup(onCreated) {
     if (parent === dialog.body) b.append(glyph('chevron-right', 17));
     parent.append(b);
   }
-  function previous(handler, label = 'Geri') {
+  function previous(handler, label = t('Geri')) {
     return button('back', label, handler, 'space-back');
   }
   function selectTemplate() {
-    page('Sunucu oluştur', 'Sıfırdan başla veya hazır kanalları olan bir şablon seç.');
+    page(t('Sunucu oluştur'), t('Sıfırdan başla veya hazır kanalları olan bir şablon seç.'));
     const choose = (t) => {
       template = t.id;
       selectAudience();
     };
     const [own, ...presets] = spaceTemplates;
-    choice(own.id, own.name, own.icon, () => choose(own));
+    choice(own.id, t(own.name), own.icon, () => choose(own));
     const choices = el('div', 'space-templates');
-    dialog.body.append(el('h3', '', 'Şablonlar'), choices);
-    for (const preset of presets) choice(preset.id, preset.name, preset.icon, () => choose(preset), choices);
-    dialog.body.append(el('h3', '', 'Davet bağlantın var mı?'));
-    choice('join', 'Bir sunucuya katıl', 'users', join);
-    dialog.body.append(button('defer', 'Şimdilik geç', dialog.close, 'space-back'));
+    dialog.body.append(el('h3', '', t('Şablonlar')), choices);
+    for (const preset of presets) choice(preset.id, t(preset.name), preset.icon, () => choose(preset), choices);
+    dialog.body.append(el('h3', '', t('Davet bağlantın var mı?')));
+    choice('join', t('Bir sunucuya katıl'), 'users', join);
+    dialog.body.append(button('defer', t('Şimdilik geç'), dialog.close, 'space-back'));
     dialog.body.querySelector('button').focus();
   }
   function selectAudience() {
-    page('Sunucun kimler için?', 'Sunucunu nasıl kullanacağını seçebilirsin.');
+    page(t('Sunucun kimler için?'), t('Sunucunu nasıl kullanacağını seçebilirsin.'));
     const choose = (value) => {
       audience = value;
       customize();
     };
-    choice('community-audience', 'Bir kulüp veya topluluk için', 'house', () => choose('community'));
-    choice('friends-audience', 'Ben ve arkadaşlarım için', 'users', () => choose('friends'));
+    choice('community-audience', t('Bir kulüp veya topluluk için'), 'house', () => choose('community'));
+    choice('friends-audience', t('Ben ve arkadaşlarım için'), 'users', () => choose('friends'));
     dialog.body.append(
-      button('skip-audience', 'Bu soruyu geç', () => choose('unspecified'), 'space-back'),
+      button('skip-audience', t('Bu soruyu geç'), () => choose('unspecified'), 'space-back'),
       previous(selectTemplate)
     );
     dialog.body.querySelector('button').focus();
   }
   function customize() {
-    page('Sunucunu Özelleştir', 'Sunucuna bir ad ver ve bir simge seç.');
+    page(t('Sunucunu Özelleştir'), t('Sunucuna bir ad ver ve bir simge seç.'));
     const form = el('form'),
       status = el('p', 'space-error'),
-      label = el('label', '', 'Sunucu adı'),
+      label = el('label', '', t('Sunucu adı')),
       input = el('input');
     const upload = el('input', 'space-file'),
       picker = el('fieldset', 'emblem-picker'),
       preview = el('span', 'space-preview');
-    const pick = button('upload', 'Simge yükle', () => upload.click(), 'space-upload');
+    const pick = button('upload', t('Simge yükle'), () => upload.click(), 'space-upload');
     let loading = false;
     const updatePreview = () => {
       preview.replaceChildren();
@@ -89,13 +90,13 @@ export function openSpaceSetup(onCreated) {
         img.alt = '';
         preview.append(img);
       } else if (emblem) preview.append(emblemImage(emblem));
-      else preview.textContent = (input.value || 'Aa').slice(0, 2).toLocaleUpperCase('tr');
+      else preview.textContent = (input.value || 'Aa').slice(0, 2).toLocaleUpperCase(getLanguage());
     };
     status.setAttribute('role', 'alert');
     input.name = 'name';
     input.maxLength = 100;
     input.required = true;
-    input.placeholder = (getProfile().name || 'Benim') + ' sunucum';
+    input.placeholder = getProfile().name ? t('{name} adlı kullanıcının sunucusu', { name: getProfile().name }) : t('Sunucum');
     input.value = name;
     input.oninput = () => {
       name = input.value;
@@ -105,10 +106,10 @@ export function openSpaceSetup(onCreated) {
     upload.type = 'file';
     upload.hidden = true;
     upload.accept = 'image/png,image/jpeg,image/webp,image/gif';
-    upload.setAttribute('aria-label', 'Simge dosyası');
+    upload.setAttribute('aria-label', t('Simge dosyası'));
     pick.prepend(preview);
-    picker.append(el('legend', '', 'Sunucu simgesi'));
-    for (const [title, mark] of [['Baş harfler', ''], ...emblems.slice(1)]) {
+    picker.append(el('legend', '', t('Sunucu simgesi')));
+    for (const [title, mark] of [[t('Baş harfler'), ''], ...emblems.slice(1)]) {
       const row = el('label', 'emblem-choice'),
         radio = el('input');
       radio.type = 'radio';
@@ -130,7 +131,7 @@ export function openSpaceSetup(onCreated) {
       picker.append(row);
     }
     const footer = el('footer'),
-      save = button('create', 'Oluştur', () => {}, 'primary');
+      save = button('create', t('Oluştur'), () => {}, 'primary');
     save.type = 'submit';
     footer.append(previous(selectAudience), save);
     upload.onchange = async () => {
@@ -162,7 +163,7 @@ export function openSpaceSetup(onCreated) {
       if (loading) return;
       const title = input.value.trim();
       if (!title) {
-        input.setCustomValidity('Bir sunucu adı gir.');
+        input.setCustomValidity(t('Bir sunucu adı gir.'));
         input.reportValidity();
         input.setCustomValidity('');
         return;
@@ -179,7 +180,7 @@ export function openSpaceSetup(onCreated) {
       try {
         saveServers([...listServers(), room]);
       } catch {
-        status.textContent = 'Sunucu kaydedilemedi. Depolama alanını veya simge boyutunu kontrol et.';
+        status.textContent = t('Sunucu kaydedilemedi. Depolama alanını veya simge boyutunu kontrol et.');
         return;
       }
       dialog.close();
@@ -192,9 +193,9 @@ export function openSpaceSetup(onCreated) {
     input.focus();
   }
   function join() {
-    page('Bir Sunucuya Katıl', 'Katılmak istediğin sunucunun davet kodunu gir.');
+    page(t('Bir Sunucuya Katıl'), t('Katılmak istediğin sunucunun davet kodunu gir.'));
     const form = el('form'),
-      field = el('label', '', 'Davet kodu'),
+      field = el('label', '', t('Davet kodu')),
       code = el('input'),
       status = el('p', 'space-error'),
       footer = el('footer');
@@ -204,7 +205,7 @@ export function openSpaceSetup(onCreated) {
     code.maxLength = 360000;
     field.append(code);
     status.setAttribute('role', 'alert');
-    const submit = button('request-join', 'Sunucuya Katıl', () => {}, 'primary');
+    const submit = button('request-join', t('Sunucuya Katıl'), () => {}, 'primary');
     submit.type = 'submit';
     footer.append(previous(selectTemplate), submit);
     form.append(field, status, footer);
@@ -230,10 +231,10 @@ export function openSpaceSetup(onCreated) {
         return;
       }
       page(
-        'Davet kodu kaydedildi',
-        'Bu eski biçimdeki kodu doğrulamak için bir dizin hizmeti gerekir. Eş ağı için arkadaşından Turkcord davet bağlantısını iste.'
+        t('Davet kodu kaydedildi'),
+        t('Bu eski biçimdeki kodu doğrulamak için bir dizin hizmeti gerekir. Eş ağı için arkadaşından Turkcord davet bağlantısını iste.')
       );
-      const done = button('done', 'Tamam', dialog.close, 'primary');
+      const done = button('done', t('Tamam'), dialog.close, 'primary');
       dialog.body.append(done);
       done.focus();
     };

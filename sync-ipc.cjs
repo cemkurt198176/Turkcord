@@ -1,4 +1,5 @@
 'use strict';
+const { msg } = require('./app/locale-format.mjs');
 const { mkdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { HistoryStore } = require('./sync-store.cjs');
@@ -29,7 +30,7 @@ function registerHistoryIpc({ ipcMain, dataDir, accountFor, identityFor, network
         !operations.has(operation) ||
         !Array.isArray(args)
       )
-        throw Error('Geçmiş erişimine izin verilmedi.');
+        throw Error(msg('Geçmiş erişimine izin verilmedi.'));
       if (current?.account !== account) {
         current?.store.close();
         current = null;
@@ -72,11 +73,11 @@ function registerHistoryIpc({ ipcMain, dataDir, accountFor, identityFor, network
           if (operation === 'page') value = value.slice(-(args[2] ?? 60));
         } else if (operation === 'message' && !value) value = current.store.message(...args);
       } else if (typeof args[0] === 'string' && args[0].startsWith('dm/n1.'))
-        throw Error('Bu eş geçmişi kullanılamıyor.');
+        throw Error(msg('Bu eş geçmişi kullanılamıyor.'));
       else value = current.store[operation](...args);
       event.returnValue = { ok: true, value };
     } catch (e) {
-      event.returnValue = { ok: false, error: String(e.message || 'Geçmiş işlemi başarısız.') };
+      event.returnValue = { ok: false, error: String(e.message || msg('Geçmiş işlemi başarısız.')) };
     }
   });
   return () => {

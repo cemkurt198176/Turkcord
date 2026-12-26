@@ -1,3 +1,4 @@
+import { getLanguage, languages, msg, setLanguage, t, tp } from './i18n.js';
 import { emblems, currentEmblem, emblemImage } from './brand.js';
 import { profileForServer } from './server-policy.js';
 import { getSocialService } from './social-service.mjs';
@@ -87,7 +88,7 @@ function avatar(profile) {
     img.src = profile.avatar;
     img.alt = '';
     a.append(img);
-  } else a.textContent = (profile.name || 'S').slice(0, 1).toLocaleUpperCase('tr');
+  } else a.textContent = (profile.name || 'S').slice(0, 1).toLocaleUpperCase(getLanguage());
   if (['orbit', 'leaf', 'stars'].includes(profile.decoration))
     a.classList.add('st-deco-' + profile.decoration);
   return a;
@@ -113,25 +114,25 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     modal = el('div', 'st-modal');
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
-  modal.setAttribute('aria-label', 'Kullanıcı Ayarları');
+  modal.setAttribute('aria-label', t('Kullanıcı Ayarları'));
   modal.tabIndex = -1;
   const nav = el('aside', 'st-nav'),
     profileBtn = btn('', () => go('profile'), 'st-sbprofile');
   const searchLabel = el('label', 'st-search'),
     search = el('input');
   search.type = 'search';
-  search.placeholder = 'Ayarlarda ara';
-  search.setAttribute('aria-label', 'Ayarlarda ara');
+  search.placeholder = t('Ayarlarda ara');
+  search.setAttribute('aria-label', t('Ayarlarda ara'));
   searchLabel.append(icon('search'), search);
   const links = el('nav', 'st-sidebar-list');
-  links.setAttribute('aria-label', 'Kullanıcı Ayarları');
+  links.setAttribute('aria-label', t('Kullanıcı Ayarları'));
   nav.append(profileBtn, searchLabel, links);
   const main = el('div', 'st-main'),
     header = el('div', 'st-header'),
     title = el('h1');
   const dismiss = btn('', () => close(), 'st-close');
-  dismiss.setAttribute('aria-label', 'Kapat');
-  dismiss.title = 'Kapat (Esc)';
+  dismiss.setAttribute('aria-label', t('Kapat'));
+  dismiss.title = t('Kapat (Esc)');
   dismiss.append(icon('close'));
   const scroll = el('div', 'st-scroll'),
     content = el('div', 'st-content');
@@ -158,7 +159,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
   function renderProfileHeader() {
     const p = getProfile(),
       label = el('span'),
-      sub = el('small', null, 'Profilleri Düzenle ');
+      sub = el('small', null, t('Profilleri Düzenle'));
     const pencil = icon('edit');
     pencil.style.width = '.85em';
     sub.append(pencil);
@@ -168,13 +169,13 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
   function sectionButtons(item) {
     const [id, label, mark, sections] = item;
     const b = btn('', () => go(id), 'st-navitem' + (page === id ? ' st-active' : ''));
-    b.append(icon(mark), el('span', null, label));
+    b.append(icon(mark), el('span', null, t(label)));
     b.setAttribute('aria-expanded', String(id === page));
     links.append(b);
     if (page !== id) return;
     const list = el('div', 'st-subnav');
     for (const [sub, text] of sections) {
-      const l = btn(text, () => go(sub), 'st-child');
+      const l = btn(t(text), () => go(sub), 'st-child');
       l.dataset.id = sub;
       list.append(l);
     }
@@ -197,25 +198,25 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
         b.append(el('strong', null, row.title), el('small', null, row.label));
         links.append(b);
       }
-      if (!results.length) links.append(el('p', 'st-help', 'Sonuç bulunamadı.'));
+      if (!results.length) links.append(el('p', 'st-help', t('Sonuç bulunamadı.')));
     } else {
       if (page === 'profile') sectionButtons(profileCategory);
       for (const [group, items] of settingsGroups) {
-        if (group) links.append(el('div', 'st-grouplabel', group));
+        if (group) links.append(el('div', 'st-grouplabel', t(group)));
         items.forEach(sectionButtons);
       }
       const signOut = btn(
-        'Çıkış Yap',
+        t('Çıkış Yap'),
         () =>
-          dialog('Çıkış Yap', ({ card, submit }) => {
+          dialog(t('Çıkış Yap'), ({ card, submit }) => {
             card.append(
               el(
                 'p',
                 null,
-                'Bu cihazdaki oturumunu kapatmak istiyor musun? Yerel profilin ve mesajların cihazda saklanır.'
+                t('Bu cihazdaki oturumunu kapatmak istiyor musun? Yerel profilin ve mesajların cihazda saklanır.')
               )
             );
-            submit('Çıkış Yap', async () => {
+            submit(t('Çıkış Yap'), async () => {
               await window.desktop.lockAccount();
             });
           }),
@@ -283,6 +284,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     popup?.close();
     window.removeEventListener('keydown', keys, true);
     window.removeEventListener('profile-change', renderProfileHeader);
+    window.removeEventListener('turkcord-language-change', languageChanged);
     overlay.remove();
     window.dispatchEvent(new Event('settings-visibility-change'));
     siblings.forEach((n) => (n.inert = false));
@@ -372,14 +374,14 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
             }
           } catch {
             error.textContent =
-              'Değişiklik kaydedilemedi. Dosya boyutunu veya kullanılabilir alanı kontrol et.';
+              t('Değişiklik kaydedilemedi. Dosya boyutunu veya kullanılabilir alanı kontrol et.');
           } finally {
             submit.disabled = false;
           }
         };
       },
     };
-    controls.append(btn('Kapat', done));
+    controls.append(btn(t('Kapat'), done));
     card.onsubmit = (e) => e.preventDefault();
     build(api);
     card.append(error, controls);
@@ -422,6 +424,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
       s.append(o);
     }
     s.value = value;
+    if (changed === setLanguage) s.dataset.language = '';
     s.onchange = () => changed(s.value);
     return s;
   }
@@ -450,7 +453,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
         try {
           show(await write(control.getAttribute('aria-checked') !== 'true'));
         } catch {
-          status.textContent = 'Ayar kaydedilemedi.';
+          status.textContent = t('Ayar kaydedilemedi.');
           control.disabled = false;
         }
       },
@@ -463,7 +466,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     row(parent, label, [status, control], help);
     function show(value) {
       if (value === null) {
-        status.textContent = 'Bu cihazda kullanılamıyor.';
+        status.textContent = t('Bu cihazda kullanılamıyor.');
         return;
       }
       control.setAttribute('aria-checked', String(value));
@@ -472,7 +475,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     read()
       .then(show)
       .catch(() => {
-        status.textContent = 'Ayar okunamadı.';
+        status.textContent = t('Ayar okunamadı.');
       });
   }
   function range(parent, label, key, min, max, unit, fallback, help, preview) {
@@ -485,8 +488,8 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     input.value = initial;
     input.setAttribute('aria-label', label);
     function showValue() {
-      value.textContent = unit === '%' ? '%' + input.value : input.value + unit;
-      if (preview && input.value === '0') value.textContent = 'Kapalı';
+      value.textContent = unit === '%' ? new Intl.NumberFormat(getLanguage(), { style: 'percent' }).format(Number(input.value) / 100) : input.value + unit;
+      if (preview && input.value === '0') value.textContent = t('Kapalı');
       input.setAttribute('aria-valuetext', value.textContent);
       input.style.setProperty('--st-pct', ((Number(input.value) - min) / (max - min)) * 100 + '%');
       if (preview) preview.disabled = input.value === '0';
@@ -518,9 +521,9 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
       if (multiline) input.rows = 4;
       wrap.append(input);
       card.append(wrap);
-      submit('Kaydet', () => {
+      submit(t('Kaydet'), () => {
         const v = input.value.trim();
-        if (validate && !validate(v)) return 'Geçerli bir değer gir.';
+        if (validate && !validate(v)) return t('Geçerli bir değer gir.');
         save(v);
         refresh();
       });
@@ -542,26 +545,26 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
   }
   function account() {
     const p = getProfile(),
-      info = sectionNode('info', 'Hesap Bilgileri');
+      info = sectionNode('info', t('Hesap Bilgileri'));
     const identity = el('div', 'st-identity'),
       names = el('div');
     names.append(el('strong', null, p.name), el('small', null, p.username));
-    identity.append(avatar(p), names, btn('Profili düzenle', () => go('profile'), 'st-btn st-primary'));
+    identity.append(avatar(p), names, btn(t('Profili düzenle'), () => go('profile'), 'st-btn st-primary'));
     info.append(identity);
     if (window.desktop?.peer)
       row(
         info,
-        'Eş ağı ve kimlik',
-        btn('Bağlantı ve yedekleme', () => {
+        t('Eş ağı ve kimlik'),
+        btn(t('Bağlantı ve yedekleme'), () => {
           close();
           void import('./peer-settings.js').then((m) => m.showPeerSettings());
         })
       );
-    const security = sectionNode('security', 'Şifre ve Güvenlik');
+    const security = sectionNode('security', t('Şifre ve Güvenlik'));
     nativeSwitch(
       security,
-      'Beni hatırla',
-      'Bu Windows kullanıcısı için sonraki açılışta parolayı sormadan oturumunu geri yükler.',
+      t('Beni hatırla'),
+      t('Bu Windows kullanıcısı için sonraki açılışta parolayı sormadan oturumunu geri yükler.'),
       async () => {
         const state = await window.desktop.rememberState();
         return state.available ? state.enabled : null;
@@ -570,10 +573,10 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     );
     row(
       security,
-      'Yerel Şifre',
-      btn('Şifreyi değiştir', () =>
-        dialog('Şifreyi Değiştir', ({ card, submit }) => {
-          const fields = ['Mevcut şifre', 'Yeni şifre', 'Yeni şifreyi tekrarla'].map((text, index) => {
+      t('Yerel Şifre'),
+      btn(t('Şifreyi değiştir'), () =>
+        dialog(t('Şifreyi Değiştir'), ({ card, submit }) => {
+          const fields = [t('Mevcut şifre'), t('Yeni şifre'), t('Yeni şifreyi tekrarla')].map((text, index) => {
             const label = el('label', null, text),
               input = el('input', 'st-field');
             input.type = 'password';
@@ -583,13 +586,13 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
             card.append(label);
             return input;
           });
-          submit('Kaydet', async () => {
-            if (fields[1].value !== fields[2].value) return 'Yeni şifreler eşleşmiyor.';
+          submit(t('Kaydet'), async () => {
+            if (fields[1].value !== fields[2].value) return t('Yeni şifreler eşleşmiyor.');
             try {
               await window.desktop.changePassword(fields[0].value, fields[1].value);
               refresh();
             } catch (error) {
-              return error.message;
+              return t(String(error.message).split('Error: ').at(-1));
             }
           });
         })
@@ -622,7 +625,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     }
   }
   function options(values) {
-    return values.map((value) => [value, value]);
+    return values.map((value) => [value, t(value)]);
   }
   function prefSelect(parent, label, key, items, fallback) {
     row(
@@ -639,7 +642,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
   function profile() {
     const service = getSocialService(),
       base = getProfile(),
-      s = sectionNode('profile-main', 'Profil'),
+      s = sectionNode('profile-main', t('Profil')),
       guilds = listServers();
     const guild = profileServer ? service.read().serverInfo[profileServer] : null,
       p = profileForServer(base, guild);
@@ -654,10 +657,10 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     };
     row(
       s,
-      'Profiller',
+      t('Profiller'),
       choose(
-        'Profil kapsamı',
-        [['', 'Kullanıcı Profili'], ...guilds.map((g) => [g.id, g.name])],
+        t('Profil kapsamı'),
+        [['', t('Kullanıcı Profili')], ...guilds.map((g) => [g.id, g.name])],
         profileServer,
         (v) => {
           profileServer = v;
@@ -668,8 +671,8 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     if (guild?.localProfile && Object.keys(guild.localProfile).length)
       row(
         s,
-        'Sunucu Profili',
-        btn('Kullanıcı profiline sıfırla', () => {
+        t('Sunucu Profili'),
+        btn(t('Kullanıcı profiline sıfırla'), () => {
           service.change((state) => delete state.serverInfo[profileServer].localProfile);
           window.dispatchEvent(new Event('social-change'));
           refresh();
@@ -681,20 +684,20 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     if (/^data:image\//.test(p.banner || '')) {
       const img = el('img');
       img.src = p.banner;
-      img.alt = 'Profil afişi';
+      img.alt = t('Profil afişi');
       banner.append(img);
     }
     const a = avatar(p);
     a.classList.add('st-avatar-preview');
     s.append(a);
     for (const [key, label, max] of [
-      ['name', 'Görünen Ad', 32],
-      ['pronouns', 'Zamirler', 40],
-      ['about', 'Hakkımda', 190],
+      ['name', t('Görünen Ad'), 32],
+      ['pronouns', t('Zamirler'), 40],
+      ['about', t('Hakkımda'), 190],
     ]) {
       row(s, label, [
         el('span', 'st-value', p[key] || '—'),
-        btn('Düzenle', () =>
+        btn(t('Düzenle'), () =>
           editField(label, p[key], (v) => setProfile({ [key]: v }), {
             max,
             multiline: key === 'about',
@@ -703,15 +706,15 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
         ),
       ]);
     }
-    const style = sectionNode('profile-style', 'Profil Özelleştirmesi');
+    const style = sectionNode('profile-style', t('Profil Özelleştirmesi'));
     for (const [key, label] of [
-      ['avatar', 'Avatar'],
-      ['banner', 'Profil Afişi'],
+      ['avatar', t('Avatar')],
+      ['banner', t('Profil Afişi')],
     ]) {
-      const controls = [btn('Görsel yükle', () => pickImage(label, (v) => setProfile({ [key]: v })))];
+      const controls = [btn(t('Görsel yükle'), () => pickImage(label, (v) => setProfile({ [key]: v })))];
       if (p[key])
         controls.push(
-          btn('Kaldır', () => {
+          btn(t('Kaldır'), () => {
             setProfile({ [key]: '' });
             refresh();
           })
@@ -721,30 +724,30 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     const picker = el('input', 'st-color');
     picker.type = 'color';
     picker.value = /^#[\da-f]{6}$/i.test(p.color || '') ? p.color : '#586074';
-    picker.setAttribute('aria-label', 'Profil rengi');
+    picker.setAttribute('aria-label', t('Profil rengi'));
     picker.onchange = () => {
       setProfile({ color: picker.value });
       refresh();
     };
-    row(style, 'Profil Rengi', picker);
+    row(style, t('Profil Rengi'), picker);
     for (const [key, label, values] of [
       [
         'decoration',
-        'Avatar Dekorasyonu',
+        t('Avatar Dekorasyonu'),
         [
-          ['none', 'Yok'],
-          ['orbit', 'Yörünge'],
-          ['leaf', 'Yapraklar'],
-          ['stars', 'Yıldızlar'],
+          ['none', t('Yok')],
+          ['orbit', t('Yörünge')],
+          ['leaf', t('Yapraklar')],
+          ['stars', t('Yıldızlar')],
         ],
       ],
       [
         'effect',
-        'Profil Efekti',
+        t('Profil Efekti'),
         [
-          ['none', 'Yok'],
-          ['aurora', 'Kutup Işıkları'],
-          ['sparkle', 'Parıltı'],
+          ['none', t('Yok')],
+          ['aurora', t('Kutup Işıkları')],
+          ['sparkle', t('Parıltı')],
         ],
       ],
     ]) {
@@ -760,17 +763,17 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
   }
   function pickImage(label, save) {
     dialog(label, ({ card, submit }) => {
-      const l = el('label', null, 'PNG, JPEG, GIF veya WebP'),
+      const l = el('label', null, t('PNG, JPEG, GIF veya WebP')),
         f = el('input', 'st-field');
       f.type = 'file';
       f.accept = 'image/png,image/jpeg,image/gif,image/webp';
       l.append(settingsFilePicker(f));
       card.append(l);
-      submit('Kaydet', async () => {
+      submit(t('Kaydet'), async () => {
         const file = f.files[0];
-        if (!file) return 'Bir görsel seç.';
+        if (!file) return t('Bir görsel seç.');
         if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.type))
-          return 'Desteklenen bir görsel biçimi seç.';
+          return t('Desteklenen bir görsel biçimi seç.');
         const data = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result);
@@ -782,7 +785,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
         try {
           await img.decode();
         } catch {
-          return 'Görsel okunamadı.';
+          return t('Görsel okunamadı.');
         }
         let result = data;
         if (file.size > 650000 && file.type !== 'image/gif') {
@@ -802,27 +805,27 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     const prefs = getPreferences(),
       cat = categories.find(([key]) => key === page),
       sections = {};
-    for (const [id, name] of cat[3]) sections[id] = sectionNode(id, name);
+    for (const [id, name] of cat[3]) sections[id] = sectionNode(id, t(name));
     const s = sections;
     switch (page) {
       case 'privacy': {
         const scopes = window.desktop?.history?.run('scopes') || [];
-        row(s.data, 'Yerel mesaj geçmişi', el('span', 'st-value', scopes.length + ' konuşma'));
-        row(s.data, 'Ek dosyaları', el('span', 'st-value', 'İndirildiğinde bu cihazda saklanır'));
+        row(s.data, t('Yerel mesaj geçmişi'), el('span', 'st-value', tp('{count} konuşma', scopes.length)));
+        row(s.data, t('Ek dosyaları'), el('span', 'st-value', t('İndirildiğinde bu cihazda saklanır')));
         const status = el('span', 'st-value', '…');
-        row(s.data, 'Eş bağlantısı', status);
+        row(s.data, t('Eş bağlantısı'), status);
         import('./peer-runtime.js').then(({ connectionStatus }) => {
           if (!status.isConnected) return;
           const state = connectionStatus();
           status.textContent = state.configured
-            ? state.connected + ' etkin bağlantı'
-            : 'Çevrimdışı · bağlantı hizmeti ayarlanmadı';
+            ? tp('{count} etkin bağlantı', state.connected)
+            : t('Çevrimdışı · bağlantı hizmeti ayarlanmadı');
         });
 
         row(
           s.data,
-          'Profil ve ayarları dışa aktar',
-          btn('JSON olarak kaydet', () => {
+          t('Profil ve ayarları dışa aktar'),
+          btn(t('JSON olarak kaydet'), () => {
             const blob = new Blob(
                 [JSON.stringify({ profile: getProfile(), settings: getPreferences() }, null, 2)],
                 { type: 'application/json' }
@@ -834,23 +837,23 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
             a.click();
             setTimeout(() => URL.revokeObjectURL(url), 2000);
           }),
-          'Bu profilin ve tercihlerin için JSON dosyası oluştur.'
+          t('Bu profilin ve tercihlerin için JSON dosyası oluştur.')
         );
         row(
           s.data,
-          'Tüm yerel verileri yedekle',
-          btn('Yedekleme yönergeleri', () =>
-            dialog('Taşınabilir yedek', ({ card }) => {
+          t('Tüm yerel verileri yedekle'),
+          btn(t('Yedekleme yönergeleri'), () =>
+            dialog(t('Taşınabilir yedek'), ({ card }) => {
               card.append(
                 el(
                   'p',
                   null,
-                  'Bu yedek tüm yerel profillerin sohbetlerini, eklerini, kimlik anahtarlarını ve parola doğrulama kayıtlarını içerir. ZIP şifresizdir. Güvendiğin bir diskte sakla.'
+                  t('Bu yedek tüm yerel profillerin sohbetlerini, eklerini, kimlik anahtarlarını ve parola doğrulama kayıtlarını içerir. ZIP şifresizdir. Güvendiğin bir diskte sakla.')
                 ),
                 el(
                   'p',
                   null,
-                  'Turkcord’u tamamen kapat. Taşınabilir uygulama klasöründe PowerShell aç ve aşağıdaki komutu çalıştır. Hedef olarak uygulamanın dışında bir klasör seç.'
+                  t('Turkcord’u tamamen kapat. Taşınabilir uygulama klasöründe PowerShell aç ve aşağıdaki komutu çalıştır. Hedef olarak uygulamanın dışında bir klasör seç.')
                 ),
                 el(
                   'code',
@@ -860,21 +863,21 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
                 el(
                   'p',
                   null,
-                  'Geri yüklemek için ZIP dosyasındaki data klasörünü yeni bir taşınabilir kopyada Turkcord.exe dosyasının yanına çıkar. Uygulamayı özgün yerel parolanla aç.'
+                  t('Geri yüklemek için ZIP dosyasındaki data klasörünü yeni bir taşınabilir kopyada Turkcord.exe dosyasının yanına çıkar. Uygulamayı özgün yerel parolanla aç.')
                 )
               );
             })
           ),
-          'Kapalı uygulamanın data klasörünü doğrulanmış bir ZIP dosyasına kaydet.'
+          t('Kapalı uygulamanın data klasörünü doğrulanmış bir ZIP dosyasına kaydet.')
         );
         radioRows(
           s.visibility,
-          'Profil Gizliliği',
+          t('Profil Gizliliği'),
           'profilePrivacy',
           [
-            ['shared', 'Arkadaşlar ve Tüm Sunucular'],
-            ['small', 'Sadece Arkadaşlar ve Küçük Sunucular'],
-            ['friends', 'Sadece Arkadaşlar'],
+            ['shared', t('Arkadaşlar ve Tüm Sunucular')],
+            ['small', t('Sadece Arkadaşlar ve Küçük Sunucular')],
+            ['friends', t('Sadece Arkadaşlar')],
           ],
           'shared'
         );
@@ -885,80 +888,80 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
           el(
             'p',
             'st-help',
-            'Gelen görsel ekleri otomatik taranmaz. Seçimin, göndericinin hassas olarak işaretlediği ve incelenmemiş tüm görseller için geçerlidir. Bulanıklaştır bir kapak gösterir. Engelle, bu görselin açılmasını ve indirilmesini önler. Eşlerdeki dosyalar yalnızca isteğinle alınır.'
+            t('Gelen görsel ekleri otomatik taranmaz. Seçimin, göndericinin hassas olarak işaretlediği ve incelenmemiş tüm görseller için geçerlidir. Bulanıklaştır bir kapak gösterir. Engelle, bu görselin açılmasını ve indirilmesini önler. Eşlerdeki dosyalar yalnızca isteğinle alınır.')
           )
         );
         for (const [key, label] of [
-          ['sensitiveFriend', 'Arkadaşlardan gelen direkt mesajlar'],
-          ['sensitiveOther', 'Diğer kişilerden gelen direkt mesajlar'],
-          ['sensitiveChannel', 'Sunucu kanallarındaki medya'],
+          ['sensitiveFriend', t('Arkadaşlardan gelen direkt mesajlar')],
+          ['sensitiveOther', t('Diğer kişilerden gelen direkt mesajlar')],
+          ['sensitiveChannel', t('Sunucu kanallarındaki medya')],
         ])
-          prefSelect(s.filters, label, key, options(['Bulanıklaştır', 'Engelle', 'Göster']));
+          prefSelect(s.filters, label, key, options([msg('Bulanıklaştır'), msg('Engelle'), msg('Göster')]));
         radioRows(
           s.spam,
-          'Spam Filtreleri',
+          t('Spam Filtreleri'),
           'spamLevel',
           [
-            ['nonfriend', 'Arkadaş olmayan kişilerden gelen mesajları filtrele (Önerilen)'],
-            ['all', 'Tüm spam içeriklerini filtrele'],
-            ['none', 'Spam içeriklerini filtreleme'],
+            ['nonfriend', t('Arkadaş olmayan kişilerden gelen mesajları filtrele (Önerilen)')],
+            ['all', t('Tüm spam içeriklerini filtrele')],
+            ['none', t('Spam içeriklerini filtreleme')],
           ],
           'nonfriend'
         );
         featureToggles(s.dm, [
-          ['directMessages', 'Direkt Mesajlar'],
-          ['messageRequests', 'Mesaj istekleri'],
-          ['personalMessages', 'Kişiselleştirilmiş mesajları göster'],
+          ['directMessages', t('Direkt Mesajlar')],
+          ['messageRequests', t('Mesaj istekleri')],
+          ['personalMessages', t('Kişiselleştirilmiş mesajları göster')],
         ]);
         featureToggles(s.friends, [
-          ['friendEveryone', 'Herkes'],
-          ['friendMutual', 'Arkadaşların arkadaşları'],
-          ['friendServer', 'Sunucu üyeleri'],
+          ['friendEveryone', t('Herkes')],
+          ['friendMutual', t('Arkadaşların arkadaşları')],
+          ['friendServer', t('Sunucu üyeleri')],
         ]);
-        toggle(s['linked-games'], 'Bağlı Oyunlarda Mesajlaşma', 'linkedMessaging');
+        toggle(s['linked-games'], t('Bağlı Oyunlarda Mesajlaşma'), 'linkedMessaging');
         row(
           s.blocked,
-          'Yoksayılanlar',
-          btn('Göster', () => manageList('Yoksayılanlar', 'ignoredUsers'))
+          t('Yoksayılanlar'),
+          btn(t('Göster'), () => manageList(t('Yoksayılanlar'), 'ignoredUsers'))
         );
-        row(s.blocked, 'Engellenenler', btn('Göster', blockedDialog));
+        row(s.blocked, t('Engellenenler'), btn(t('Göster'), blockedDialog));
         break;
       case 'notifications':
         featureToggles(s.desktop, [
-          ['desktopNotifications', 'Masaüstü Bildirimlerini Etkinleştir'],
-          ['taskbarFlash', 'Görev Çubuğu Yanıp Sönmesini Etkinleştir'],
+          ['desktopNotifications', t('Masaüstü Bildirimlerini Etkinleştir')],
+          ['taskbarFlash', t('Görev Çubuğu Yanıp Sönmesini Etkinleştir')],
         ]);
         toggle(
           s.desktop,
-          'Bildirimlerde mesaj önizlemesini göster',
+          t('Bildirimlerde mesaj önizlemesini göster'),
           'notificationPreview',
-          'Kapalıyken masaüstü bildirimlerinde mesaj içeriğini gizle.'
+          t('Kapalıyken masaüstü bildirimlerinde mesaj içeriğini gizle.')
         );
         radioRows(
           s.desktop,
-          'Metinden Sese Bildirimler',
+          t('Metinden Sese Bildirimler'),
           'speechNotifications',
           [
-            ['all', 'Tüm kanallar'],
-            ['current', 'Yalnızca seçili kanal'],
-            ['never', 'Hiçbir zaman'],
+            ['all', t('Tüm kanallar')],
+            ['current', t('Yalnızca seçili kanal')],
+            ['never', t('Hiçbir zaman')],
           ],
           'never'
         );
         const samples = [
-          ['tap', 'Düğme'],
-          ['navigate', 'Sekme değiştir'],
-          ['open', 'Aç'],
-          ['close', 'Kapat'],
-          ['on', 'Etkinleştir'],
-          ['off', 'Devre dışı bırak'],
-          ['confirm', 'Onayla'],
-          ['tool', 'Çizim aracı'],
+          ['tap', t('Düğme')],
+          ['navigate', t('Sekme değiştir')],
+          ['open', t('Aç')],
+          ['close', t('Kapat')],
+          ['on', t('Etkinleştir')],
+          ['off', t('Devre dışı bırak')],
+          ['confirm', t('Onayla')],
+          ['tool', t('Çizim aracı')],
         ];
         let nextSample = 0;
         const sampleName = el('small', null, '');
         sampleName.setAttribute('role', 'status');
-        const preview = soundButton('Dinle', (event) => {
+        const preview = soundButton(t('Dinle'), (event) => {
           if (!event.isTrusted) return;
           const [group, label] = samples[nextSample];
           void previewButtonSound(Number(volume.value), group);
@@ -967,63 +970,63 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
         });
         const volume = range(
           s['button-sounds'],
-          'Ses düzeyi',
+          t('Ses düzeyi'),
           'buttonSoundVolume',
           0,
           100,
           '%',
           18,
-          'Her işlem için farklı bir ahşap sesi duyarsın. Dinle’ye her basışında sıradaki sesi deneyebilirsin. Kapatmak için sesi sıfıra indir.',
+          t('Her işlem için farklı bir ahşap sesi duyarsın. Dinle’ye her basışında sıradaki sesi deneyebilirsin. Kapatmak için sesi sıfıra indir.'),
           preview
         );
-        volume.setAttribute('aria-label', 'Düğme sesleri');
+        volume.setAttribute('aria-label', t('Düğme sesleri'));
         volume.closest('.st-row').querySelector('.st-row-label').append(sampleName);
-        preview.setAttribute('aria-label', 'Düğme sesini dinle');
+        preview.setAttribute('aria-label', t('Düğme sesini dinle'));
         featureToggles(s['notice-sounds'], [
-          ['muteNotifications', 'Tüm Bildirim Seslerini Kapat'],
-          ['winterSounds', 'Kış Ses Paketini etkinleştir'],
-          ['messageSound', 'Yeni Mesaj'],
-          ['ringSound', 'Gelen Çaldırma'],
+          ['muteNotifications', t('Tüm Bildirim Seslerini Kapat')],
+          ['winterSounds', t('Kış Ses Paketini etkinleştir')],
+          ['messageSound', t('Yeni Mesaj')],
+          ['ringSound', t('Gelen Çaldırma')],
         ]);
-        row(s['notice-sounds'], 'Mesaj sesi önizlemesi', soundButton('Sesi Ön İzle', previewTone));
-        toggle(s.badges, 'Okunmamış Mesaj Rozetini Etkinleştir', 'unreadBadge');
+        row(s['notice-sounds'], t('Mesaj sesi önizlemesi'), soundButton(t('Sesi Ön İzle'), previewTone));
+        toggle(s.badges, t('Okunmamış Mesaj Rozetini Etkinleştir'), 'unreadBadge');
         const advanced = el('details'),
-          summary = el('summary', null, 'Gelişmiş Bildirim Ayarlarını Göster');
+          summary = el('summary', null, t('Gelişmiş Bildirim Ayarlarını Göster'));
         advanced.append(summary);
         s['notice-advanced'].append(advanced);
         featureToggles(advanced, [
-          ['friendOnline', 'Çevrim içi arkadaşlar'],
-          ['profileUpdated', 'Arkadaşlar profilini güncelledi'],
-          ['eventSoon', 'Bir sunucuda yaklaşan bir etkinlik var'],
-          ['currentChat', 'Şu anda okuduğum kanalda yeni bir mesaj var'],
+          ['friendOnline', t('Çevrim içi arkadaşlar')],
+          ['profileUpdated', t('Arkadaşlar profilini güncelledi')],
+          ['eventSoon', t('Bir sunucuda yaklaşan bir etkinlik var')],
+          ['currentChat', t('Şu anda okuduğum kanalda yeni bir mesaj var')],
         ]);
         prefSelect(
           advanced,
-          'Birisi mesajlarıma tepki verdiğinde',
+          t('Birisi mesajlarıma tepki verdiğinde'),
           'reactionAlert',
-          options(['Tümü', 'Arkadaşlar', 'Hiçbiri'])
+          options([msg('Tümü'), msg('Arkadaşlar'), msg('Hiçbiri')])
         );
         break;
       case 'appearance':
         radioRows(
           s.theme,
-          'Tema',
+          t('Tema'),
           'theme',
           [
-            ['system', 'Sistem'],
-            ['light', 'Açık'],
-            ['ash', 'Kül'],
-            ['dark', 'Koyu'],
-            ['midnight', 'Oniks'],
+            ['system', t('Sistem temasını kullan')],
+            ['light', t('Açık tema')],
+            ['ash', t('Kül')],
+            ['dark', t('Koyu tema')],
+            ['midnight', t('Oniks')],
           ],
           'dark'
         );
         const [iconName, iconId] = currentEmblem(prefs.appIcon);
-        row(s['app-icon'], 'Simge seçimi', [
+        row(s['app-icon'], t('Simge seçimi'), [
           emblemImage(iconId),
           choose(
-            'Uygulama Simgesi',
-            emblems.map(([name]) => [name, name]),
+            t('Uygulama Simgesi'),
+            emblems.map(([name]) => [name, t(name)]),
             iconName,
             (v) => {
               savePreferences({ appIcon: v });
@@ -1032,139 +1035,139 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
           ),
         ]);
         featureToggles(s.messages, [
-          ['embeds', 'Eklemeleri ve bağlantı ön izlemelerini göster'],
-          ['reactions', 'Emoji tepkilerini göster'],
-          ['splitThreads', 'Alt başlıkları bölünmüş görünümde aç'],
+          ['embeds', t('Eklemeleri ve bağlantı ön izlemelerini göster')],
+          ['reactions', t('Emoji tepkilerini göster')],
+          ['splitThreads', t('Alt başlıkları bölünmüş görünümde aç')],
         ]);
         radioRows(
           s.messages,
-          'Sohbet Mesajlarının Görünümü',
+          t('Sohbet Mesajlarının Görünümü'),
           'messageDisplay',
           [
-            ['default', 'Varsayılan'],
-            ['compact', 'Kompakt'],
+            ['default', t('Varsayılan')],
+            ['compact', t('Kompakt')],
           ],
           'default'
         );
         prefSelect(
           s.messages,
-          'Spoiler içeriği göster',
+          t('Spoiler içeriği göster'),
           'spoilers',
-          options(['Tıklandığında', 'Yönettiğim sunucularda', 'Her zaman'])
+          options([msg('Tıklandığında'), msg('Yönettiğim sunucularda'), msg('Her zaman')])
         );
         featureToggles(s['chat-box'], [
-          ['sendButton', 'Mesaj Gönder butonunu göster'],
-          ['emojiConversion', 'Mesajındaki ifadeleri otomatik olarak emojiye dönüştür.'],
-          ['stickerAutocomplete', 'Otomatik tamamlama sonuçlarında çıkartma göster'],
-          ['typingPreview', 'Yazarken emojileri, bahsedeceğin kişileri ve markdown sentaksını ön izle'],
+          ['sendButton', t('Mesaj Gönder butonunu göster')],
+          ['emojiConversion', t('Mesajındaki ifadeleri otomatik olarak emojiye dönüştür.')],
+          ['stickerAutocomplete', t('Otomatik tamamlama sonuçlarında çıkartma göster')],
+          ['typingPreview', t('Yazarken emojileri, bahsedeceğin kişileri ve markdown sentaksını ön izle')],
         ]);
-        prefSelect(s.typing, 'Animasyon', 'typingAnimation', options(['Varsayılan', 'Yok']));
-        prefSelect(s.typing, 'Yazıyor metni', 'typingText', options(['Varsayılan', 'Gizli']));
+        prefSelect(s.typing, t('Animasyon'), 'typingAnimation', options([msg('Varsayılan'), msg('Yok')]));
+        prefSelect(s.typing, t('Yazıyor metni'), 'typingText', options([msg('Varsayılan'), msg('Gizli')]));
         radioRows(
           s['search-scope'],
-          'Ara',
+          t('Ara'),
           'searchScope',
           [
-            ['dm', "Sadece seçili DM'de arar"],
-            ['all', "Tüm DM'lerimi arar"],
+            ['dm', t("Sadece seçili DM'de arar")],
+            ['all', t("Tüm DM'lerimi arar")],
           ],
           'dm'
         );
         featureToggles(s.streamer, [
-          ['streamer', 'Yayıncı Modunu Etkinleştir'],
-          ['streamerHideInfo', 'Kişisel bilgilerimi gizle'],
-          ['streamerHideInvites', 'Sunucularıma davet bağlantılarını gizle'],
-          ['streamerMute', 'Tüm ses efektlerini kapat'],
-          ['streamerQuiet', 'Bildirimleri devre dışı bırak'],
-          ['streamerHideWindow', 'Ekran kaydında Turkcord penceresini gizle'],
+          ['streamer', t('Yayıncı Modunu Etkinleştir')],
+          ['streamerHideInfo', t('Kişisel bilgilerimi gizle')],
+          ['streamerHideInvites', t('Sunucularıma davet bağlantılarını gizle')],
+          ['streamerMute', t('Tüm ses efektlerini kapat')],
+          ['streamerQuiet', t('Bildirimleri devre dışı bırak')],
+          ['streamerHideWindow', t('Ekran kaydında Turkcord penceresini gizle')],
         ]);
         break;
       case 'accessibility':
-        range(s.readability, 'Sohbet metninin boyutu', 'fontScale', 12, 24, 'px');
-        range(s.readability, 'Yakınlaştırma seviyesi', 'zoom', 75, 150, '%');
+        range(s.readability, t('Sohbet metninin boyutu'), 'fontScale', 12, 24, 'px');
+        range(s.readability, t('Yakınlaştırma seviyesi'), 'zoom', 75, 150, '%');
         const gap = prefs.density === 'Sıkışık' ? 4 : prefs.density === 'Geniş' ? 16 : 10;
-        range(s.readability, 'Mesaj Grupları Arasındaki Boşluk', 'messageGroupGap', 0, 24, 'px', gap);
-        const sample = el('p', 'st-chat-preview', 'Merhaba! Sohbet metni bu boyutta görünür.');
+        range(s.readability, t('Mesaj Grupları Arasındaki Boşluk'), 'messageGroupGap', 0, 24, 'px', gap);
+        const sample = el('p', 'st-chat-preview', t('Merhaba! Sohbet metni bu boyutta görünür.'));
         s.readability.append(sample);
-        toggle(s.readability, 'Bağlantıların altını her zaman çiz', 'underlineLinks');
+        toggle(s.readability, t('Bağlantıların altını her zaman çiz'), 'underlineLinks');
         radioRows(
           s.density,
-          'Görsel Yoğunluk',
+          t('Görsel Yoğunluk'),
           'density',
-          options(['Geniş', 'Varsayılan', 'Sıkışık']),
-          'Varsayılan'
+          options([msg('Geniş'), msg('Varsayılan'), msg('Sıkışık')]),
+          msg('Varsayılan')
         );
-        range(s.color, 'Doygunluk', 'saturation', 0, 100, '%');
-        toggle(s.color, 'Açık/kapalı göstergelerini göster', 'switchIndicators');
+        range(s.color, t('Doygunluk'), 'saturation', 0, 100, '%');
+        toggle(s.color, t('Açık/kapalı göstergelerini göster'), 'switchIndicators');
         toggle(
           s.color,
-          'Karşıtlık ayarlarını senkronize et',
+          t('Karşıtlık ayarlarını senkronize et'),
           'syncContrast',
-          'Windows’un yüksek karşıtlık tercihini izle.'
+          t('Windows’un yüksek karşıtlık tercihini izle.')
         );
-        if (!prefs.syncContrast) toggle(s.color, 'Yüksek Karşıtlık Modunu Etkinleştir', 'highContrast');
+        if (!prefs.syncContrast) toggle(s.color, t('Yüksek Karşıtlık Modunu Etkinleştir'), 'highContrast');
         toggle(
           s.motion,
-          'Bilgisayarla senkronize et',
+          t('Bilgisayarla senkronize et'),
           'syncMotion',
-          'Hareketi azaltmak için Windows’un animasyon tercihini izle.'
+          t('Hareketi azaltmak için Windows’un animasyon tercihini izle.')
         );
-        if (!prefs.syncMotion) toggle(s.motion, "Azaltılmış Hareketlilik'i etkinleştir", 'reducedMotion');
+        if (!prefs.syncMotion) toggle(s.motion, t("Azaltılmış Hareketlilik'i etkinleştir"), 'reducedMotion');
         toggle(
           s.motion,
-          'Turkcord’a odaklanıldığında GIF’ler oynasın',
+          t('Turkcord’a odaklanıldığında GIF’ler oynasın'),
           'autoplayGifs',
-          'Pencere arka plandayken veya hareket azaltıldığında ilk kare gösterilir.'
+          t('Pencere arka plandayken veya hareket azaltıldığında ilk kare gösterilir.')
         );
-        toggle(s.motion, 'Hareketli emoji oynat.', 'animateEmoji');
-        range(s.reader, 'Metin Okuma Hızı', 'speechRate', 50, 200, '%');
+        toggle(s.motion, t('Hareketli emoji oynat.'), 'animateEmoji');
+        range(s.reader, t('Metin Okuma Hızı'), 'speechRate', 50, 200, '%');
         row(
           s.reader,
-          'Ses ve Ekran Okuyucu',
-          btn('Önizleme', () => {
-            if (!speakLocally('Sohbet mesajlarını bu hızda dinleyebilirsin.', getPreferences().speechRate))
-              dialog('Önizleme', ({ card }) =>
-                card.append(el('p', null, 'Bu cihazda yerel konuşma sesi bulunamadı.'))
+          t('Ses ve Ekran Okuyucu'),
+          btn(t('Önizleme'), () => {
+            if (!speakLocally(t('Sohbet mesajlarını bu hızda dinleyebilirsin.'), getPreferences().speechRate))
+              dialog(t('Önizleme'), ({ card }) =>
+                card.append(el('p', null, t('Bu cihazda yerel konuşma sesi bulunamadı.')))
               );
           })
         );
         break;
       case 'language':
-        row(s.time, 'Uygulama dili', el('span', 'st-value', 'Türkçe'));
+        row(s.time, t('Uygulama dili'), choose(t('Uygulama dili'), languages.map(({ code, name }) => [code, name]), getLanguage(), setLanguage));
         radioRows(
           s.time,
-          'Saat Biçimi',
+          t('Saat Biçimi'),
           'timeFormat',
           [
-            ['auto', 'Otomatik'],
-            ['12', '12 saatlik'],
-            ['24', '24 saatlik'],
+            ['auto', t('Otomatik')],
+            ['12', t('12 saatlik')],
+            ['24', t('24 saatlik')],
           ],
           '24'
         );
         const clock = el('output', 'st-value');
         const setClock = () =>
           (clock.textContent = new Date().toLocaleTimeString(
-            'tr-TR',
+            getLanguage(),
             getPreferences().timeFormat === 'auto' ? {} : { hour12: getPreferences().timeFormat === '12' }
           ));
         setClock();
         s.time.addEventListener('change', setClock);
-        row(s.time, 'Saat önizlemesi', clock);
+        row(s.time, t('Saat önizlemesi'), clock);
         break;
       case 'system':
         for (const [key, label, help] of [
-          ['startup', 'Bilgisayarını açtığında Turkcord otomatik olarak açılsın'],
-          ['startMinimized', 'Turkcord’u küçültülmüş olarak başlat'],
+          ['startup', t('Bilgisayarını açtığında Turkcord otomatik olarak açılsın')],
+          ['startMinimized', t('Turkcord’u küçültülmüş olarak başlat')],
           [
             'closeToTray',
-            'Kapat düğmesi Turkcord’u sistem tepsisine küçültsün',
-            'Kapalıyken Kapat düğmesi uygulamadan çıkar. Tepsi simgesinin menüsünden her zaman çıkabilirsin.',
+            t('Kapat düğmesi Turkcord’u sistem tepsisine küçültsün'),
+            t('Kapalıyken Kapat düğmesi uygulamadan çıkar. Tepsi simgesinin menüsünden her zaman çıkabilirsin.'),
           ],
           [
             'minimizeToTray',
-            'Küçült düğmesi Turkcord’u sistem tepsisine küçültsün',
-            'Kapalıyken küçültülmüş pencere görev çubuğunda kalır.',
+            t('Küçült düğmesi Turkcord’u sistem tepsisine küçültsün'),
+            t('Kapalıyken küçültülmüş pencere görev çubuğunda kalır.'),
           ],
         ])
           nativeSwitch(
@@ -1176,15 +1179,15 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
           );
         row(
           s.binds,
-          'Özel Tuş Atamaları',
-          btn('Bir Tuş Ata', () => bindKey()),
-          'Bu kısayollar Turkcord penceresi etkin olduğunda çalışır.'
+          t('Özel Tuş Atamaları'),
+          btn(t('Bir Tuş Ata'), () => bindKey()),
+          t('Bu kısayollar Turkcord penceresi etkin olduğunda çalışır.')
         );
         customBindings(prefs).forEach((binding, index) =>
-          row(s.binds, customActions[binding.action], [
-            btn(binding.enabled ? 'Etkin' : 'Devre Dışı', () => {
+          row(s.binds, t(customActions[binding.action]), [
+            btn(binding.enabled ? t('Etkin') : t('Devre Dışı'), () => {
               if (!binding.enabled && reservedForFloatingWindow(binding.key)) {
-                dialog('Kısayol kullanımda', ({ card }) => card.append(el('p', null, floatingConflict)));
+                dialog(t('Kısayol kullanımda'), ({ card }) => card.append(el('p', null, floatingConflict)));
                 return;
               }
               const bindings = customBindings(getPreferences());
@@ -1193,7 +1196,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
               refresh();
             }),
             btn(chordLabel(binding.key), () => bindKey(index)),
-            btn('Kaldır', () => {
+            btn(t('Kaldır'), () => {
               savePreferences({
                 customBindings: customBindings(getPreferences()).filter((_, i) => i !== index),
               });
@@ -1203,50 +1206,50 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
         );
         row(
           s.binds,
-          'Bas-Konuş',
+          t('Bas-Konuş'),
           btn(chordLabel(readMediaPreferences().shortcut), () => go('voice')),
-          'Ses ve Görüntü ayarlarından etkinleştir.'
+          t('Ses ve Görüntü ayarlarından etkinleştir.')
         );
         const media = readMediaPreferences();
         row(
           s.binds,
-          'Kayan pencere kısayolu',
-          btn((media.floatingShortcutEnabled ? '' : 'Kapalı · ') + chordLabel(media.floatingShortcut), () =>
+          t('Kayan pencere kısayolu'),
+          btn(media.floatingShortcutEnabled ? chordLabel(media.floatingShortcut) : t('Kapalı · {key}', { key: chordLabel(media.floatingShortcut) }), () =>
             go('floating-shortcut')
           ),
-          'Ses ve Görüntü ayarlarında düzenle.'
+          t('Ses ve Görüntü ayarlarında düzenle.')
         );
         for (const [key, , description] of defaultShortcuts)
-          row(s['default-binds'], description, el('kbd', 'st-value', chordLabel(key)));
-        row(s['default-binds'], 'Ayarları kapat', el('kbd', 'st-value', 'Esc'));
-        row(s.helper, 'Sistem Yardımcısı', el('span', 'st-value', 'Taşınabilir çalışma modu'));
+          row(s['default-binds'], t(description), el('kbd', 'st-value', chordLabel(key)));
+        row(s['default-binds'], t('Ayarları kapat'), el('kbd', 'st-value', 'Esc'));
+        row(s.helper, t('Sistem Yardımcısı'), el('span', 'st-value', t('Taşınabilir çalışma modu')));
         toggle(
           s['system-advanced'],
-          'Donanım İvmesini Etkinleştir',
+          t('Donanım İvmesini Etkinleştir'),
           'hardwareAcceleration',
-          'Yerel başlatma tercihi.'
+          t('Yerel başlatma tercihi.')
         );
         row(
           s['system-advanced'],
-          'Performans İzini Yakala',
-          btn('Yakala', () =>
-            dialog('Performans İzi', ({ card }) => {
+          t('Performans İzini Yakala'),
+          btn(t('Yakala'), () =>
+            dialog(t('Performans İzi'), ({ card }) => {
               const status = el(
                 'p',
                 null,
-                'Üç saniye boyunca Turkcord’un işlem ve çizim sürelerini kaydeder. Son kayıt bu profilin diagnostics klasöründe saklanır.'
+                t('Üç saniye boyunca Turkcord’un işlem ve çizim sürelerini kaydeder. Son kayıt bu profilin diagnostics klasöründe saklanır.')
               );
               status.setAttribute('role', 'status');
-              const start = btn('Kaydı başlat', async () => {
+              const start = btn(t('Kaydı başlat'), async () => {
                 start.disabled = true;
-                status.textContent = 'Performans kaydı alınıyor…';
+                status.textContent = t('Performans kaydı alınıyor…');
                 try {
                   const result = await window.desktop.capturePerformanceTrace();
                   status.textContent =
-                    'Kayıt tamamlandı · ' + Math.ceil(result.bytes / 1024) + ' KB · ' + result.file;
-                  start.replaceWith(btn('Klasörde göster', () => window.desktop.revealPerformanceTrace()));
+                    t('Kayıt tamamlandı · {size} KB · {file}', { size: Math.ceil(result.bytes / 1024), file: result.file });
+                  start.replaceWith(btn(t('Klasörde göster'), () => window.desktop.revealPerformanceTrace()));
                 } catch {
-                  status.textContent = 'Performans kaydı tamamlanamadı.';
+                  status.textContent = t('Performans kaydı tamamlanamadı.');
                   start.disabled = false;
                 }
               });
@@ -1258,26 +1261,26 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
       case 'games':
         row(
           s.registered,
-          prefs.activeGame || 'Oyun tespit edilemedi',
+          prefs.activeGame || t('Oyun tespit edilemedi'),
           prefs.activeGame
-            ? btn('Etkinliği bitir', () => {
+            ? btn(t('Etkinliği bitir'), () => {
                 savePreferences({ activeGame: '' });
                 refresh();
               })
-            : btn('Oyun ekle', () => manageList('Kayıtlı Oyunlar', 'games'))
+            : btn(t('Oyun ekle'), () => manageList(t('Kayıtlı Oyunlar'), 'games'))
         );
         row(
           s['game-list'],
-          'Kayıtlı Oyunlar',
-          btn('Oyun ekle', () => manageList('Kayıtlı Oyunlar', 'games'))
+          t('Kayıtlı Oyunlar'),
+          btn(t('Oyun ekle'), () => manageList(t('Kayıtlı Oyunlar'), 'games'))
         );
         for (const name of prefs.games || [])
           row(s['game-list'], name, [
-            btn('Etkinlik başlat', () => {
+            btn(t('Etkinlik başlat'), () => {
               savePreferences({ activeGame: name, gameStartedAt: Date.now() });
               refresh();
             }),
-            btn('Kaldır', () => {
+            btn(t('Kaldır'), () => {
               const { activeGame, games } = getPreferences();
               savePreferences({
                 games: games.filter((g) => g !== name),
@@ -1288,86 +1291,86 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
           ]);
         row(
           s['game-list'],
-          'İlgili Ayarlar',
-          actionLink('Etkinlik Gizliliği', () => go('activity'))
+          t('İlgili Ayarlar'),
+          actionLink(t('Etkinlik Gizliliği'), () => go('activity'))
         );
         break;
       case 'activity':
         featureToggles(s['share-activity'], [
-          ['activityShare', 'Etkinliğimi paylaş'],
-          ['presenceShare', 'Çevrimiçi olduğumda paylaş'],
-          ['statusShare', 'Özel durumumu güncellediğimde paylaş'],
-          ['streamShare', 'Yayın yapmaya başladığımda paylaş'],
+          ['activityShare', t('Etkinliğimi paylaş')],
+          ['presenceShare', t('Çevrimiçi olduğumda paylaş')],
+          ['statusShare', t('Özel durumumu güncellediğimde paylaş')],
+          ['streamShare', t('Yayın yapmaya başladığımda paylaş')],
         ]);
         radioRows(
           s['share-where'],
-          'Etkinliği Paylaştığım Yerler',
+          t('Etkinliği Paylaştığım Yerler'),
           'activityAudience',
           options([
-            'Tüm sunucularda paylaş',
-            '200 veya daha az üyesi olan sunucularda paylaş',
-            'Herhangi bir sunucuda paylaşma',
+            msg('Tüm sunucularda paylaş'),
+            msg('200 veya daha az üyesi olan sunucularda paylaş'),
+            msg('Herhangi bir sunucuda paylaşma'),
           ]),
-          'Tüm sunucularda paylaş'
+          msg('Tüm sunucularda paylaş')
         );
         for (const guild of listServers()) toggle(s['share-where'], guild.name, 'serverShare.' + guild.id);
         featureToggles(s['join-activity'], [
-          ['allowFriendJoin', 'Arkadaşlarımın oyunuma katılmalarına izin ver'],
-          ['allowVoiceJoin', 'Ses kanalı katılımcılarının oyunuma katılmasına izin ver'],
+          ['allowFriendJoin', t('Arkadaşlarımın oyunuma katılmalarına izin ver')],
+          ['allowVoiceJoin', t('Ses kanalı katılımcılarının oyunuma katılmasına izin ver')],
         ]);
         break;
       case 'overlay':
         toggle(
           s['overlay-main'],
-          'Arayüzü Etkinleştir',
+          t('Arayüzü Etkinleştir'),
           'gameOverlay',
-          'Yerel oyun arayüzü önizlemesini aç.'
+          t('Yerel oyun arayüzü önizlemesini aç.')
         );
         featureToggles(s.widgets, [
-          ['widgetVoice', 'Ses'],
-          ['widgetActivity', 'Etkinlik'],
-          ['widgetMessages', 'Mesajlar'],
-          ['widgetVideo', 'Video'],
-          ['widgetActions', 'Hızlı İşlemler'],
+          ['widgetVoice', t('Ses')],
+          ['widgetActivity', t('Etkinlik durumu')],
+          ['widgetMessages', t('Mesajlar')],
+          ['widgetVideo', t('Video')],
+          ['widgetActions', t('Hızlı İşlemler')],
         ]);
         if (prefs.gameOverlay) {
           const image = el('div', 'st-overlay-preview');
           for (const [k, l] of [
-            ['widgetVoice', 'Ses'],
-            ['widgetActivity', 'Etkinlik'],
-            ['widgetMessages', 'Mesajlar'],
-            ['widgetVideo', 'Video'],
-            ['widgetActions', 'Hızlı İşlemler'],
+            ['widgetVoice', t('Ses')],
+            ['widgetActivity', t('Etkinlik durumu')],
+            ['widgetMessages', t('Mesajlar')],
+            ['widgetVideo', t('Video')],
+            ['widgetActions', t('Hızlı İşlemler')],
           ])
             if (prefs[k]) image.append(el('span', 'st-widget', l));
           s.widgets.append(image);
         }
-        range(s['voice-widget'], 'Görüntülenen Maksimum Kullanıcı', 'widgetLimit', 1, 10, '');
+        range(s['voice-widget'], t('Görüntülenen Maksimum Kullanıcı'), 'widgetLimit', 1, 10, '');
         prefSelect(
           s['voice-widget'],
-          'Adları Görüntüle',
+          t('Adları Görüntüle'),
           'widgetNames',
-          options(['Her zaman', 'Konuşurken', 'Hiçbir zaman'])
+          options([msg('Her zaman'), msg('Konuşurken'), msg('Hiçbir zaman')])
         );
-        toggle(s['overlay-notices'], 'Bildirimler', 'overlayNotifications');
+        toggle(s['overlay-notices'], t('Bildirimler'), 'overlayNotifications');
         break;
       case 'developer':
-        toggle(s['dev-mode'], 'Geliştirici modu', 'developerMode');
+        toggle(s['dev-mode'], t('Geliştirici modu'), 'developerMode');
         if (prefs.developerMode)
-          row(s['dev-mode'], 'Yerel Kullanıcı Kimliği', el('code', 'st-value', getProfile().peerId));
+          row(s['dev-mode'], t('Yerel Kullanıcı Kimliği'), el('code', 'st-value', getProfile().peerId));
         break;
     }
   }
   function blockedDialog() {
     const svc = getSocialService(),
       data = svc.read();
-    dialog('Engellenenler', ({ card, submit, done }) => {
+    dialog(t('Engellenenler'), ({ card, submit, done }) => {
       for (const [id, relation] of Object.entries(data.relations)) {
         if (relation !== 'blocked') continue;
         row(
           card,
           data.people[id]?.name || id,
-          btn('Engeli kaldır', async () => {
+          btn(t('Engeli kaldır'), async () => {
             if (data.people[id]?.endpoint) await (await import('./embedded-peers.js')).relation(id, 'none');
             else svc.relation(id, 'none');
             window.dispatchEvent(new Event('social-change'));
@@ -1381,15 +1384,15 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
       );
       if (!people.length) return;
       const select = choose(
-        'Kullanıcı',
+        t('Kullanıcı'),
         people.map(([id, p]) => [id, p.name]),
         people[0][0],
         () => {}
       );
-      const label = el('label', null, 'Kullanıcı');
+      const label = el('label', null, t('Kullanıcı'));
       label.append(select);
       card.append(label);
-      submit('Engelle', async () => {
+      submit(t('Engelle'), async () => {
         if (data.people[select.value]?.endpoint)
           await (await import('./embedded-peers.js')).relation(select.value, 'blocked');
         else svc.relation(select.value, 'blocked');
@@ -1403,43 +1406,43 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
         row(
           card,
           value,
-          btn('Kaldır', () => {
+          btn(t('Kaldır'), () => {
             savePreferences({ [key]: getPreferences()[key].filter((v) => v !== value) });
             done();
             refresh();
             manageList(title, key);
           })
         );
-      const label = el('label', null, 'Ad'),
+      const label = el('label', null, t('Ad')),
         input = el('input', 'st-field');
       input.maxLength = 80;
       label.append(input);
       card.append(label);
-      submit('Ekle', () => {
+      submit(t('Ekle'), () => {
         const name = input.value.trim();
-        if (!name) return 'Bir ad gir.';
+        if (!name) return t('Bir ad gir.');
         savePreferences({ [key]: [...new Set([...(getPreferences()[key] || []), name])] });
         refresh();
       });
     });
   }
-  const floatingConflict = 'Bu tuş kayan pencereye atanmış. Önce Ses ve Görüntü ayarlarından kısayolu değiştir.';
+  const floatingConflict = t('Bu tuş kayan pencereye atanmış. Önce Ses ve Görüntü ayarlarından kısayolu değiştir.');
   function reservedForFloatingWindow(key) {
     const media = readMediaPreferences();
     return media.floatingShortcutEnabled && key === media.floatingShortcut;
   }
   function bindKey(index = -1) {
-    dialog('Özel Tuş Atamaları', ({ card, submit }) => {
+    dialog(t('Özel Tuş Atamaları'), ({ card, submit }) => {
       const bindings = customBindings(getPreferences()),
         prior = bindings[index];
       const action = choose(
-        'Tuş Ataması Eylemi',
-        [...Object.entries(customActions), ['ptt', 'Bas-Konuş']],
+        t('Tuş Ataması Eylemi'),
+        [...Object.entries(customActions).map(([id, name]) => [id, t(name)]), ['ptt', t('Bas-Konuş')]],
         prior?.action || 'mute',
         () => {}
       );
       let key = prior?.key || '';
-      const capture = btn(key ? chordLabel(key) : 'Bir tuşa bas', () => capture.focus());
+      const capture = btn(key ? chordLabel(key) : t('Bir tuşa bas'), () => capture.focus());
       capture.onkeydown = (e) => {
         if (['Tab', 'Escape'].includes(e.key)) return;
         e.preventDefault();
@@ -1451,8 +1454,8 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
         capture.textContent = chordLabel(key);
       };
       card.append(action, capture);
-      submit('Kaydet', () => {
-        if (!key) return 'Bir tuş seç.';
+      submit(t('Kaydet'), () => {
+        if (!key) return t('Bir tuş seç.');
         if (reservedForFloatingWindow(key)) return floatingConflict;
         if (action.value === 'ptt') {
           updateMediaPreferences({ pushToTalk: true, shortcut: key });
@@ -1460,10 +1463,10 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
           refresh();
           return;
         }
-        if (!acceptableCustomKey(key)) return 'Bir değiştirici (Ctrl, Alt, Shift) veya F tuşu kullan.';
+        if (!acceptableCustomKey(key)) return t('Bir değiştirici (Ctrl, Alt, Shift) veya F tuşu kullan.');
         if (bindings.some((binding, i) => i !== index && binding.key === key))
-          return 'Bu tuş kombinasyonu zaten atanmış.';
-        if (bindings.length >= 32 && !prior) return 'En fazla 32 özel tuş ataması kaydedilebilir.';
+          return t('Bu tuş kombinasyonu zaten atanmış.');
+        if (bindings.length >= 32 && !prior) return t('En fazla 32 özel tuş ataması kaydedilebilir.');
         const binding = { action: action.value, key, enabled: prior?.enabled !== false };
         if (prior) bindings[index] = binding;
         else bindings.push(binding);
@@ -1497,7 +1500,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     mediaDisposer?.();
     mediaDisposer = undefined;
     const [, name, glyph] = categories.find(([key]) => key === page);
-    title.replaceChildren(icon(glyph), name);
+    title.replaceChildren(icon(glyph), t(name));
     content.replaceChildren();
     scroll.scrollTop = 0;
     content.classList.toggle('st-media', page === 'media');
@@ -1507,15 +1510,15 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
           if (mediaEpoch !== epoch) return;
           mediaDisposer = mountMediaSettings(content, {
             section: active,
-            locale: 'tr',
+            locale: getLanguage(),
             onSectionChange: mark,
           });
           const sounds = content.querySelector('[data-media-section="sounds"]');
-          sounds?.querySelector('h2')?.after(actionLink('Düğme sesleri', () => go('button-sounds')));
+          sounds?.querySelector('h2')?.after(actionLink(t('Düğme sesleri'), () => go('button-sounds')));
           jump(active);
         })
         .catch(() => {
-          if (mediaEpoch === epoch) content.append(el('p', 'st-error', 'Medya ayarları yüklenemedi.'));
+          if (mediaEpoch === epoch) content.append(el('p', 'st-error', t('Medya ayarları yüklenemedi.')));
         });
       return;
     }
@@ -1530,6 +1533,19 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
   scroll.addEventListener('scroll', trackScroll, { passive: true });
   window.addEventListener('keydown', keys, true);
   window.addEventListener('profile-change', renderProfileHeader);
+  function languageChanged() {
+    modal.setAttribute('aria-label', t('Kullanıcı Ayarları'));
+    links.setAttribute('aria-label', t('Kullanıcı Ayarları'));
+    search.placeholder = t('Ayarlarda ara');
+    search.setAttribute('aria-label', search.placeholder);
+    dismiss.setAttribute('aria-label', t('Kapat'));
+    dismiss.title = t('Kapat (Esc)');
+    const hadLanguageFocus = document.activeElement?.closest('.st-row')?.contains(content.querySelector('[data-language]'));
+    refresh();
+    renderLinks();
+    if (hadLanguageFocus) content.querySelector('[data-language]')?.focus({ preventScroll: true });
+  }
+  window.addEventListener('turkcord-language-change', languageChanged);
   renderProfileHeader();
   current = {
     go,

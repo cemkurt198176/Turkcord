@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { updateDisplayQuality } from './display-publication.js';
 import { getPreferences } from './settings-store.js';
 import { captureLimit } from './bandwidth.js';
@@ -158,29 +159,27 @@ export function microphoneConstraints(prefs) {
 }
 
 export function mediaDeviceError(error, kind) {
-  const devices = {
-    microphone: 'mikrofon',
-    camera: 'kamera',
-    speaker: 'ses çıkışı',
-    screen: 'paylaşılabilir ekran',
-  };
-  const device = devices[kind];
   switch (error?.name) {
-    case 'NotFoundError':
-      return device
-        ? `Bu Windows oturumunda kullanılabilir ${device} bulunamadı. Windows cihaz ayarlarını kontrol et.`
-        : 'Kullanılabilir cihaz bulunamadı.';
+    case 'NotFoundError': {
+      const reasons = {
+        microphone: t('Bu Windows oturumunda kullanılabilir mikrofon bulunamadı. Windows cihaz ayarlarını kontrol et.'),
+        camera: t('Bu Windows oturumunda kullanılabilir kamera bulunamadı. Windows cihaz ayarlarını kontrol et.'),
+        speaker: t('Bu Windows oturumunda kullanılabilir ses çıkışı bulunamadı. Windows cihaz ayarlarını kontrol et.'),
+        screen: t('Paylaşılabilecek bir ekran bulunamadı. Windows görüntü ayarlarını kontrol et.'),
+      };
+      return reasons[kind] || t('Kullanılabilir cihaz bulunamadı.');
+    }
     case 'NotAllowedError':
     case 'SecurityError':
-      return 'İzin verilmedi. Windows izinlerini kontrol edip yeniden dene.';
+      return t('İzin verilmedi. Windows izinlerini kontrol edip yeniden dene.');
     case 'OverconstrainedError':
-      return 'Seçilen cihaz veya kalite kullanılamıyor. Sistem varsayılanını veya farklı bir kaliteyi seç.';
+      return t('Seçilen cihaz veya kalite kullanılamıyor. Sistem varsayılanını veya farklı bir kaliteyi seç.');
     case 'NotReadableError':
-      return 'Cihaz açılamadı. Başka bir uygulama kullanıyor veya cihaz bağlantısı kesilmiş olabilir.';
+      return t('Cihaz açılamadı. Başka bir uygulama kullanıyor veya cihaz bağlantısı kesilmiş olabilir.');
     case 'AbortError':
-      return 'Seçim iptal edildi.';
+      return t('Seçim iptal edildi.');
     default:
-      return error?.message || 'İşlem tamamlanamadı.';
+      return error?.message || t('İşlem tamamlanamadı.');
   }
 }
 
@@ -240,7 +239,7 @@ export async function createMicrophone({ onLevel, onEnd, onDeviceError } = {}) {
     stream.getAudioTracks()[0].addEventListener(
       'ended',
       () => {
-        if (stream === input) fail(new Error('Mikrofon bağlantısı kesildi.'));
+        if (stream === input) fail(new Error(t('Mikrofon bağlantısı kesildi.')));
       },
       { once: true }
     );
@@ -353,14 +352,14 @@ function screenConstraints(preferences, server, capabilities = {}) {
 const liveScreenUpdates = new WeakMap();
 export function applyScreenQuality(track, preferences, server = {}) {
   if (!track || track.kind !== 'video' || track.readyState === 'ended')
-    return Promise.reject(Error('Yayın sona erdi.'));
+    return Promise.reject(Error(t('Yayın sona erdi.')));
   const constraints = screenConstraints(preferences, server, track.getCapabilities?.());
   const hint = preferences.streamContent === 'motion' ? 'motion' : 'detail';
   const signature = JSON.stringify([constraints, hint]);
   const updates = liveScreenUpdates.get(track) || { tail: Promise.resolve(), applied: '' };
   liveScreenUpdates.set(track, updates);
   const operation = updates.tail.then(async () => {
-    if (track.readyState === 'ended') throw Error('Yayın sona erdi.');
+    if (track.readyState === 'ended') throw Error(t('Yayın sona erdi.'));
     if (updates.applied === signature) return;
     await track.applyConstraints(constraints);
     track.contentHint = hint;
@@ -379,7 +378,7 @@ export async function startScreenShare(preferences = readMediaPreferences(), ser
   const video = stream.getVideoTracks()[0];
   if (!video) {
     stopStream(stream);
-    throw Error('Bu kaynak görüntü sağlamadı.');
+    throw Error(t('Bu kaynak görüntü sağlamadı.'));
   }
   try {
     await applyScreenQuality(video, preferences, server);

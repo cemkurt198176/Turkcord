@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { ownerCatalog } from './owner-catalog.js';
 import { getSocialService } from './social-service.mjs';
 
@@ -6,7 +7,7 @@ const version = (n) => Number.isSafeInteger(n) && n > 0;
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 function receive(service, event) {
-  if (!event || !version(event.revision)) throw Error('Geçersiz bağlantı güncellemesi.');
+  if (!event || !version(event.revision)) throw Error(t('Geçersiz bağlantı güncellemesi.'));
   const { revision } = event;
   switch (event.type) {
     case 'membership': {
@@ -25,7 +26,7 @@ function receive(service, event) {
       return;
     case 'peer': {
       const p = event.peer;
-      if (!p || !uuid.test(p.peerId)) throw Error('Geçersiz eş.');
+      if (!p || !uuid.test(p.peerId)) throw Error(t('Geçersiz eş.'));
       if ((service.stored().peerVersions?.[p.peerId] || 0) >= revision) return;
       service.recordPeer(p);
       service.change((s) => {
@@ -41,13 +42,13 @@ function receive(service, event) {
     }
     case 'roster': {
       if (!uuid.test(event.spaceId) || !Array.isArray(event.members) || event.members.length > 10000)
-        throw Error('Geçersiz üye listesi.');
+        throw Error(t('Geçersiz üye listesi.'));
       service.change((s) => {
         const room = s.serverInfo[event.spaceId];
         if (!room || (room.rosterRevision || 0) >= revision) return;
         if (room.joinedByGrant && event.membershipRevision !== s.membershipVersions?.[event.spaceId]) return;
         if (!event.members.every((id) => uuid.test(id) && Object.hasOwn(s.people, id)))
-          throw Error('Üye kimlikleri önce doğrulanmalı.');
+          throw Error(t('Üye kimlikleri önce doğrulanmalı.'));
         room.members = [...new Set(['me', ...event.members])];
         room.rosterRevision = revision;
       });
@@ -56,16 +57,16 @@ function receive(service, event) {
     case 'friend.request':
     case 'friend.accept':
     case 'friend.remove': {
-      if (!uuid.test(event.person) || !uuid.test(event.id)) throw Error('Geçersiz arkadaşlık olayı.');
+      if (!uuid.test(event.person) || !uuid.test(event.id)) throw Error(t('Geçersiz arkadaşlık olayı.'));
       const s = service.stored();
       if ((s.friendVersions?.[event.person] || 0) >= revision) return;
-      if (!Object.hasOwn(s.people, event.person)) throw Error('Kişinin kimliği önce doğrulanmalı.');
+      if (!Object.hasOwn(s.people, event.person)) throw Error(t('Kişinin kimliği önce doğrulanmalı.'));
       if (
         event.type === 'friend.accept' &&
         s.relations[event.person] === 'none' &&
         Object.hasOwn(s.addressRequests, s.people[event.person].username)
       )
-        throw Error('Gönderim onayı bekleniyor.');
+        throw Error(t('Gönderim onayı bekleniyor.'));
       if (event.type === 'friend.remove') {
         service.change((s) => {
           if (s.relations[event.person] !== 'blocked') s.relations[event.person] = 'none';
@@ -79,7 +80,7 @@ function receive(service, event) {
       return;
     }
     default:
-      throw Error('Desteklenmeyen bağlantı güncellemesi.');
+      throw Error(t('Desteklenmeyen bağlantı güncellemesi.'));
   }
 }
 
@@ -193,7 +194,7 @@ export function connectSocialControl(
         const deadline = new AbortController(),
           signal = AbortSignal.any([life.signal, deadline.signal]);
         const abort = new Promise((_, reject) => {
-          signal.addEventListener('abort', () => reject(Error('İstek zaman aşımına uğradı.')), {
+          signal.addEventListener('abort', () => reject(Error(t('İstek zaman aşımına uğradı.'))), {
             once: true,
           });
         });
@@ -203,11 +204,11 @@ export function connectSocialControl(
         });
         const ack = await Promise.race([adapter.submit(command, { signal }), abort]);
         if (life.signal.aborted) return;
-        if (ack?.id !== q.id) throw Error('İstek onayı eşleşmiyor.');
+        if (ack?.id !== q.id) throw Error(t('İstek onayı eşleşmiyor.'));
         const current = lookup(service.stored(), kind, q);
         if (!current || current.id !== q.id) continue;
         if (kind === 'address') {
-          if (ack.peer?.username?.toLowerCase() !== q.username) throw Error('İstek sahibi eşleşmiyor.');
+          if (ack.peer?.username?.toLowerCase() !== q.username) throw Error(t('İstek sahibi eşleşmiyor.'));
           service.recordPeer(ack.peer);
           service.confirmDispatched(q.username, ack.peer.peerId);
         } else if (kind === 'join') {
@@ -314,7 +315,7 @@ export async function installRendezvousAdapter(adapter = null) {
     typeof adapter.subscribeControl !== 'function' ||
     typeof adapter.subscribe !== 'function'
   )
-    throw TypeError('Bağlantı bağdaştırıcısı eksik.');
+    throw TypeError(t('Bağlantı bağdaştırıcısı eksik.'));
   current = connectSocialControl(service, adapter, {
     onError: (error) => window.dispatchEvent(new CustomEvent('peer-error', { detail: error.message })),
   });

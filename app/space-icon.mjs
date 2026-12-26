@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { emblems } from './brand.js';
 
 export const MAX_SPACE_ICON_URI = 24 * 1024;
@@ -204,12 +205,12 @@ export function cleanAppearanceFields(value) {
     typeof value.color !== 'string' ||
     !/^#[a-f0-9]{6}$/.test(value.color)
   )
-    throw Error('Sunucu simgesi veya görünümü geçersiz.');
+    throw Error(t('Sunucu simgesi veya görünümü geçersiz.'));
   return { emblem: value.emblem, icon: value.icon, color: value.color };
 }
 
 export function cleanSpaceAppearance(value) {
-  if (!Number.isSafeInteger(value?.rev) || value.rev < 1) throw Error('Sunucu simgesi sürümü geçersiz.');
+  if (!Number.isSafeInteger(value?.rev) || value.rev < 1) throw Error(t('Sunucu simgesi sürümü geçersiz.'));
   return { rev: value.rev, ...cleanAppearanceFields(value) };
 }
 
@@ -233,13 +234,13 @@ async function thumbnail(url) {
   try {
     await image.decode();
   } catch {
-    throw Error('Görsel okunamadı.');
+    throw Error(t('Görsel okunamadı.'));
   }
   const width = image.naturalWidth,
     height = image.naturalHeight,
     source = Math.min(width, height);
   if (!source || width > MAX_SOURCE_DIMENSION || height > MAX_SOURCE_DIMENSION)
-    throw Error('Görsel boyutları çok büyük.');
+    throw Error(t('Görsel boyutları çok büyük.'));
   const canvas = document.createElement('canvas'),
     ctx = canvas.getContext('2d');
   for (const size of [256, 192, 128, 96, 64]) {
@@ -251,15 +252,15 @@ async function thumbnail(url) {
       if (validSpaceIcon(result)) return result;
     }
   }
-  throw Error('Simge aktarım boyutuna sığmıyor.');
+  throw Error(t('Simge aktarım boyutuna sığmıyor.'));
 }
 
 export async function readSpaceIcon(file) {
-  if (!file || !imageTypes.has(file.type)) throw Error('PNG, JPEG, WebP veya GIF biçiminde bir simge seç.');
-  if (file.size > MAX_SOURCE_BYTES) throw Error('Sunucu simgesi dosyası en fazla 8 MB olabilir.');
+  if (!file || !imageTypes.has(file.type)) throw Error(t('PNG, JPEG, WebP veya GIF biçiminde bir simge seç.'));
+  if (file.size > MAX_SOURCE_BYTES) throw Error(t('Sunucu simgesi dosyası en fazla 8 MB olabilir.'));
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!validDimensions(file.type, bytes, MAX_SOURCE_DIMENSION))
-    throw Error('Görsel biçimi veya boyutları geçersiz.');
+    throw Error(t('Görsel biçimi veya boyutları geçersiz.'));
   const url = URL.createObjectURL(file);
   try {
     if (
@@ -273,7 +274,7 @@ export async function readSpaceIcon(file) {
       const data = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(Error('Görsel okunamadı.'));
+        reader.onerror = () => reject(Error(t('Görsel okunamadı.')));
         reader.readAsDataURL(file);
       });
       if (validSpaceIcon(data)) return data;

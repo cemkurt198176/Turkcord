@@ -1,3 +1,4 @@
+import { getLanguage, msg, t } from './i18n.js';
 // The same controls are used on the locked login page and the workspace.
 // Only the main process can choose a release, download it or start installation.
 const updates = window.desktop?.updates;
@@ -8,12 +9,11 @@ function mountUpdates(api) {
   const bar = document.createElement('section');
   bar.id = 'update-bar';
   bar.hidden = true;
-  bar.setAttribute('aria-label', 'Turkcord güncellemesi');
   bar.innerHTML = `
     <span role="status" aria-atomic="true"></span>
-    <progress max="100" aria-label="Güncelleme indiriliyor" hidden></progress>
+    <progress max="100" hidden></progress>
     <span class="update-percent" aria-hidden="true" hidden></span>
-    <button type="button" data-update="install">Şimdi güncelle</button>`;
+    <button type="button" data-update="install"></button>`;
   titleBar.after(bar);
 
   const dialog = document.createElement('dialog');
@@ -23,13 +23,13 @@ function mountUpdates(api) {
   dialog.innerHTML = `
     <div class="update-heading">
       <img src="assets/brand/mark.svg" width="32" height="32" alt="">
-      <h2 id="update-title">Güncelleme mevcut</h2>
+      <h2 id="update-title"></h2>
     </div>
     <p id="update-question"></p>
-    <p id="update-restart">Kurulum sırasında Turkcord kapanıp yeniden açılacak.</p>
+    <p id="update-restart"></p>
     <div class="update-actions">
-      <button type="button" data-update="later" autofocus>Daha sonra</button>
-      <button type="button" data-update="install">Şimdi güncelle</button>
+      <button type="button" data-update="later" autofocus></button>
+      <button type="button" data-update="install"></button>
     </div>`;
   document.body.append(dialog);
 
@@ -43,6 +43,17 @@ function mountUpdates(api) {
   let revision = 0;
   let pending = false;
 
+  function labels() {
+    bar.setAttribute('aria-label', t('Turkcord güncellemesi'));
+    progress.setAttribute('aria-label', t('Güncelleme indiriliyor'));
+    install.textContent = dialog.querySelector('[data-update=install]').textContent = t('Şimdi güncelle');
+    later.textContent = t('Daha sonra');
+    dialog.querySelector('#update-title').textContent = t('Güncelleme mevcut');
+    dialog.querySelector('#update-restart').textContent = t('Kurulum sırasında Turkcord kapanıp yeniden açılacak.');
+  }
+  labels();
+  window.addEventListener('turkcord-language-change', () => { labels(); render(state); });
+
   function render(next) {
     state = next;
     const { phase, prompt, error } = state;
@@ -51,7 +62,7 @@ function mountUpdates(api) {
     const busy = downloading || phase === 'installing';
     const ask = phase === 'available' && prompt && !pending;
     if (ask) {
-      question.textContent = release + ' sürümüne geçmek ister misin?';
+      question.textContent = t('{release} sürümüne geçmek ister misin?', { release });
       if (!dialog.open) {
         dialog.setAttribute('aria-modal', 'true');
         dialog.showModal();
@@ -65,10 +76,10 @@ function mountUpdates(api) {
 
     bar.hidden = phase === 'idle' || ask;
     if (bar.hidden) return;
-    let message = release + ' kullanıma hazır.';
-    if (downloading) message = release + ' indiriliyor…';
-    else if (phase === 'installing') message = release + ' kuruluyor. Turkcord yeniden başlatılacak…';
-    else if (phase === 'error') message = error || 'Güncelleme tamamlanamadı. Lütfen tekrar dene.';
+    let message = t('{release} kullanıma hazır.', { release });
+    if (downloading) message = t('{release} indiriliyor…', { release });
+    else if (phase === 'installing') message = t('{release} kuruluyor. Turkcord yeniden başlatılacak…', { release });
+    else if (phase === 'error') message = error ? t(error) : t('Güncelleme tamamlanamadı. Lütfen tekrar dene.');
     if (status.textContent !== message) {
       status.textContent = message;
       status.title = message;
@@ -81,7 +92,7 @@ function mountUpdates(api) {
     if (value === null) progress.removeAttribute('value');
     else {
       progress.value = value;
-      percent.textContent = '%' + value;
+      percent.textContent = new Intl.NumberFormat(getLanguage(), { style: 'percent' }).format(value / 100);
     }
     install.hidden = busy;
     install.disabled = pending;
@@ -105,7 +116,7 @@ function mountUpdates(api) {
           ...state,
           phase: 'error',
           prompt: false,
-          error: 'İşlem tamamlanamadı. Lütfen tekrar dene.',
+          error: msg('İşlem tamamlanamadı. Lütfen tekrar dene.'),
         };
       }
     } finally {

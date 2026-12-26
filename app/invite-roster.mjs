@@ -1,3 +1,4 @@
+import { getLanguage } from './i18n.js';
 import { serverCan } from './server-policy.js';
 
 export function invitePermission(room) {
@@ -109,6 +110,7 @@ export function currentInviteGrant(state, snapshot, source, actor, endpoint) {
 export function matchesInvite(item, query) {
   const term = query.trim().replace(/^@/, '');
   return (
+    item.name.toLocaleLowerCase(getLanguage()).includes(term.toLocaleLowerCase(getLanguage())) ||
     item.name.toLocaleLowerCase('tr').includes(term.toLocaleLowerCase('tr')) ||
     Boolean(item.username?.toLowerCase().includes(term.toLowerCase()))
   );

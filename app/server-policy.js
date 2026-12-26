@@ -1,14 +1,15 @@
+import { t, msg } from './i18n.js';
 import { permits } from './peer-rights.mjs';
 export const serverPermissions = Object.freeze({
-  view: 'Kanalları Görüntüle',
-  send: 'Mesaj Gönder',
-  react: 'Tepki Ekle',
-  connect: 'Bağlan',
-  speak: 'Konuş',
-  stream: 'Video',
-  manageChannels: 'Kanalları Yönet',
-  manageMessages: 'Mesajları Yönet',
-  moderate: 'Üyeleri Yönet',
+  view: msg('Kanalları Görüntüle'),
+  send: msg('Mesaj Gönder'),
+  react: msg('Tepki Ekle'),
+  connect: msg('Bağlan'),
+  speak: msg('Konuş'),
+  stream: msg('Video'),
+  manageChannels: msg('Kanalları Yönet'),
+  manageMessages: msg('Mesajları Yönet'),
+  moderate: msg('Üyeleri Yönet'),
 });
 const baseline = { view: true, send: true, react: true, connect: true, speak: true, stream: true };
 export function memberRoles(server, actor) {
@@ -61,9 +62,9 @@ export function serverCan(server, actor, permission, channelId, now = Date.now()
 }
 
 export function assignRole(server, member, selection) {
-  if (!server.members.includes(member)) throw Error('Üye bu sunucuda bulunamadı.');
+  if (!server.members.includes(member)) throw Error(t('Üye bu sunucuda bulunamadı.'));
   const ids = [...new Set(Array.isArray(selection) ? selection : selection ? [selection] : [])];
-  if (ids.some((id) => !server.roles.some((role) => role.id === id))) throw Error('Rol bulunamadı.');
+  if (ids.some((id) => !server.roles.some((role) => role.id === id))) throw Error(t('Rol bulunamadı.'));
   server.assignments ??= {};
   if (ids.length) server.assignments[member] = ids.length === 1 ? ids[0] : ids;
   else delete server.assignments[member];
@@ -103,7 +104,7 @@ export function canModerateVoice(server, member) {
 }
 export function moderateVoice(server, member, restriction, enabled) {
   if (!canModerateVoice(server, member) || !['muted', 'deafened'].includes(restriction))
-    throw Error('Bu katılımcının ses izinlerini yönetemezsin.');
+    throw Error(t('Bu katılımcının ses izinlerini yönetemezsin.'));
   const prior = server.voiceModeration?.[member] || {};
   const value = { ...prior, [restriction]: Boolean(enabled) };
   server.voiceModeration ??= {};
@@ -122,14 +123,14 @@ export function moderateVoice(server, member, restriction, enabled) {
   );
 }
 export function moderateMember(server, member, action, minutes = 10, now = Date.now()) {
-  if (member === (server.owner || 'me')) throw Error('Sunucu sahibine bu işlem uygulanamaz.');
+  if (member === (server.owner || 'me')) throw Error(t('Sunucu sahibine bu işlem uygulanamaz.'));
   if (action === 'unban') {
-    if (!server.bans?.includes(member)) throw Error('Etkin yasak bulunamadı.');
+    if (!server.bans?.includes(member)) throw Error(t('Etkin yasak bulunamadı.'));
     server.bans = server.bans.filter((id) => id !== member);
   } else {
-    if (!server.members.includes(member)) throw Error('Üye bu sunucuda bulunamadı.');
+    if (!server.members.includes(member)) throw Error(t('Üye bu sunucuda bulunamadı.'));
     if (action === 'timeout') {
-      if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 40320) throw Error('Geçerli bir süre seç.');
+      if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 40320) throw Error(t('Geçerli bir süre seç.'));
       (server.timeouts ??= {})[member] = now + minutes * 60000;
     } else if (action === 'untimeout') {
       if (server.timeouts) delete server.timeouts[member];
@@ -139,15 +140,15 @@ export function moderateMember(server, member, action, minutes = 10, now = Date.
       if (server.timeouts) delete server.timeouts[member];
       if (server.voiceModeration) delete server.voiceModeration[member];
       if (action === 'ban') server.bans = [...new Set([...(server.bans || []), member])];
-    } else throw Error('Bilinmeyen moderasyon işlemi.');
+    } else throw Error(t('Bilinmeyen moderasyon işlemi.'));
   }
   recordAudit(server, action, member, now);
 }
 
 export function joinServer(state, serverId, person, now = Date.now()) {
   const server = state.serverInfo[serverId];
-  if (!server || !Object.hasOwn(state.people, person)) throw Error('Sunucu veya kullanıcı bulunamadı.');
-  if (server.bans?.includes(person)) throw Error('Bu kullanıcı sunucuda yasaklı.');
+  if (!server || !Object.hasOwn(state.people, person)) throw Error(t('Sunucu veya kullanıcı bulunamadı.'));
+  if (server.bans?.includes(person)) throw Error(t('Bu kullanıcı sunucuda yasaklı.'));
   if (server.members.includes(person)) return false;
   server.members.push(person);
   const welcome = server.welcome;
@@ -178,9 +179,9 @@ export function joinServer(state, serverId, person, now = Date.now()) {
   return true;
 }
 export function createLocalInvite(server, { minutes = 1440, maxUses = 0 } = {}, now = Date.now()) {
-  if (server.invitesPaused) throw Error('Davetler duraklatıldı.');
+  if (server.invitesPaused) throw Error(t('Davetler duraklatıldı.'));
   if (!Number.isFinite(minutes) || minutes < 0 || !Number.isInteger(maxUses) || maxUses < 0)
-    throw Error('Davet seçenekleri geçersiz.');
+    throw Error(t('Davet seçenekleri geçersiz.'));
   const invite = {
     id: crypto.randomUUID().replaceAll('-', ''),
     expires: minutes ? now + minutes * 60000 : 0,
@@ -201,7 +202,7 @@ export function redeemLocalInvite(state, serverId, person, code, now = Date.now(
     (invite.expires && invite.expires <= now) ||
     (invite.maxUses && invite.uses >= invite.maxUses)
   )
-    throw Error('Bu davet artık kullanılamıyor.');
+    throw Error(t('Bu davet artık kullanılamıyor.'));
   if (joinServer(state, serverId, person, now)) invite.uses++;
 }
 

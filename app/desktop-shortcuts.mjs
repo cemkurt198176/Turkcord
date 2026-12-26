@@ -1,38 +1,39 @@
+import { msg } from './locale-format.mjs';
 export const customActions = Object.freeze({
-  mute: 'Sessize al',
-  deafen: 'Sağırlaştır',
-  quick: 'Hızlı Geçiş',
-  settings: 'Kullanıcı Ayarları',
-  call: 'Sesli Arama Başlat',
-  resume: 'Etkin ses kanalına dön',
-  server: 'Sunucu Oluştur veya Katıl',
-  group: 'Yeni Grup Mesajı',
-  pins: 'Sabitlenen Mesajlar',
-  members: 'Üye Listesini Göster',
-  mentions: 'Bahsetmeler',
-  upload: 'Dosya Ekle',
+  mute: msg('Sessize al'),
+  deafen: msg('Sağırlaştır'),
+  quick: msg('Hızlı Geçiş'),
+  settings: msg('Kullanıcı Ayarları'),
+  call: msg('Sesli Arama Başlat'),
+  resume: msg('Etkin ses kanalına dön'),
+  server: msg('Sunucu Oluştur veya Katıl'),
+  group: msg('Yeni Grup Mesajı'),
+  pins: msg('Sabitlenen Mesajlar'),
+  members: msg('Üye Listesini Göster'),
+  mentions: msg('Bahsetmeler'),
+  upload: msg('Dosya Ekle'),
 });
 export const defaultShortcuts = Object.freeze([
-  ['Control+Comma', 'settings', 'Kullanıcı Ayarları'],
-  ['Control+KeyK', 'quick', 'Hızlı Geçiş'],
-  ['Control+Shift+KeyM', 'mute', 'Mikrofonu aç / kapat'],
-  ['Control+Shift+KeyD', 'deafen', 'Sağırlaştır / dinle'],
-  ['Control+Shift+KeyN', 'server', 'Sunucu Oluştur veya Katıl'],
-  ['Control+Shift+KeyT', 'group', 'Yeni Grup Mesajı'],
-  ['Control+BracketLeft', 'call', 'Sesli Arama Başlat'],
-  ['Control+Alt+KeyA', 'resume', 'Etkin ses kanalına dön'],
-  ['Control+KeyP', 'pins', 'Sabitlenen Mesajlar'],
-  ['Control+KeyU', 'members', 'Üye Listesini Göster'],
-  ['Control+KeyI', 'mentions', 'Bahsetmeler'],
-  ['Control+Shift+KeyU', 'upload', 'Dosya Ekle'],
-  ['Alt+ArrowLeft', 'back', 'Geri'],
-  ['Alt+ArrowRight', 'forward', 'İleri'],
-  ['Alt+ArrowUp', 'channelUp', 'Önceki kanala geç'],
-  ['Alt+ArrowDown', 'channelDown', 'Sonraki kanala geç'],
-  ['Control+Alt+ArrowUp', 'serverUp', 'Önceki sunucuya geç'],
-  ['Control+Alt+ArrowDown', 'serverDown', 'Sonraki sunucuya geç'],
-  ['Control+Slash', 'help', 'Klavye Kısayolları'],
-  ['Control+Shift+KeyH', 'help', 'Yardım'],
+  ['Control+Comma', 'settings', msg('Kullanıcı Ayarları')],
+  ['Control+KeyK', 'quick', msg('Hızlı Geçiş')],
+  ['Control+Shift+KeyM', 'mute', msg('Mikrofonu aç / kapat')],
+  ['Control+Shift+KeyD', 'deafen', msg('Sağırlaştır / dinle')],
+  ['Control+Shift+KeyN', 'server', msg('Sunucu Oluştur veya Katıl')],
+  ['Control+Shift+KeyT', 'group', msg('Yeni Grup Mesajı')],
+  ['Control+BracketLeft', 'call', msg('Sesli Arama Başlat')],
+  ['Control+Alt+KeyA', 'resume', msg('Etkin ses kanalına dön')],
+  ['Control+KeyP', 'pins', msg('Sabitlenen Mesajlar')],
+  ['Control+KeyU', 'members', msg('Üye Listesini Göster')],
+  ['Control+KeyI', 'mentions', msg('Bahsetmeler')],
+  ['Control+Shift+KeyU', 'upload', msg('Dosya Ekle')],
+  ['Alt+ArrowLeft', 'back', msg('Geri')],
+  ['Alt+ArrowRight', 'forward', msg('İleri')],
+  ['Alt+ArrowUp', 'channelUp', msg('Önceki kanala geç')],
+  ['Alt+ArrowDown', 'channelDown', msg('Sonraki kanala geç')],
+  ['Control+Alt+ArrowUp', 'serverUp', msg('Önceki sunucuya geç')],
+  ['Control+Alt+ArrowDown', 'serverDown', msg('Sonraki sunucuya geç')],
+  ['Control+Slash', 'help', msg('Klavye Kısayolları')],
+  ['Control+Shift+KeyH', 'help', msg('Yardım')],
 ]);
 const modifiers = ['Control', 'Alt', 'Shift', 'Meta'];
 const validCode =
@@ -107,15 +108,15 @@ export function floatingShortcutAllowed(chord) {
 }
 export function floatingShortcutConflict(chord, media = {}, prefs = {}) {
   if (!floatingShortcutAllowed(chord))
-    return 'F1–F12 veya Ctrl ya da Alt ile birlikte bir harf veya rakam seç.';
+    return msg('F1–F12 veya Ctrl ya da Alt ile birlikte bir harf veya rakam seç.');
   const key = normalizeChord(chord);
   if (media.pushToTalk && normalizeChord(media.shortcut) === key)
-    return 'Bu tuş Bas-Konuş için kullanılıyor.';
+    return msg('Bu tuş Bas-Konuş için kullanılıyor.');
   if (
     defaultShortcuts.some(([combo]) => combo === key) ||
     customBindings(prefs).some((b) => b.enabled && b.key === key)
   )
-    return 'Bu kısayol başka bir işleme atanmış.';
+    return msg('Bu kısayol başka bir işleme atanmış.');
   return '';
 }
 export function floatingAccelerator(chord) {

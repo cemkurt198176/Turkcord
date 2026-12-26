@@ -1,3 +1,4 @@
+import { msg, t } from './i18n.js';
 const paths = {
   copy: 'M8 8h12v13H8z M5 16H3V3h12v2',
   friends:
@@ -59,10 +60,10 @@ export function icon(name, size = 20) {
   );
 }
 export const statuses = {
-  online: 'Çevrim içi',
-  idle: 'Boşta',
-  dnd: 'Rahatsız Etmeyin',
-  offline: 'Çevrim dışı',
+  online: msg('Çevrim içi'),
+  idle: msg('Boşta'),
+  dnd: msg('Rahatsız Etmeyin'),
+  offline: msg('Çevrim dışı'),
 };
 export function avatar(person, size = 36, status = true) {
   const color = /^#[0-9a-f]{6}$/i.test(person?.color) ? person.color : '#616c8c';
@@ -94,33 +95,33 @@ export function avatar(person, size = 36, status = true) {
     '</span>'
   );
 }
-const stickerLabels = { moon: 'İyi geceler', sprout: 'Merhaba', spark: 'Harika!', wave: 'Selam!' };
+const stickerLabels = { moon: msg('İyi geceler'), sprout: msg('Merhaba'), spark: msg('Harika!'), wave: msg('Selam!') };
 
 export function sticker(code) {
   const id = Object.hasOwn(stickerLabels, code) ? code : 'wave';
-  const label = stickerLabels[id];
+  const label = t(stickerLabels[id]);
   return `<span role="img" class="sh-sticker sh-sticker-${id}" aria-label="${label}"><i aria-hidden="true"></i><b aria-hidden="true">${label}</b></span>`;
 }
 
 // Row order matches the 4 × 4 sheet. Only the Unicode value crosses the wire.
 const reactions = new Map(
   [
-    ['👋', 'El salla'],
-    ['✨', 'Parıltı'],
-    ['❤️', 'Kırmızı kalp'],
-    ['👍', 'Beğendim'],
-    ['🎉', 'Kutlama'],
-    ['🌿', 'Yaprak'],
-    ['😂', 'Gülmekten ağlıyorum'],
-    ['👏', 'Alkış'],
-    ['🎮', 'Oyun'],
-    ['💙', 'Mavi kalp'],
-    ['🤔', 'Düşünüyorum'],
-    ['🔥', 'Alev'],
-    ['🌙', 'Hilal'],
-    ['🎧', 'Kulaklık'],
-    ['🐈', 'Kedi'],
-    ['👀', 'Gözler'],
+    ['👋', msg('El salla')],
+    ['✨', msg('Parıltı')],
+    ['❤️', msg('Kırmızı kalp')],
+    ['👍', msg('Beğendim')],
+    ['🎉', msg('Kutlama')],
+    ['🌿', msg('Yaprak')],
+    ['😂', msg('Gülmekten ağlıyorum')],
+    ['👏', msg('Alkış')],
+    ['🎮', msg('Oyun')],
+    ['💙', msg('Mavi kalp')],
+    ['🤔', msg('Düşünüyorum')],
+    ['🔥', msg('Alev')],
+    ['🌙', msg('Hilal')],
+    ['🎧', msg('Kulaklık')],
+    ['🐈', msg('Kedi')],
+    ['👀', msg('Gözler')],
   ].map(([value, label], index) => [
     value,
     { label, x: ((index % 4) * 100) / 3, y: (Math.floor(index / 4) * 100) / 3 },
@@ -132,5 +133,5 @@ export const reactionGlyphs = Array.from(reactions.keys());
 export function reactionArt(value) {
   const art = reactions.get(value === '❤' ? '❤️' : value);
   if (!art) return x(value);
-  return `<span class="sh-reaction-art" role="img" aria-label="${art.label}" title="${art.label}" style="background-position:${art.x}% ${art.y}%"><span aria-hidden="true">${value}</span></span>`;
+  return `<span class="sh-reaction-art" role="img" aria-label="${x(t(art.label))}" title="${x(t(art.label))}" style="background-position:${art.x}% ${art.y}%"><span aria-hidden="true">${value}</span></span>`;
 }

@@ -19,6 +19,13 @@ sharedTexture?.setSharedTextureReceiver(async ({ importedSharedTexture: texture 
 contextBridge.exposeInMainWorld(
   'desktop',
   Object.freeze({
+    language: () => ipcRenderer.sendSync('desktop-language-read'),
+    setLanguage: (code) => ipcRenderer.invoke('desktop-language-set', code),
+    onLanguage: (callback) => {
+      const listener = (_event, code) => callback(code);
+      ipcRenderer.on('desktop-language-changed', listener);
+      return () => ipcRenderer.off('desktop-language-changed', listener);
+    },
     updates: Object.freeze({
       get: () => ipcRenderer.invoke('update-get'),
       later: () => ipcRenderer.invoke('update-later'),

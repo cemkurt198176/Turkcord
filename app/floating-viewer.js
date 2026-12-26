@@ -1,3 +1,6 @@
+import { percentLabel } from './media-units.js';
+import { callLabel, watchCallLanguage } from './call-window-language.js';
+import { t } from './i18n.js';
 // Coordinates native window geometry and media tiles. Layout, visibility and
 // pins are local preferences and never change another participant’s stream.
 
@@ -113,20 +116,19 @@ function initialGridSize(record, area) {
 function node(doc, tag, cls = '', text) {
   const el = doc.createElement(tag);
   if (cls) el.className = cls;
-  if (text !== undefined) el.textContent = text;
+  if (text !== undefined) callLabel(el, 'text', text);
   return el;
 }
 function button(doc, label, action, icon, fn) {
   const el = node(doc, 'button', 'float-button');
   el.type = 'button';
-  el.title = label;
-  el.setAttribute('aria-label', label);
+  callLabel(el, 'label', label);
   el.dataset.floatAction = action;
   if (icon) {
     const span = node(doc, 'span', 'float-icon');
     span.style.setProperty('--icon', "url('icons/" + icon + ".svg')");
     el.append(span);
-  } else el.textContent = label;
+  } else callLabel(el, 'text', label);
   if (action === 'close') {
     let pressed = false;
     el.addEventListener('pointerdown', (event) => {
@@ -256,7 +258,10 @@ export function createFloatingViewer({
     if (record.closed || !capable()) return null;
     return window.desktop.floatingWindow({ name: record.name, action, ...extra });
   };
-  const warn = (err) => notice(err?.message || 'Küçük pencere kullanılamadı.');
+  const warn = (error) => {
+    const reason = error?.message?.replace(/^Error invoking remote method 'floating-window': (?:Error: )?/, '');
+    notice(reason ? t(reason) : t('Küçük pencere kullanılamadı.'));
+  };
 
   function rememberBounds(record, bounds) {
     if (!validBounds(bounds)) return;
@@ -404,9 +409,7 @@ export function createFloatingViewer({
     const layoutButton = bar.querySelector('[data-float-action=layout]'),
       reduced = !['wide', 'compact'].includes(density);
     if (layoutButton) {
-      const label = reduced ? 'Küçük Pencere Seçenekleri' : 'Izgara Düzeni';
-      layoutButton.title = label;
-      layoutButton.setAttribute('aria-label', label);
+      callLabel(layoutButton, 'label', () => reduced ? t('Küçük Pencere Seçenekleri') : t('Izgara Düzeni'));
       layoutButton.firstElementChild?.style.setProperty(
         '--icon',
         "url('icons/" + (reduced ? 'ellipsis' : 'panels-top-left') + ".svg')"
@@ -517,7 +520,7 @@ export function createFloatingViewer({
       'popup,width=740,height=450'
     );
     if (!child) {
-      notice('Küçük arama penceresi açılamadı.');
+      notice(t('Küçük arama penceresi açılamadı.'));
       return null;
     }
     const record = {
@@ -557,6 +560,7 @@ export function createFloatingViewer({
       void (async () => {
         record.root = root;
         record.doc = child.document;
+        watchCallLanguage(record.doc);
         installButtonSounds(record.doc);
         followWindowMotion(record.doc);
         root.dataset.mode = mode === 'grid' ? 'grid' : 'tile';
@@ -711,7 +715,7 @@ export function createFloatingViewer({
       loaded();
       if (!started && !record.closed) {
         if (++checks >= 100) {
-          notice('Küçük pencere yüklenemedi.');
+          notice(t('Küçük pencere yüklenemedi.'));
           dispose(record);
           return;
         }
@@ -781,7 +785,7 @@ export function createFloatingViewer({
   function open(key) {
     if (!isActive() || !capable()) return;
     if (!prefs.viewerEnabled) {
-      notice('Kayan pencereyi görüntü seçeneklerinden aktifleştir.');
+      notice(t('Kayan pencereyi görüntü seçeneklerinden aktifleştir.'));
       return;
     }
     if (typeof key === 'string' && sourceFor(key)) {
@@ -795,11 +799,11 @@ export function createFloatingViewer({
   function detach(key) {
     if (!isActive() || !capable() || !sourceFor(key)) return;
     if (!prefs.viewerEnabled) {
-      notice('Kayan pencereyi görüntü seçeneklerinden aktifleştir.');
+      notice(t('Kayan pencereyi görüntü seçeneklerinden aktifleştir.'));
       return;
     }
     if (pinned(key)) {
-      notice('Önce görüntünün sabitlemesini kaldır.');
+      notice(t('Önce görüntünün sabitlemesini kaldır.'));
       return;
     }
     hiddenFeeds.delete(key);
@@ -935,12 +939,11 @@ export function createFloatingViewer({
     const active = whiteboardActive();
     if (el.disabled !== !available) el.disabled = !available;
     if (el.getAttribute('aria-pressed') === String(active)) return;
-    el.title = active ? 'Beyaz Tahtayı Kapat' : 'Beyaz Tahtayı Aç';
-    el.setAttribute('aria-label', el.title);
+    callLabel(el, 'label', () => active ? t('Beyaz Tahtayı Kapat') : t('Beyaz Tahtayı Aç'));
     activeButton(el, active);
   }
   function boardButton(doc) {
-    const el = button(doc, 'Beyaz Tahtayı Aç', 'whiteboard', 'pencil', (event) => {
+    const el = button(doc, () => t('Beyaz Tahtayı Aç'), 'whiteboard', 'pencil', (event) => {
       event.stopPropagation();
       if (
         controlsState().canManageBoard !== false &&
@@ -1071,13 +1074,12 @@ export function createFloatingViewer({
   function refreshBrushButton(el) {
     const expanded = brushExpanded();
     if (el.getAttribute('aria-expanded') === String(expanded)) return;
-    el.title = expanded ? 'Fırçaları Küçült' : 'Fırçaları Aç';
-    el.setAttribute('aria-label', el.title);
+    callLabel(el, 'label', () => expanded ? t('Fırçaları Küçült') : t('Fırçaları Aç'));
     el.setAttribute('aria-expanded', String(expanded));
     activeButton(el, expanded);
   }
   function brushButton(doc) {
-    const el = button(doc, 'Fırçaları Aç', 'brushes', 'palette', async () => {
+    const el = button(doc, () => t('Fırçaları Aç'), 'brushes', 'palette', async () => {
       const rect = el.getBoundingClientRect(),
         win = doc.defaultView;
       floatingBoardKey = whiteboardActive() ? 'self:screen' : (remotePanel?.key ?? null);
@@ -1218,7 +1220,7 @@ export function createFloatingViewer({
         close();
         const menu = node(doc, 'div', 'float-feed-menu');
         menu.setAttribute('role', 'menu');
-        menu.setAttribute('aria-label', 'Görüntü seçenekleri');
+        callLabel(menu, 'aria-label', () => t('Görüntü seçenekleri'));
         function command(feed, action, label, run) {
           const row = node(doc, 'button', '', label);
           row.type = 'button';
@@ -1235,21 +1237,21 @@ export function createFloatingViewer({
           command(
             item,
             item.watching ? 'stop-watching' : 'watch-stream',
-            item.watching ? 'Yayını izlemeyi bırak' : 'Yayını izle',
+            item.watching ? t('Yayını izlemeyi bırak') : t('Yayını izle'),
             (key) => sourceFor(key)?.setWatching?.(!item.watching)
           );
         if (item)
           command(
             item,
             'hide-feed',
-            item.lane === 'screen' ? 'Ekran paylaşımını gizle' : 'Kamerayı gizle',
+            item.lane === 'screen' ? t('Ekran paylaşımını gizle') : t('Kamerayı gizle'),
             hideFeed
           );
         // Also offer restores on occupied tiles. An automatic layout can be
         // completely full after the remaining cameras expand to fill the gap.
         for (const feed of hidden) {
-          const label = feed.lane === 'screen' ? feed.name : feed.name + ' · Kamera';
-          command(feed, 'restore-feed', 'Geri getir · ' + label, restoreFeed);
+          const label = feed.lane === 'screen' ? feed.name : feed.name + ' · ' + t('Kamera');
+          command(feed, 'restore-feed', t("Geri getir · {name}", { name: label }), restoreFeed);
         }
         menu.onkeydown = (e) => {
           if (e.key === 'Escape' || e.key === 'Tab') {
@@ -1284,22 +1286,22 @@ export function createFloatingViewer({
     head.append(label);
     tile.append(content, head);
     const data = { tile, content, head, label, item: null, detached: detachedTile };
-    const pin = button(doc, 'Görüntüyü Sabitle', 'tile-pin', 'pin', () => {
+    const pin = button(doc, () => t('Görüntüyü Sabitle'), 'tile-pin', 'pin', () => {
       togglePin(data, record);
       layout(record);
     });
     data.pin = pin;
     head.append(pin);
     if (!detachedTile) {
-      const pop = button(doc, 'Ayrı Pencereye Taşı', 'detach', 'external-link', () => detach(item.key));
+      const pop = button(doc, () => t('Ayrı Pencereye Taşı'), 'detach', 'external-link', () => detach(item.key));
       head.append(pop);
       data.pop = pop;
       setupGridLift(record, item.key, data);
     } else {
-      data.pop = button(doc, 'Izgaraya Yerleştir', 'reattach', 'panels-top-left', () => reattach(record));
+      data.pop = button(doc, () => t('Izgaraya Yerleştir'), 'reattach', 'panels-top-left', () => reattach(record));
       head.append(
         data.pop,
-        button(doc, 'Kapat', 'close', 'x', () => {
+        button(doc, () => t('Kapat'), 'close', 'x', () => {
           dispose(record);
           update();
         })
@@ -1331,8 +1333,7 @@ export function createFloatingViewer({
     if (entry.tile.dataset.pinned !== String(locked)) {
       entry.tile.dataset.pinned = String(locked);
       activeButton(entry.pin, locked);
-      entry.pin.title = locked ? 'Sabitlemeyi Kaldır' : 'Görüntüyü Sabitle';
-      entry.pin.setAttribute('aria-label', entry.pin.title);
+      callLabel(entry.pin, 'label', () => locked ? t('Sabitlemeyi Kaldır') : t('Görüntüyü Sabitle'));
       if (entry.pop) entry.pop.disabled = locked;
     }
     entry.item = item;
@@ -1578,7 +1579,7 @@ export function createFloatingViewer({
         body.append(empty);
       }
       const hidden = sources().some((item) => hiddenFeeds.has(item.key));
-      const message = hidden ? 'Gizlenen görüntüleri geri getirmek için sağ tıkla' : 'Görüntü bekleniyor';
+      const message = hidden ? t('Gizlenen görüntüleri geri getirmek için sağ tıkla') : t('Görüntü bekleniyor');
       if (empty.textContent !== message) empty.textContent = message;
     } else body.querySelector('.float-no-video')?.remove();
     updateBoardControls(record);
@@ -1613,7 +1614,7 @@ export function createFloatingViewer({
   }
   function addTransparency(record, container) {
     const doc = record.doc;
-    const control = button(doc, 'Çubuk saydamlığı', 'transparency', null, () => {
+    const control = button(doc, () => t('Çubuk saydamlığı'), 'transparency', null, () => {
       slider.hidden = false;
       input.value = String(prefs.transparency);
       updateLabel();
@@ -1626,16 +1627,15 @@ export function createFloatingViewer({
     input.type = 'range';
     input.min = '0';
     input.max = '100';
-    input.setAttribute('aria-label', 'Boştayken çubuk saydamlığı');
+    callLabel(input, 'aria-label', () => t('Boştayken çubuk saydamlığı'));
     slider.hidden = true;
     slider.append(input, amount);
     const updateLabel = () => {
-      const percentage = '%' + prefs.transparency;
-      amount.textContent = percentage;
-      input.setAttribute('aria-valuetext', percentage);
+      const percentage = () => percentLabel(prefs.transparency / 100);
+      callLabel(amount, 'text', percentage);
+      callLabel(input, 'aria-valuetext', percentage);
       for (const button of record.root.querySelectorAll('[data-float-action=transparency]')) {
-        button.title = 'Çubuk saydamlığı · ' + percentage;
-        button.setAttribute('aria-label', button.title);
+        callLabel(button, 'label', () => t("Çubuk saydamlığı · {percent}", { percent: percentage() }));
       }
     };
     input.oninput = () => {
@@ -1655,8 +1655,7 @@ export function createFloatingViewer({
       }
     };
     container.append(control, slider);
-    control.title = 'Çubuk saydamlığı · %' + prefs.transparency;
-    control.setAttribute('aria-label', control.title);
+    callLabel(control, 'label', () => t("Çubuk saydamlığı · {percent}", { percent: percentLabel(prefs.transparency / 100) }));
   }
   function watchBar(record, element, mode) {
     const reveal = () => {
@@ -1697,25 +1696,25 @@ export function createFloatingViewer({
     const bar = node(doc, 'header', 'float-bar'),
       grip = node(doc, 'div', 'float-window-grip'),
       mark = node(doc, 'span', 'float-brand-mark');
-    grip.title = 'Pencereyi taşı';
+    callLabel(grip, 'title', () => t('Pencereyi taşı'));
     grip.append(mark, node(doc, 'span', 'float-window-title', 'Turkcord'));
     bar.append(grip);
-    const choose = button(doc, 'Izgara Düzeni', 'layout', 'panels-top-left', () => toggleEditor(record));
-    const lock = button(doc, 'Konumu Sabitle', 'grid-lock', 'pin', () => {
+    const choose = button(doc, () => t('Izgara Düzeni'), 'layout', 'panels-top-left', () => toggleEditor(record));
+    const lock = button(doc, () => t('Konumu Sabitle'), 'grid-lock', 'pin', () => {
       prefs.gridLocked = !prefs.gridLocked;
       save();
       refreshWindowLock(record);
     });
     record.lockButton = lock;
-    const back = button(doc, 'Aramaya Dön', 'return', 'monitor', returnToCall);
+    const back = button(doc, () => t('Aramaya Dön'), 'return', 'monitor', returnToCall);
     const collapse = button(
       doc,
-      'Görünümü Küçült',
+      () => t('Görünümü Küçült'),
       'collapse',
       'chevron-down',
       () => void collapseGrid(record)
     );
-    const closeButton = button(doc, 'Kapat', 'close', 'x', () => userCloseGrid());
+    const closeButton = button(doc, () => t('Kapat'), 'close', 'x', () => userCloseGrid());
     record.board = boardButton(doc);
     record.brushes = brushButton(doc);
     bar.append(record.board, record.brushes, choose, lock, back);
@@ -1755,7 +1754,7 @@ export function createFloatingViewer({
         handle = node(record.doc, 'div', 'float-resize-handle');
         handle.dataset.resizeDirection = direction;
         handle.setAttribute('role', 'separator');
-        handle.setAttribute('aria-label', 'Pencereyi yeniden boyutlandır');
+        callLabel(handle, 'aria-label', () => t('Pencereyi yeniden boyutlandır'));
         setupResize(handle, record, record.mode === 'grid' ? MIN_GRID : MIN_TILE, direction);
         record.root.append(handle);
         record.resizeHandles.set(key, handle);
@@ -1785,8 +1784,7 @@ export function createFloatingViewer({
     for (const handle of record.resizeHandles?.values() || []) handle.hidden = locked;
     if (record.lockButton?.isConnected) {
       activeButton(record.lockButton, locked);
-      record.lockButton.title = locked ? 'Konum Sabitlemesini Kaldır' : 'Konumu Sabitle';
-      record.lockButton.setAttribute('aria-label', record.lockButton.title);
+      callLabel(record.lockButton, 'label', () => locked ? t('Konum Sabitlemesini Kaldır') : t('Konumu Sabitle'));
     }
   }
   function layoutDetachedBrush(record) {
@@ -1799,7 +1797,7 @@ export function createFloatingViewer({
     root.className = 'float-root float-brush-detached';
     root.dataset.mode = 'brushes';
     record.tile = brushButton(doc);
-    const dock = button(doc, 'Kapat ve üst çubuğa geri koy', 'reattach', 'x', () => reattach(record));
+    const dock = button(doc, () => t('Kapat ve üst çubuğa geri koy'), 'reattach', 'x', () => reattach(record));
     root.append(record.tile, dock);
     setupMoveGrip(record.tile, record, true);
     syncBrushDock();
@@ -1833,7 +1831,7 @@ export function createFloatingViewer({
   }
   function reattach(record, event) {
     if (positionLocked(record)) {
-      notice('Önce görüntünün sabitlemesini kaldır.');
+      notice(t('Önce görüntünün sabitlemesini kaldır.'));
       return;
     }
     const key = record.key;
@@ -1861,7 +1859,7 @@ export function createFloatingViewer({
       const next = returnFeedOrder(key, grid.assignment, order, prefs.anchors, target);
       if (!next) {
         notice(
-          'Izgarada boş veya sabitlenmemiş hücre yok. Izgarayı genişlet veya bir görüntünün sabitlemesini kaldır.'
+          t('Izgarada boş veya sabitlenmemiş hücre yok. Izgarayı genişlet veya bir görüntünün sabitlemesini kaldır.')
         );
         return;
       }
@@ -1887,14 +1885,14 @@ export function createFloatingViewer({
     if (!record.dockControls) {
       const controls = node(doc, 'div', 'float-dock-controls');
       const grip = node(doc, 'div', 'float-window-grip float-dock-grip');
-      grip.title = 'Küçük pencereyi taşı';
+      callLabel(grip, 'title', () => t('Küçük pencereyi taşı'));
       grip.append(node(doc, 'span', 'float-grip-lines'));
       record.dockBrush = brushButton(doc);
       controls.append(grip, record.dockBrush);
       addTransparency(record, controls);
       controls.append(
-        button(doc, 'Görünümü Genişlet', 'expand', 'chevron-down', () => void expandGrid(record)),
-        button(doc, 'Kapat', 'close', 'x', () => userCloseGrid())
+        button(doc, () => t('Görünümü Genişlet'), 'expand', 'chevron-down', () => void expandGrid(record)),
+        button(doc, () => t('Kapat'), 'close', 'x', () => userCloseGrid())
       );
       record.dockControls = controls;
       root.prepend(controls);
@@ -2350,22 +2348,22 @@ export function createFloatingViewer({
     record.shapeHash = '[]';
     const doc = record.doc,
       panel = node(doc, 'section', 'float-layout-panel');
-    panel.setAttribute('aria-label', 'Izgara düzeni');
+    callLabel(panel, 'aria-label', () => t('Izgara düzeni'));
     record.editor = panel;
     record.root.append(panel);
     const title = node(doc, 'header', 'float-layout-title');
     title.append(
-      node(doc, 'strong', '', 'Izgara Düzeni'),
-      button(doc, 'Düzeni Kapat', 'close-layout', 'x', () => closeEditor(record))
+      node(doc, 'strong', '', () => t('Izgara Düzeni')),
+      button(doc, () => t('Düzeni Kapat'), 'close-layout', 'x', () => closeEditor(record))
     );
     panel.append(title);
     const presetRow = node(doc, 'div', 'float-layout-presets');
     panel.append(presetRow);
     for (const [id, title] of PRESETS) {
-      const b = node(doc, 'button', 'float-preset', title);
+      const b = node(doc, 'button', 'float-preset', () => id === 'auto' ? t('Otomatik') : title);
       b.type = 'button';
       b.dataset.layoutPreset = id;
-      if (id === 'auto') b.title = 'Görüntü sayısını pencerenin boyutuna göre ayarla';
+      if (id === 'auto') callLabel(b, 'title', () => t('Görüntü sayısını pencerenin boyutuna göre ayarla'));
       b.classList.toggle('selected', prefs.preset === id);
       b.onclick = () => {
         prefs.preset = id;
@@ -2378,18 +2376,18 @@ export function createFloatingViewer({
     const hidden = eligible().filter((item) => record.tiles.get(item.key)?.tile.parentNode !== record.body);
     if (hidden.length) {
       const selected = node(doc, 'select', 'float-overflow-select');
-      const placeholder = node(doc, 'option', '', 'Gösterilecek görüntüyü seç');
+      const placeholder = node(doc, 'option', '', () => t('Gösterilecek görüntüyü seç'));
       placeholder.value = '';
       selected.append(placeholder);
       for (const item of hidden) {
-        const option = node(doc, 'option', '', item.name + (item.lane === 'screen' ? ' · Ekran' : ''));
+        const option = node(doc, 'option', '', () => item.name + (item.lane === 'screen' ? ' · ' + t('Ekran') : ''));
         option.value = item.key;
         selected.append(option);
       }
       selected.onchange = () => {
         if (!selected.value) return;
         if (pinned(selected.value)) {
-          notice('Bu görüntü başka bir hücreye sabitlenmiş. Izgarayı genişlet.');
+          notice(t('Bu görüntü başka bir hücreye sabitlenmiş. Izgarayı genişlet.'));
           return;
         }
         preferredFeed = selected.value;
@@ -2402,7 +2400,7 @@ export function createFloatingViewer({
     if (onToggleMute) {
       const mute = button(
         doc,
-        state.muted ? 'Susturmayı Kaldır' : 'Sustur',
+        () => state.muted ? t('Susturmayı Kaldır') : t('Sustur'),
         'mute',
         state.muted ? 'mic-off' : 'mic',
         () => {
@@ -2416,7 +2414,7 @@ export function createFloatingViewer({
     if (onToggleCamera) {
       const camera = button(
         doc,
-        state.camera ? 'Kamerayı Kapat' : 'Kamerayı Aç',
+        () => state.camera ? t('Kamerayı Kapat') : t('Kamerayı Aç'),
         'camera',
         state.camera ? 'video' : 'video-off',
         () => {
@@ -2428,7 +2426,7 @@ export function createFloatingViewer({
       tools.append(camera);
     }
 
-    if (onHangup) tools.append(button(doc, 'Bağlantıyı Kes', 'hangup', 'phone-off', () => onHangup()));
+    if (onHangup) tools.append(button(doc, () => t('Bağlantıyı Kes'), 'hangup', 'phone-off', () => onHangup()));
     if (tools.children.length) panel.append(tools);
   }
   function closeEditor(record) {
@@ -2448,7 +2446,7 @@ export function createFloatingViewer({
       editor = node(doc, 'section', 'float-pattern-editor');
     const canvas = node(doc, 'div', 'float-pattern-grid'),
       summary = node(doc, 'span', 'float-pattern-summary');
-    canvas.setAttribute('aria-label', 'Özel şekil');
+    callLabel(canvas, 'aria-label', () => t('Özel şekil'));
     canvas.setAttribute('role', 'group');
     // Keep saved anchors in editor coordinates. Only the occupied footprint
     // participates in sizing the actual window, even after reopening a layout.
@@ -2456,17 +2454,17 @@ export function createFloatingViewer({
     let selected = new Set(prefs.pattern?.cells),
       painting = null,
       lastCell = '';
-    const apply = node(doc, 'button', 'float-preset float-apply', 'Uygula');
+    const apply = node(doc, 'button', 'float-preset float-apply', () => t('Uygula'));
     apply.type = 'button';
     apply.dataset.floatAction = 'apply-layout';
-    const clear = node(doc, 'button', 'float-preset', 'Temizle');
+    const clear = node(doc, 'button', 'float-preset', () => t('Temizle'));
     clear.type = 'button';
     clear.dataset.floatAction = 'clear-layout';
     clear.onclick = () => {
       selected.clear();
       paint();
     };
-    const all = node(doc, 'button', 'float-preset', 'Tümü');
+    const all = node(doc, 'button', 'float-preset', () => t('Tümü'));
     all.type = 'button';
     all.onclick = () => {
       selected = new Set(cells);
@@ -2489,11 +2487,11 @@ export function createFloatingViewer({
       }
       apply.disabled = !selected.size;
       if (!selected.size) {
-        summary.textContent = 'Hücreleri seç veya sürükle';
+        callLabel(summary, 'text', () => t('Hücreleri seç veya sürükle'));
         return;
       }
       const { pattern } = occupiedPattern({ cells: [...selected] });
-      summary.textContent = pattern.columns + ' × ' + pattern.rows + ' · ' + selected.size + ' hücre';
+      callLabel(summary, 'text', () => t("{cols} × {rows} · {count} hücre", { cols: pattern.columns, rows: pattern.rows, count: selected.size }));
     }
     function select(key, active) {
       if (active === selected.has(key)) return;
@@ -2507,7 +2505,7 @@ export function createFloatingViewer({
       cell.type = 'button';
       cell.dataset.gridCell = key;
       const [x, y] = key.split(':').map(Number);
-      cell.setAttribute('aria-label', x + 1 + '. sütun ' + (y + 1) + '. satır');
+      callLabel(cell, 'aria-label', () => t("{col}. sütun, {row}. satır", { col: x + 1, row: y + 1 }));
       canvas.append(cell);
       // Keyboard and assistive clicks don't send the pointer-drag sequence.
       cell.onclick = (event) => {
@@ -2550,7 +2548,7 @@ export function createFloatingViewer({
       record.window.removeEventListener('blur', stop);
     }
     const footer = node(doc, 'footer', 'float-pattern-actions');
-    footer.append(node(doc, 'strong', '', 'Özel Şekil'), summary, clear, all, apply);
+    footer.append(node(doc, 'strong', '', () => t('Özel Şekil')), summary, clear, all, apply);
     editor.append(canvas, footer);
     panel.append(editor);
     paint();

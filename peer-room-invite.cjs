@@ -1,4 +1,5 @@
 'use strict';
+const { msg } = require('./app/locale-format.mjs');
 const { sign, verify } = require('node:crypto');
 const { deflateRawSync, inflateRawSync } = require('node:zlib');
 const sodium = require('./vendor/peer-mail/wrappers.cjs');
@@ -13,7 +14,7 @@ const TTL = 48 * 3600000,
   MAX_LINK = 360000;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const check = (ok, message) => {
-  if (!ok) throw Error(message || 'Davet bağlantısı geçersiz.');
+  if (!ok) throw Error(message || msg('Davet bağlantısı geçersiz.'));
 };
 const bytes = (value) => Buffer.from(JSON.stringify(value));
 
@@ -37,7 +38,7 @@ function grantPages(store, id, to) {
       continue;
     check(
       entry.bytes + 2 <= MAX_RAW,
-      'Kanal belgesi bağlantı sınırını aşıyor. Doğrudan davetin eşe ulaştığında kullanılabilir.'
+      msg('Kanal belgesi bağlantı sınırını aşıyor. Doğrudan davetin eşe ulaştığında kullanılabilir.')
     );
     if (page.length === MAX_DOCS || (page.length && size + entry.bytes + 1 > MAX_RAW)) {
       pages.push(page);
@@ -55,11 +56,11 @@ async function createInvite(store, { id, recipient, page = 0 } = {}, now = Date.
   const ledger = store.ledger;
   check(
     UUID.test(id) && endpoint(recipient) && ledger.trusted(recipient),
-    'Davet için onaylanmış bir arkadaş seç.'
+    msg('Davet için onaylanmış bir arkadaş seç.')
   );
   check(Number.isSafeInteger(page) && page >= 0);
   const pages = grantPages(store, id, recipient);
-  check(pages[page]?.length, 'Bu arkadaş için paylaşılabilir kanal yok.');
+  check(pages[page]?.length, msg('Bu arkadaş için paylaşılabilir kanal yok.'));
   const docs = pages[page].map(({ policy, signature }) => ({ policy, signature }));
   const raw = bytes(docs);
   check(raw.length <= MAX_RAW);
@@ -102,7 +103,7 @@ async function importInvite(store, link, now = Date.now()) {
     clear = sodium.crypto_box_seal_open(cipher, pub, secret);
     packet = JSON.parse(Buffer.from(clear.buffer, clear.byteOffset, clear.byteLength).toString('utf8'));
   } catch {
-    throw Error('Bu davet bu kimliğe ait değil veya bağlantı eksik.');
+    throw Error(msg('Bu davet bu kimliğe ait değil veya bağlantı eksik.'));
   } finally {
     seed.fill(0);
     if (pair) sodium.memzero(pair.privateKey);
@@ -125,7 +126,7 @@ async function importInvite(store, link, now = Date.now()) {
       UUID.test(id) &&
       ledger.trusted(owner) &&
       generation === ledger.generation(owner),
-    'Davet, güncel ve onaylanmış bir arkadaşlığa ait olmalı.'
+    msg('Davet, güncel ve onaylanmış bir arkadaşlığa ait olmalı.')
   );
   check(
     Number.isSafeInteger(issued) &&
@@ -134,7 +135,7 @@ async function importInvite(store, link, now = Date.now()) {
       Number.isSafeInteger(expires) &&
       expires - issued === TTL &&
       expires > now,
-    'Davetin süresi dolmuş veya cihaz saati yanlış.'
+    msg('Davetin süresi dolmuş veya cihaz saati yanlış.')
   );
   check(
     Number.isSafeInteger(choice) &&
@@ -149,7 +150,7 @@ async function importInvite(store, link, now = Date.now()) {
   check(typeof compressed === 'string' && /^[a-zA-Z0-9_-]+$/.test(compressed));
   check(
     verify(null, bytes(body), publicKey(owner), Buffer.from(signature, 'base64url')),
-    'Alan sahibinin davet imzası geçersiz.'
+    msg('Alan sahibinin davet imzası geçersiz.')
   );
   const docs = JSON.parse(
     inflateRawSync(Buffer.from(compressed, 'base64url'), { maxOutputLength: MAX_RAW }).toString('utf8')

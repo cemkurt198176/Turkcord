@@ -1,4 +1,5 @@
 'use strict';
+const { msg } = require('./app/locale-format.mjs');
 
 const { DatabaseSync } = require('node:sqlite');
 const {
@@ -44,9 +45,9 @@ function validNote(note) {
   );
 }
 function decodeCode(code) {
-  check(typeof code === 'string', 'Arkadaş kodu geçersiz.');
+  check(typeof code === 'string', msg('Arkadaş kodu geçersiz.'));
   const clean = code.trim();
-  check(clean.startsWith(CODE_PREFIX) && validKey(clean.slice(CODE_PREFIX.length)), 'Arkadaş kodu geçersiz.');
+  check(clean.startsWith(CODE_PREFIX) && validKey(clean.slice(CODE_PREFIX.length)), msg('Arkadaş kodu geçersiz.'));
   return clean.slice(CODE_PREFIX.length);
 }
 function retirementBytes(id, at, nonce) {
@@ -63,17 +64,17 @@ function publicIdOf(privateKey) {
 }
 function retirementProof(f) {
   const values = JSON.parse(f.value);
-  check(Array.isArray(values) && values.length === 2, 'Geçersiz kimlik iptal belgesi.');
+  check(Array.isArray(values) && values.length === 2, msg('Geçersiz kimlik iptal belgesi.'));
   const [at, sig] = values;
   check(
     Number.isSafeInteger(at) && at >= 0 && typeof sig === 'string' && /^[A-Za-z0-9_-]{86}$/.test(sig),
-    'Geçersiz kimlik iptal belgesi.'
+    msg('Geçersiz kimlik iptal belgesi.')
   );
   const raw = Buffer.from(sig, 'base64url');
   check(
     raw.toString('base64url') === sig &&
       verify(null, retirementBytes(f.from, at, f.generation), publicKeyOf(f.from), raw),
-    'Kimlik iptal imzası geçersiz.'
+    msg('Kimlik iptal imzası geçersiz.')
   );
   return { id: f.from, at, nonce: f.generation, sig };
 }
@@ -110,17 +111,17 @@ function validateFrame(f, from, to) {
       Buffer.byteLength(f.value) <= MAX_FIELD &&
       typeof f.sig === 'string' &&
       /^[A-Za-z0-9_-]{86}$/.test(f.sig),
-    'Geçersiz eş kaydı.'
+    msg('Geçersiz eş kaydı.')
   );
-  if (f.kind === 'request') check(f.id === f.generation && validName(f.value), 'Geçersiz istek.');
-  if (f.kind === 'accept') check(validName(f.value), 'Geçersiz ad.');
-  if (f.kind === 'revoke') check(f.value === '', 'Geçersiz iptal.');
-  if (f.kind === 'ack') check(UUID.test(f.value), 'Geçersiz alındı bilgisi.');
+  if (f.kind === 'request') check(f.id === f.generation && validName(f.value), msg('Geçersiz istek.'));
+  if (f.kind === 'accept') check(validName(f.value), msg('Geçersiz ad.'));
+  if (f.kind === 'revoke') check(f.value === '', msg('Geçersiz iptal.'));
+  if (f.kind === 'ack') check(UUID.test(f.value), msg('Geçersiz alındı bilgisi.'));
   const publicKey = publicKeyOf(from);
   const signature = Buffer.from(f.sig, 'base64url');
   check(
     signature.toString('base64url') === f.sig && verify(null, bytes(f), publicKey, signature),
-    'Eş imzası geçersiz.'
+    msg('Eş imzası geçersiz.')
   );
 }
 
@@ -129,7 +130,7 @@ class PeerLedger {
   constructor(file, { name, protect, unprotect }) {
     check(
       validName(name) && typeof protect === 'function' && typeof unprotect === 'function',
-      'Eş kimliği koruması gerekli.'
+      msg('Eş kimliği koruması gerekli.')
     );
     this.name = name;
     this.protect = protect;
@@ -169,14 +170,14 @@ class PeerLedger {
     }
   }
   loadPublic() {
-    check(this.key.asymmetricKeyType === 'ed25519', 'Geçersiz kimlik türü.');
+    check(this.key.asymmetricKeyType === 'ed25519', msg('Geçersiz kimlik türü.'));
     this.id = publicIdOf(this.key);
   }
   storeKey(key) {
     const der = key.export({ format: 'der', type: 'pkcs8' });
     try {
       const wrapped = this.protect(der);
-      check(wrapped?.length > 0, 'Eş kimliği korunamadı.');
+      check(wrapped?.length > 0, msg('Eş kimliği korunamadı.'));
       this.db
         .prepare(
           'INSERT INTO identity VALUES(1,?,0) ON CONFLICT(singleton) DO UPDATE SET protected=excluded.protected'
@@ -196,13 +197,13 @@ class PeerLedger {
     return validKey(id) && Boolean(this.db.prepare('SELECT 1 FROM retirements WHERE id=?').get(id));
   }
   active() {
-    check(!this.isRetired(), 'Bu eş kimliği kalıcı olarak iptal edildi.');
+    check(!this.isRetired(), msg('Bu eş kimliği kalıcı olarak iptal edildi.'));
   }
   friendCode() {
     return this.isRetired() ? '' : CODE_PREFIX + this.id;
   }
   retire(roomPeers = []) {
-    check(Array.isArray(roomPeers) && roomPeers.every(validKey), 'Geçersiz kimlik iptal hedefi.');
+    check(Array.isArray(roomPeers) && roomPeers.every(validKey), msg('Geçersiz kimlik iptal hedefi.'));
     return this.transaction(() => {
       if (!this.isRetired()) {
         const at = Date.now(),
@@ -241,21 +242,21 @@ class PeerLedger {
         pem.startsWith('-----BEGIN ENCRYPTED PRIVATE KEY-----') &&
         typeof recoveryCode === 'string' &&
         /^[a-zA-Z0-9_-]{43}$/.test(recoveryCode),
-      'Geçersiz kimlik yedeği.'
+      msg('Geçersiz kimlik yedeği.')
     );
     const key = createPrivateKey({ key: pem, format: 'pem', passphrase: recoveryCode });
-    check(key.asymmetricKeyType === 'ed25519', 'Geçersiz kimlik türü.');
+    check(key.asymmetricKeyType === 'ed25519', msg('Geçersiz kimlik türü.'));
     check(
       !usernameOwner || publicIdOf(key) === usernameOwner,
-      'Bu yedek farklı bir kullanıcı adına ait. Oturum açma ekranında “Kimlik yedeğini geri yükle” seçeneğini kullan.'
+      msg('Bu yedek farklı bir kullanıcı adına ait. Oturum açma ekranında “Kimlik yedeğini geri yükle” seçeneğini kullan.')
     );
     this.transaction(() => {
       this.active();
-      check(!this.isRetired(publicIdOf(key)), 'Bu kimlik daha önce iptal edilmiş.');
+      check(!this.isRetired(publicIdOf(key)), msg('Bu kimlik daha önce iptal edilmiş.'));
       check(
         !this.db.prepare('SELECT 1 FROM contacts LIMIT 1').get() &&
           !this.db.prepare('SELECT 1 FROM identity WHERE seq != 0').get(),
-        'Yalnızca kullanılmamış bir profile geri yüklenebilir.'
+        msg('Yalnızca kullanılmamış bir profile geri yüklenebilir.')
       );
       this.storeKey(key);
     });
@@ -314,7 +315,7 @@ class PeerLedger {
       .map((row) => row.peer);
   }
   pending(id, limit = 16) {
-    check(validKey(id) && Number.isInteger(limit) && limit >= 1 && limit <= 64, 'Geçersiz kuyruk.');
+    check(validKey(id) && Number.isInteger(limit) && limit >= 1 && limit <= 64, msg('Geçersiz kuyruk.'));
     return this.db
       .prepare('SELECT frame FROM queue WHERE peer=? ORDER BY seq LIMIT ?')
       .all(id, limit)
@@ -331,12 +332,12 @@ class PeerLedger {
   checkRoom(incoming) {
     check(
       this.db.prepare('SELECT COUNT(*) AS n FROM contacts').get().n < MAX_CONTACTS,
-      'Arkadaş listesi dolu.'
+      msg('Arkadaş listesi dolu.')
     );
     if (incoming)
       check(
         this.db.prepare("SELECT COUNT(*) AS n FROM contacts WHERE state='incoming'").get().n < MAX_INVITES,
-        'İstek kutusu dolu.'
+        msg('İstek kutusu dolu.')
       );
   }
   make(kind, peer, generation, value, eventId = randomUUID(), introduction, note) {
@@ -373,22 +374,22 @@ class PeerLedger {
   }
   request(code, introduction, note = '', recipientLabel = '') {
     const peer = decodeCode(code);
-    check(peer !== this.id, 'Kendini ekleyemezsin.');
-    check(validNote(note), 'Arkadaşlık isteği notu geçersiz.');
+    check(peer !== this.id, msg('Kendini ekleyemezsin.'));
+    check(validNote(note), msg('Arkadaşlık isteği notu geçersiz.'));
     note = note.trim();
     return this.transaction(() => {
       this.active();
-      check(!this.isRetired(peer), 'Bu eş kimliği iptal edilmiş.');
+      check(!this.isRetired(peer), msg('Bu eş kimliği iptal edilmiş.'));
       const row = this.contact(peer);
       if (introduction !== undefined)
         check(
           referral.inspect(this, introduction, this.id, peer),
-          'Tanıştırma bağlantısı geçersiz veya süresi dolmuş.'
+          msg('Tanıştırma bağlantısı geçersiz veya süresi dolmuş.')
         );
       if (row?.state === 'incoming') return this.acceptInside(peer, row);
       const queued = row?.state === 'outgoing' ? this.pending(peer, 1)[0] : null;
       const upgrade = row?.state === 'outgoing' && introduction !== undefined && queued?.kind === 'request';
-      check(!row || row.state === 'removed' || upgrade, 'Bu eş için istek oluşturulamaz.');
+      check(!row || row.state === 'removed' || upgrade, msg('Bu eş için istek oluşturulamaz.'));
       if (!row) this.checkRoom(false);
       // A new request supersedes any queued notification for the retired relationship.
       this.dropQueue(peer);
@@ -400,23 +401,23 @@ class PeerLedger {
   }
   acceptInside(peer, row) {
     this.active();
-    check(!this.isRetired(peer) && row?.state === 'incoming', 'Bekleyen arkadaşlık isteği bulunamadı.');
+    check(!this.isRetired(peer) && row?.state === 'incoming', msg('Bekleyen arkadaşlık isteği bulunamadı.'));
     this.saveContact(peer, row.name, 'friend', row.generation, row.remote_seq);
     this.queueFrame(this.make('accept', peer, row.generation, this.name));
     return peer;
   }
   accept(id) {
-    check(validKey(id), 'Geçersiz eş.');
+    check(validKey(id), msg('Geçersiz eş.'));
     return this.transaction(() => this.acceptInside(id, this.contact(id)));
   }
   sever(id, state) {
-    check(validKey(id), 'Geçersiz eş.');
+    check(validKey(id), msg('Geçersiz eş.'));
     return this.transaction(() => {
       const row = this.contact(id);
       this.active();
       check(
         !this.isRetired(id) && row && row.state !== 'blocked',
-        'Eş bulunamadı, iptal edilmiş veya engelli.'
+        msg('Eş bulunamadı, iptal edilmiş veya engelli.')
       );
       this.dropQueue(id);
       this.saveContact(id, row.name, state, row.generation, row.remote_seq);
@@ -426,7 +427,7 @@ class PeerLedger {
   }
   blockRoomMember(id) {
     this.active();
-    check(validKey(id) && id !== this.id && !this.isRetired(id), 'Geçersiz eş.');
+    check(validKey(id) && id !== this.id && !this.isRetired(id), msg('Geçersiz eş.'));
     return this.transaction(() => {
       this.checkRoom(false);
       this.saveContact(id, id.slice(0, 12), 'blocked', randomUUID(), 0);
@@ -443,7 +444,7 @@ class PeerLedger {
     this.active();
     check(
       validKey(id) && !this.isRetired(id) && this.contact(id)?.state === 'blocked',
-      'Engelli eş bulunamadı.'
+      msg('Engelli eş bulunamadı.')
     );
     this.db.prepare("UPDATE contacts SET state='removed' WHERE id=?").run(id);
     return id;
@@ -466,11 +467,11 @@ class PeerLedger {
           if (unsolicited)
             check(
               this.db.prepare('SELECT COUNT(*) AS n FROM retirements WHERE unsolicited=1').get().n < 128,
-              'İptal kayıt sınırı dolu.'
+              msg('İptal kayıt sınırı dolu.')
             );
           check(
             this.db.prepare('SELECT COUNT(*) AS n FROM retirements').get().n < 16384,
-            'İptal kayıt sınırı dolu.'
+            msg('İptal kayıt sınırı dolu.')
           );
           this.db
             .prepare('INSERT INTO retirements VALUES(?,?,?)')
@@ -484,19 +485,19 @@ class PeerLedger {
         return { changed: first, reply: this.make('ack', peer, f.generation, f.id) };
       }
       this.active();
-      check(!this.isRetired(peer), 'Bu eş kimliği iptal edilmiş.');
+      check(!this.isRetired(peer), msg('Bu eş kimliği iptal edilmiş.'));
       if (f.referral !== undefined) {
         const proof = referral.inspect(this, f.referral, peer, this.id);
-        check(proof, 'Tanıştırma bağlantısı geçersiz veya süresi dolmuş.');
+        check(proof, msg('Tanıştırma bağlantısı geçersiz veya süresi dolmuş.'));
         this.db.prepare('DELETE FROM used_referrals WHERE expires<=?').run(Date.now());
         const used = this.db
           .prepare('SELECT request FROM used_referrals WHERE issuer=? AND nonce=?')
           .get(proof.issuer, proof.nonce);
-        if (used) check(used.request === f.id, 'Bu tanıştırma bağlantısı zaten kullanıldı.');
+        if (used) check(used.request === f.id, msg('Bu tanıştırma bağlantısı zaten kullanıldı.'));
         else {
           check(
             this.db.prepare('SELECT count(*) AS n FROM used_referrals').get().n < 2048,
-            'Tanıştırma sınırına ulaşıldı.'
+            msg('Tanıştırma sınırına ulaşıldı.')
           );
           this.db
             .prepare('INSERT INTO used_referrals VALUES(?,?,?,?)')
@@ -540,7 +541,7 @@ class PeerLedger {
       else if (row.state !== 'incoming') {
         check(
           this.db.prepare("SELECT COUNT(*) AS n FROM contacts WHERE state='incoming'").get().n < MAX_INVITES,
-          'İstek kutusu dolu.'
+          msg('İstek kutusu dolu.')
         );
       }
       let state = 'incoming',
@@ -560,10 +561,10 @@ class PeerLedger {
       }
       this.saveContact(peer, f.value, state, generation, f.seq);
     } else if (f.kind === 'accept') {
-      check(row?.state === 'outgoing' && f.generation === row.generation, 'Eşleşen arkadaşlık isteği yok.');
+      check(row?.state === 'outgoing' && f.generation === row.generation, msg('Eşleşen arkadaşlık isteği yok.'));
       this.saveContact(peer, f.value, 'friend', row.generation, f.seq);
     } else {
-      check(row, 'Eş bulunamadı.');
+      check(row, msg('Eş bulunamadı.'));
       if (row.generation === f.generation) {
         this.dropQueue(peer);
         this.saveContact(peer, row.name, 'removed', row.generation, f.seq);

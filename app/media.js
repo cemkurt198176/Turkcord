@@ -1,3 +1,5 @@
+import { frameRateLabel, percentLabel } from './media-units.js';
+import { t } from './i18n.js';
 import {
   createMicrophone,
   defaultMediaPreferences,
@@ -15,15 +17,15 @@ import { listServers } from './state.js';
 import { getPreferences } from './settings-store.js';
 import { keyChord, chordLabel, floatingShortcutConflict } from './desktop-shortcuts.mjs';
 
-const sectionTitles = {
-  voice: 'Ses',
-  camera: 'Kamera',
-  streaming: 'Yayın',
-  sounds: 'Sesler',
-  soundboard: 'Ses Paneli',
-  advanced: 'Gelişmiş',
-};
-const deviceLabels = { audioinput: 'Mikrofon', audiooutput: 'Hoparlör', videoinput: 'Kamera' };
+const sectionTitles = () => ({
+  voice: t('Ses'),
+  camera: t('Kamera'),
+  streaming: t('Yayın'),
+  sounds: t('Sesler'),
+  soundboard: t('Ses Paneli'),
+  advanced: t('Gelişmiş'),
+});
+const deviceLabels = () => ({ audioinput: t('Mikrofon'), audiooutput: t('Hoparlör'), videoinput: t('Kamera') });
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -63,10 +65,10 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
   function makeSection(id) {
     const part = element('section', 'mv-section');
     part.dataset.mediaSection = id;
-    part.setAttribute('aria-label', sectionTitles[id]);
+    part.setAttribute('aria-label', sectionTitles()[id]);
     sections[id] = part;
     root.append(part);
-    part.append(element('h2', '', sectionTitles[id]));
+    part.append(element('h2', '', sectionTitles()[id]));
     return part;
   }
   function select(parent, label, key, getOptions) {
@@ -80,7 +82,7 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     const render = () => {
       const options = getOptions();
       if (!options.some(([value]) => value === prefs[key]))
-        options.push([prefs[key], 'Önceki cihaz (bağlı değil)']);
+        options.push([prefs[key], t('Önceki cihaz (bağlı değil)')]);
       control.replaceChildren(
         ...options.map(([value, name]) => {
           const opt = element('option', '', name);
@@ -104,11 +106,11 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
   function device(parent, kind, key) {
     const wrapper = element('div', 'mv-device');
     parent.append(wrapper);
-    const render = select(wrapper, deviceLabels[kind], key, () => {
+    const render = select(wrapper, deviceLabels()[kind], key, () => {
       const available = deviceList.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default');
       return [
-        ['', 'Sistem varsayılanı'],
-        ...available.map((d, i) => [d.deviceId, d.label || deviceLabels[kind] + ' ' + (i + 1)]),
+        ['', t('Sistem varsayılanı')],
+        ...available.map((d, i) => [d.deviceId, d.label || deviceLabels()[kind] + ' ' + (i + 1)]),
       ];
     });
     const info = element('small', 'mv-device-availability');
@@ -118,9 +120,13 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
       const available = deviceList.filter((d) => d.kind === kind);
       if (!devicesKnown) info.textContent = '';
       else if (!available.length)
-        info.textContent = `Bu Windows oturumunda ${deviceLabels[kind].toLocaleLowerCase('tr')} bulunamadı.`;
+        info.textContent = ({
+          audioinput: t('Mikrofon bulunamadı.'),
+          audiooutput: t('Ses çıkışı bulunamadı.'),
+          videoinput: t('Kamera bulunamadı.'),
+        })[kind];
       else if (prefs[key] && available.every((d) => d.deviceId !== prefs[key]))
-        info.textContent = 'Seçilen cihaz bağlı değil. Sistem varsayılanını seçebilirsin.';
+        info.textContent = t('Seçilen cihaz bağlı değil. Sistem varsayılanını seçebilirsin.');
       else info.textContent = '';
     }
     deviceControls.push(() => {
@@ -141,7 +147,7 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
           list.some((d) => d.deviceId && !deviceList.some((previous) => previous.deviceId === d.deviceId))
         ) {
           micStatus.textContent =
-            'Yeni bir ses veya görüntü cihazı kullanılabilir. Cihaz listesinden seçebilirsin.';
+            t('Yeni bir ses veya görüntü cihazı kullanılabilir. Cihaz listesinden seçebilirsin.');
         }
         deviceList = list;
         devicesKnown = true;
@@ -162,7 +168,7 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     const render = () => {
       input.value = prefs[key];
       input.style.setProperty('--mv-pct', ((prefs[key] - min) / (max - min)) * 100 + '%');
-      value.textContent = prefs[key] + unit;
+      value.textContent = unit === '%' ? percentLabel(prefs[key] / 100) : prefs[key] + unit;
       input.setAttribute('aria-valuetext', value.textContent);
     };
     input.oninput = () => save(key, Number(input.value));
@@ -202,24 +208,24 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     logMediaEvent('media.error', { type: err?.name || 'Error' });
   }
   const voice = makeSection('voice');
-  select(voice, 'Bağlantı ve veri kullanımı', 'bandwidth', () => [
-    ['saver', 'Veri tasarrufu · düşük ses bit hızı ve kamera kare hızı'],
-    ['balanced', 'Dengeli'],
-    ['quality', 'Yüksek ses ve kamera kalitesi'],
+  select(voice, t('Bağlantı ve veri kullanımı'), 'bandwidth', () => [
+    ['saver', t('Veri tasarrufu · düşük ses bit hızı ve kamera kare hızı')],
+    ['balanced', t('Dengeli')],
+    ['quality', t('Yüksek ses ve kamera kalitesi')],
   ]);
   const controls = element('div', 'mv-grid');
   voice.append(controls);
   device(controls, 'audioinput', 'inputDevice');
   device(controls, 'audiooutput', 'outputDevice');
-  range(controls, 'Mikrofon Ses Seviyesi', 'inputVolume', 0, 100);
-  range(controls, 'Hoparlör Ses Seviyesi', 'outputVolume', 0, 200);
+  range(controls, t('Mikrofon Ses Seviyesi'), 'inputVolume', 0, 100);
+  range(controls, t('Hoparlör Ses Seviyesi'), 'outputVolume', 0, 200);
   const test = element('div', 'mv-test'),
-    micButton = button('Mikrofon Testi', 'mv-primary');
+    micButton = button(t('Mikrofon Testi'), 'mv-primary');
   micButton.dataset.noButtonSound = '';
   const meter = element('div', 'mv-meter'),
     fill = element('div');
   meter.setAttribute('role', 'meter');
-  meter.setAttribute('aria-label', 'Mikrofon düzeyi');
+  meter.setAttribute('aria-label', t('Mikrofon düzeyi'));
   meter.setAttribute('aria-valuemin', '0');
   meter.setAttribute('aria-valuemax', '100');
   const level = (fraction) => {
@@ -249,7 +255,7 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     mic = null;
     if (playback) void playback.close().catch(() => {});
     playback = null;
-    micButton.textContent = 'Mikrofon Testi';
+    micButton.textContent = t('Mikrofon Testi');
     level(0);
     micStatus.textContent = '';
   }
@@ -260,8 +266,8 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     }
     const run = ++micRun;
     testing = true;
-    micButton.textContent = 'Testi Durdur';
-    micStatus.textContent = 'Mikrofon açılıyor…';
+    micButton.textContent = t('Testi Durdur');
+    micStatus.textContent = t('Mikrofon açılıyor…');
     try {
       let heard = false;
       const session = await createMicrophone({
@@ -287,7 +293,7 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
       }
       mic = session;
       void devices();
-      micStatus.textContent = 'Konuş. Beş saniye sonra sesini duyacaksın.';
+      micStatus.textContent = t('Konuş. Beş saniye sonra sesini duyacaksın.');
       const capture = new MediaRecorder(mic.stream);
       const chunks = [];
       capture.ondataavailable = (event) => {
@@ -324,10 +330,10 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
             if (run !== micRun) return;
             stopTest();
             if (!heard && prefs.warnNoVoice)
-              micStatus.textContent = 'Ses tespit edilmedi. Mikrofonunu ve giriş hassasiyetini kontrol et.';
+              micStatus.textContent = t('Ses tespit edilmedi. Mikrofonunu ve giriş hassasiyetini kontrol et.');
             logMediaEvent('microphone.test', { signalDetected: heard });
           };
-          micStatus.textContent = 'Mikrofon testi oynatılıyor…';
+          micStatus.textContent = t('Mikrofon testi oynatılıyor…');
           sample.start();
         } catch (error) {
           if (run === micRun) {
@@ -349,11 +355,11 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     }
   };
   const help = element('p', 'mv-help');
-  const guide = button('Sorun giderme rehberimize', 'mv-link');
+  const guide = button(t('Sorun giderme rehberi'), 'mv-link');
   const tips = element(
     'p',
     'mv-subtext',
-    'Windows Ayarları → Gizlilik ve güvenlik → Mikrofon bölümünden masaüstü uygulamalarına izin ver. Ardından doğru giriş ve çıkış cihazlarını seç.'
+    t('Windows Ayarları → Gizlilik ve güvenlik → Mikrofon bölümünden masaüstü uygulamalarına izin ver. Ardından doğru giriş ve çıkış cihazlarını seç.')
   );
   tips.hidden = true;
   guide.onclick = () => {
@@ -361,14 +367,14 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     guide.setAttribute('aria-expanded', String(!tips.hidden));
   };
   guide.setAttribute('aria-expanded', 'false');
-  help.append('Yardım mı lazım? ', guide, ' göz at.');
+  help.append(t('Yardım mı lazım?'), ' ', guide);
   voice.append(help, tips, element('hr'));
   const profile = element('fieldset', 'mv-profile');
-  profile.append(element('legend', '', 'Giriş Profili'));
+  profile.append(element('legend', '', t('Giriş Profili')));
   for (const [value, name, desc] of [
-    ['isolation', 'Ses İzolasyonu', 'Arka plan gürültüsünü azalt ve konuşma sesini öne çıkar.'],
-    ['studio', 'Stüdyo', 'Saf ses: İşlemesiz açık mikrofon'],
-    ['custom', 'Özel', 'Gürültü bastırma, yankı engelleme ve otomatik kazancı kendin ayarla.'],
+    ['isolation', t('Ses İzolasyonu'), t('Arka plan gürültüsünü azalt ve konuşma sesini öne çıkar.')],
+    ['studio', t('Stüdyo'), t('Saf ses: İşlemesiz açık mikrofon')],
+    ['custom', t('Özel'), t('Gürültü bastırma, yankı engelleme ve otomatik kazancı kendin ayarla.')],
   ]) {
     const label = element('label', 'mv-radio');
     const input = element('input');
@@ -389,9 +395,9 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
   voice.append(profile);
   const processing = element('div', 'mv-inset');
   voice.append(processing);
-  toggle(processing, 'Gürültü Bastırma', 'noiseSuppression');
-  toggle(processing, 'Yankı Engelleme', 'echoCancellation');
-  toggle(processing, 'Otomatik Kazanç Kontrolü', 'autoGainControl');
+  toggle(processing, t('Gürültü Bastırma'), 'noiseSuppression');
+  toggle(processing, t('Yankı Engelleme'), 'echoCancellation');
+  toggle(processing, t('Otomatik Kazanç Kontrolü'), 'autoGainControl');
   function shortcutRow(label, key, enabled, buttonLabel, help) {
     const floating = key === 'floatingShortcut';
     const panel = element('div', 'mv-shortcut');
@@ -407,7 +413,7 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     const input = setting.querySelector('input');
     input.dataset.mediaKey = enabled;
     const binding = element('div', 'mv-bind'),
-      caption = element('span', '', 'Kısayol'),
+      caption = element('span', '', t('Kısayol')),
       capture = button('', 'mv-record'),
       assigned = element('span'),
       hint = element('p', 'mv-subtext', help),
@@ -430,9 +436,9 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     let pending = false,
       modifier = '';
     function conflict(chord) {
-      if (floating) return floatingShortcutConflict(chord, prefs, getPreferences());
+      if (floating) return t(floatingShortcutConflict(chord, prefs, getPreferences()) || '');
       return prefs.floatingShortcutEnabled && prefs.floatingShortcut === chord
-        ? 'Bu tuş kayan pencereye atanmış. Başka bir tuş seç.'
+        ? t('Bu tuş kayan pencereye atanmış. Başka bir tuş seç.')
         : '';
     }
     function render() {
@@ -440,10 +446,10 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
       binding.hidden = !floating && !prefs[enabled] && !conflict(prefs[key]);
       capture.dataset.recording = String(pending);
       capture.setAttribute('aria-pressed', String(pending));
-      capture.textContent = pending ? 'Bir tuşa bas…' : chordLabel(prefs[key]);
-      assigned.textContent = 'Atanan tuş ' + chordLabel(prefs[key]);
-      caption.textContent = pending ? 'Tuş bekleniyor' : 'Kısayol';
-      capture.title = pending ? 'Esc ile vazgeç' : buttonLabel;
+      capture.textContent = pending ? t('Bir tuşa bas…') : chordLabel(prefs[key]);
+      assigned.textContent = t("Atanan tuş: {key}", { key: chordLabel(prefs[key]) });
+      caption.textContent = pending ? t('Tuş bekleniyor') : t('Kısayol');
+      capture.title = pending ? t('Esc ile vazgeç') : buttonLabel;
     }
     function end(chord) {
       pending = false;
@@ -451,7 +457,7 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
       message.textContent = chord === undefined ? '' : conflict(chord);
       if (chord && !message.textContent) {
         save(key, chord);
-        message.textContent = chordLabel(chord) + ' kaydedildi.';
+        message.textContent = t("{key} kaydedildi.", { key: chordLabel(chord) });
       } else render();
     }
     capture.onclick = () => {
@@ -459,8 +465,8 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
       capture.focus();
       pending = true;
       message.textContent = floating
-        ? 'F1–F12 veya Ctrl ya da Alt ile bir harf, rakam ya da işlev tuşu seç. Esc ile vazgeç.'
-        : 'Bir tuşa veya tuş birleşimine bas. Esc ile vazgeç.';
+        ? t('F1–F12 veya Ctrl ya da Alt ile bir harf, rakam ya da işlev tuşu seç. Esc ile vazgeç.')
+        : t('Bir tuşa veya tuş birleşimine bas. Esc ile vazgeç.');
       render();
     };
     capture.onblur = () => {
@@ -488,40 +494,40 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     renderSettings.push(render);
     render();
   }
-  shortcutRow('Bas-Konuş', 'shortcut', 'pushToTalk', 'Bas-Konuş kısayolunu değiştir');
+  shortcutRow(t('Bas-Konuş'), 'shortcut', 'pushToTalk', t('Bas-Konuş kısayolunu değiştir'));
   shortcutRow(
-    'Kayan pencere kısayolu',
+    t('Kayan pencere kısayolu'),
     'floatingShortcut',
     'floatingShortcutEnabled',
-    'Kayan pencere kısayolunu değiştir',
-    'Arama sırasında bu kısayol yalnızca senin kayan pencereni açıp kapatır. Turkcord arka plandayken de çalışır. Ekranını paylaşıyorsan pencereyi kapatınca çizimin sona erer.'
+    t('Kayan pencere kısayolunu değiştir'),
+    t('Arama sırasında bu kısayol yalnızca senin kayan pencereni açıp kapatır. Turkcord arka plandayken de çalışır. Ekranını paylaşıyorsan pencereyi kapatınca çizimin sona erer.')
   );
   const more = element('div', 'mv-more');
   const caption = element('div');
   const moreTitle = element('strong');
   caption.append(
     moreTitle,
-    element('small', '', 'Ses Cihazı Önerileri, Ses Tespit Edilmedi Uyarısı, ve daha fazlası')
+    element('small', '', t('Ses Cihazı Önerileri, Ses Tespit Edilmedi Uyarısı, ve daha fazlası'))
   );
   const expand = button('⌄');
-  expand.setAttribute('aria-label', 'Gelişmiş ses ayarları');
+  expand.setAttribute('aria-label', t('Gelişmiş ses ayarları'));
   more.append(caption, expand);
   voice.append(more);
   expand.onclick = () => save('advancedVoice', !prefs.advancedVoice);
   const extra = element('div', 'mv-inset');
   voice.append(extra);
-  toggle(extra, 'Ses Cihazı Önerileri', 'suggestDevices');
-  toggle(extra, 'Ses Tespit Edilmedi Uyarısı', 'warnNoVoice');
-  toggle(extra, 'Ses Kanalını Değiştirme Uyarısı', 'confirmVoiceMove');
-  const auto = toggle(extra, 'Giriş hassasiyetini otomatik belirle', 'autoSensitivity');
-  const threshold = range(extra, 'Giriş Hassasiyeti', 'sensitivity', -100, 0, ' dB');
-  const sensitivityMessage = element('p', 'mv-subtext', 'Bas-Konuş açıkken mikrofon kısayolla etkinleşir.');
+  toggle(extra, t('Ses Cihazı Önerileri'), 'suggestDevices');
+  toggle(extra, t('Ses Tespit Edilmedi Uyarısı'), 'warnNoVoice');
+  toggle(extra, t('Ses Kanalını Değiştirme Uyarısı'), 'confirmVoiceMove');
+  const auto = toggle(extra, t('Giriş hassasiyetini otomatik belirle'), 'autoSensitivity');
+  const threshold = range(extra, t('Giriş Hassasiyeti'), 'sensitivity', -100, 0, ' dB');
+  const sensitivityMessage = element('p', 'mv-subtext', t('Bas-Konuş açıkken mikrofon kısayolla etkinleşir.'));
   extra.append(sensitivityMessage);
   function renderConditions() {
     processing.hidden = prefs.profile !== 'custom';
     extra.hidden = !prefs.advancedVoice;
     expand.setAttribute('aria-expanded', String(!extra.hidden));
-    moreTitle.textContent = 'Gelişmiş Ses Ayarlarını ' + (extra.hidden ? 'göster' : 'gizle');
+    moreTitle.textContent = extra.hidden ? t('Gelişmiş ses ayarlarını göster') : t('Gelişmiş ses ayarlarını gizle');
     auto.hidden = prefs.pushToTalk;
     threshold.hidden = prefs.autoSensitivity || prefs.pushToTalk;
     sensitivityMessage.hidden = !prefs.pushToTalk;
@@ -557,8 +563,8 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
       }
       const current = ++run;
       starting = true;
-      trigger.textContent = 'İptal';
-      info.textContent = 'Seçim bekleniyor…';
+      trigger.textContent = t('İptal');
+      info.textContent = t('Seçim bekleniyor…');
       try {
         const stream = await open();
         if (current !== run) {
@@ -571,12 +577,12 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
         if (current !== run) return;
         starting = false;
         node.hidden = false;
-        trigger.textContent = 'Önizlemeyi Durdur';
+        trigger.textContent = t('Önizlemeyi Durdur');
         const track = stream.getVideoTracks()[0],
           { width, height, frameRate } = track.getSettings();
         info.textContent = [
           width && height && width + ' × ' + height,
-          frameRate && Math.round(frameRate) + ' FPS',
+          frameRate && frameRateLabel(frameRate),
         ]
           .filter(Boolean)
           .join(' · ');
@@ -603,11 +609,11 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
   camera.append(cameraGrid);
   device(cameraGrid, 'videoinput', 'cameraDevice');
   const resolutions = (values) => () => values.map((v) => [v, v + 'p']);
-  select(cameraGrid, 'Kamera Çözünürlüğü', 'cameraHeight', resolutions([360, 480, 720, 1080]));
-  toggle(camera, 'Kamerayı her zaman önizle', 'previewCameraBeforeCall');
-  toggle(camera, 'Kamera önizlemesini yansıt', 'mirrorCamera');
-  addPreview(camera, 'camera', 'Görüntüyü Test Et', startCamera);
-  function disclosure(parent, key, title, description) {
+  select(cameraGrid, t('Kamera Çözünürlüğü'), 'cameraHeight', resolutions([360, 480, 720, 1080]));
+  toggle(camera, t('Kamerayı her zaman önizle'), 'previewCameraBeforeCall');
+  toggle(camera, t('Kamera önizlemesini yansıt'), 'mirrorCamera');
+  addPreview(camera, 'camera', t('Görüntüyü Test Et'), startCamera);
+  function disclosure(parent, key, showLabel, hideLabel, description) {
     const header = element('div', 'mv-more'),
       copy = element('div');
     const label = element('strong');
@@ -619,7 +625,7 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     parent.append(header, panel);
     btn.onclick = () => save(key, !prefs[key]);
     const render = () => {
-      label.textContent = title + (prefs[key] ? ' gizle' : ' göster');
+      label.textContent = prefs[key] ? hideLabel : showLabel;
       btn.setAttribute('aria-expanded', String(prefs[key]));
       btn.setAttribute('aria-label', label.textContent);
       panel.hidden = !prefs[key];
@@ -629,33 +635,33 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     return panel;
   }
   const streaming = makeSection('streaming');
-  toggle(streaming, 'Yayın Ön İzlemelerini göster', 'showStreamPreview');
+  toggle(streaming, t('Yayın Ön İzlemelerini göster'), 'showStreamPreview');
   streaming.append(
-    element('p', 'mv-subtext', 'Diğerlerinin katılmadan önce yayınının ön izlemesine izin verir.')
+    element('p', 'mv-subtext', t('Diğerlerinin katılmadan önce yayınının ön izlemesine izin verir.'))
   );
-  const streamOptions = disclosure(streaming, 'advancedStream', 'Gelişmiş Yayın Ayarlarını');
-  toggle(streamOptions, 'Yayın Kısma', 'streamDucking');
-  streamOptions.append(element('p', 'mv-subtext', 'Konuşurken yayın sesini otomatik olarak azalt.'));
-  range(streamOptions, 'Yayın Kısma Gücü', 'streamDuckStrength', 0, 100);
+  const streamOptions = disclosure(streaming, 'advancedStream', t('Gelişmiş yayın ayarlarını göster'), t('Gelişmiş yayın ayarlarını gizle'));
+  toggle(streamOptions, t('Yayın Kısma'), 'streamDucking');
+  streamOptions.append(element('p', 'mv-subtext', t('Konuşurken yayın sesini otomatik olarak azalt.')));
+  range(streamOptions, t('Yayın Kısma Gücü'), 'streamDuckStrength', 0, 100);
   const streamGrid = element('div', 'mv-grid');
   streamOptions.append(streamGrid);
-  select(streamGrid, 'Yayın içeriği', 'streamContent', () => [
-    ['motion', 'Daha akıcı görüntü'],
-    ['detail', 'Daha okunaklı metin'],
+  select(streamGrid, t('Yayın içeriği'), 'streamContent', () => [
+    ['motion', t('Daha akıcı görüntü')],
+    ['detail', t('Daha okunaklı metin')],
   ]);
-  select(streamGrid, 'Yayın Çözünürlüğü', 'streamHeight', () => [
+  select(streamGrid, t('Yayın Çözünürlüğü'), 'streamHeight', () => [
     [480, '480p'],
     [720, '720p'],
     [1080, '1080p'],
     [1440, '1440p'],
     [2160, '4K'],
-    [0, 'Kaynak'],
+    [0, t('Kaynak')],
   ]);
-  select(streamGrid, 'Kare Hızı', 'streamFps', () => [15, 30, 60].map((v) => [v, v + ' FPS']));
-  toggle(streamOptions, 'Kaynak desteklediğinde sesi paylaş', 'streamAudio', () =>
+  select(streamGrid, t('Kare Hızı'), 'streamFps', () => [15, 30, 60].map((v) => [v, frameRateLabel(v)]));
+  toggle(streamOptions, t('Kaynak desteklediğinde sesi paylaş'), 'streamAudio', () =>
     previewControls.streaming?.reset()
   );
-  addPreview(streamOptions, 'streaming', 'Ekran Paylaşımını Önizle', async () => {
+  addPreview(streamOptions, 'streaming', t('Ekran Paylaşımını Önizle'), async () => {
     const { chooseDisplayStream } = await import('./share.js');
     return chooseDisplayStream();
   });
@@ -680,11 +686,11 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
   let groupedSounds;
   for (const [index, [id, name]] of mediaEvents.entries()) {
     const key = soundKey(id);
-    if (index === 4) groupedSounds = disclosure(soundList, 'soundListExpanded', '18 sesi daha');
+    if (index === 4) groupedSounds = disclosure(soundList, 'soundListExpanded', t('18 sesi daha göster'), t('Ek sesleri gizle'));
     const row = element('div', 'mv-sound');
     (groupedSounds || soundList).append(row);
-    toggle(row, name, key);
-    const btn = soundButton(row, 'Sesi Ön İzle', id, soundInfo);
+    toggle(row, t(name), key);
+    const btn = soundButton(row, t('Sesi Ön İzle'), id, soundInfo);
     btn.classList.add('mv-link');
     const render = () => {
       btn.disabled = !prefs[key];
@@ -693,10 +699,10 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     renderSettings.push(render);
   }
   const board = makeSection('soundboard');
-  range(board, 'Gelen Ses Paneli Ses Seviyesi', 'boardVolume', 0, 100);
+  range(board, t('Gelen Ses Paneli Ses Seviyesi'), 'boardVolume', 0, 100);
   board.append(
-    element('h3', '', 'Giriş Sesleri'),
-    element('p', 'mv-subtext', 'Bir ses kanalına katıldığında otomatik olarak çalınacak bir ses seç.')
+    element('h3', '', t('Giriş Sesleri')),
+    element('p', 'mv-subtext', t('Bir ses kanalına katıldığında otomatik olarak çalınacak bir ses seç.'))
   );
   const serverField = element('label', 'mv-field'),
     serverWrapper = element('span', 'mv-select'),
@@ -707,8 +713,8 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
   soundSelect.dataset.noButtonSound = '';
   serverWrapper.append(serverSelect);
   soundWrapper.append(soundSelect);
-  serverField.append(element('span', '', 'Bir Sunucu seç'), serverWrapper);
-  soundField.append(element('span', '', 'Bir ses seç'), soundWrapper);
+  serverField.append(element('span', '', t('Bir Sunucu seç')), serverWrapper);
+  soundField.append(element('span', '', t('Bir ses seç')), soundWrapper);
   board.append(serverField, soundField);
   function option(id, label) {
     const opt = element('option', '', label);
@@ -720,15 +726,15 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     if (prefs.soundServer && !servers.has(prefs.soundServer))
       servers.set(prefs.soundServer, prefs.soundServer);
     serverSelect.replaceChildren(
-      option('', 'Tüm Sunucular'),
+      option('', t('Tüm Sunucular')),
       ...Array.from(servers, ([id, name]) => option(id, name))
     );
     serverSelect.value = prefs.soundServer;
     const sounds = [
-      ['', 'Yok'],
-      ['chime', 'Çan'],
-      ['drum', 'Davul'],
-      ['applause', 'Ritim'],
+      ['', t('Yok')],
+      ['chime', t('Çan')],
+      ['drum', t('Davul')],
+      ['applause', t('Ritim')],
     ];
     soundSelect.replaceChildren(...sounds.map(([id, name]) => option(id, name)));
     soundSelect.value =
@@ -750,32 +756,32 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
   board.append(pads);
   const boardInfo = status(board);
   for (const [id, label] of [
-    ['chime', 'Çan'],
-    ['drum', 'Davul'],
-    ['applause', 'Ritim'],
+    ['chime', t('Çan')],
+    ['drum', t('Davul')],
+    ['applause', t('Ritim')],
   ])
     soundButton(pads, label, id, boardInfo);
   const advanced = makeSection('advanced');
   const debug = disclosure(
     advanced,
     'debugExpanded',
-    'Hata Bulma Ayarlarını',
-    'Ses testleri için yerel kayıt ve tanılama ayarları.'
+    t('Hata ayıklama ayarlarını göster'), t('Hata ayıklama ayarlarını gizle'),
+    t('Ses testleri için yerel kayıt ve tanılama ayarları.')
   );
-  toggle(debug, 'Ses Teşhisi İçin Ses Kaydı', 'testRecording', () => {
+  toggle(debug, t('Ses Teşhisi İçin Ses Kaydı'), 'testRecording', () => {
     if (!prefs.testRecording) lastSample = null;
   });
   debug.append(
     element(
       'p',
       'mv-subtext',
-      'Yalnızca başlattığın son beş saniyelik mikrofon testini bu pencere açıkken dışa aktarmak için sakla.'
+      t('Yalnızca başlattığın son beş saniyelik mikrofon testini bu pencere açıkken dışa aktarmak için sakla.')
     )
   );
-  toggle(debug, 'Hata Ayıklama Günlüğü', 'diagnostics');
+  toggle(debug, t('Hata Ayıklama Günlüğü'), 'diagnostics');
   const exports = element('div', 'mv-pads');
-  const exportLog = button('Günlüğü Kaydet'),
-    exportSample = button('Test Kaydını Kaydet');
+  const exportLog = button(t('Günlüğü Kaydet')),
+    exportSample = button(t('Test Kaydını Kaydet'));
   exports.append(exportLog, exportSample);
   debug.append(exports);
   const debugStatus = status(debug);
@@ -794,7 +800,7 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     );
   exportSample.onclick = () => {
     if (!lastSample) {
-      debugStatus.textContent = 'Kaydı etkinleştir ve bir mikrofon testi tamamla.';
+      debugStatus.textContent = t('Kaydı etkinleştir ve bir mikrofon testi tamamla.');
       return;
     }
     download('turkcord-mikrofon.webm', lastSample);
@@ -802,26 +808,26 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
   const capabilityTable = element('dl', 'mv-capabilities');
   const supported = navigator.mediaDevices?.getSupportedConstraints?.() || {};
   for (const [key, label] of [
-    ['echoCancellation', 'Yankı engelleme'],
-    ['noiseSuppression', 'Gürültü bastırma'],
-    ['autoGainControl', 'Otomatik kazanç kontrolü'],
+    ['echoCancellation', t('Yankı engelleme')],
+    ['noiseSuppression', t('Gürültü bastırma')],
+    ['autoGainControl', t('Otomatik kazanç kontrolü')],
   ])
     capabilityTable.append(
       element('dt', '', label),
-      element('dd', '', supported[key] ? 'Destekleniyor' : 'Kullanılamıyor')
+      element('dd', '', supported[key] ? t('Destekleniyor') : t('Kullanılamıyor'))
     );
   debug.append(capabilityTable);
-  const reset = button('Ses ve Görüntü Ayarlarını Sıfırla'),
+  const reset = button(t('Ses ve Görüntü Ayarlarını Sıfırla')),
     confirmation = element('div', 'mv-confirm');
-  const cancel = button('İptal'),
-    accept = button('Sıfırla', 'mv-danger');
+  const cancel = button(t('İptal')),
+    accept = button(t('Sıfırla'), 'mv-danger');
   confirmation.append(
-    element('span', '', 'Cihaz seçimleri ve ses ayarları varsayılana dönecek.'),
+    element('span', '', t('Cihaz seçimleri ve ses ayarları varsayılana dönecek.')),
     cancel,
     accept
   );
   confirmation.hidden = true;
-  advanced.append(element('h3', '', 'Tüm Ses ve Görüntü Ayarlarını sıfırla'), reset, confirmation);
+  advanced.append(element('h3', '', t('Tüm Ses ve Görüntü Ayarlarını sıfırla')), reset, confirmation);
   reset.onclick = () => {
     confirmation.hidden = false;
     cancel.focus();

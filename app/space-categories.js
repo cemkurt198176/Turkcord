@@ -1,11 +1,12 @@
+import { t } from './i18n.js';
 export function categoryOf(channel) {
   return channel.categoryId || (['voice', 'video', 'stage'].includes(channel.type) ? 'voice' : 'text');
 }
 
 export function categoriesOf(room) {
   return [
-    { id: 'text', name: 'Metin Kanalları', ...room.defaultCategories?.text, storageKey: '0' },
-    { id: 'voice', name: 'Ses Kanalları', ...room.defaultCategories?.voice, storageKey: '1' },
+    { id: 'text', name: t('Metin Kanalları'), ...room.defaultCategories?.text, storageKey: '0' },
+    { id: 'voice', name: t('Ses Kanalları'), ...room.defaultCategories?.voice, storageKey: '1' },
     ...(room.categories || []),
   ];
 }
@@ -22,7 +23,7 @@ export function inheritCategory(channel, category) {
 
 export function updateCategory(room, id, changes) {
   const previous = categoriesOf(room).find((group) => group.id === id);
-  if (!previous) throw Error('Kategori bulunamadı.');
+  if (!previous) throw Error(t('Kategori bulunamadı.'));
   const updated = { id, ...changes };
   if (id === 'text' || id === 'voice') (room.defaultCategories ??= {})[id] = updated;
   else room.categories[room.categories.findIndex((group) => group.id === id)] = updated;

@@ -1,63 +1,64 @@
+import { t, msg } from './i18n.js';
 // Ordered by the server creation dialog. A template creates only empty channels.
 export const spaceTemplates = [
-  { id: 'custom', name: 'Kendim Oluşturayım', icon: 'plus', text: ['genel'], voice: ['Genel'] },
+  { id: 'custom', name: msg('Kendim Oluşturayım'), icon: 'plus', text: [msg('genel')], voice: [msg('Genel')] },
   {
     id: 'gaming',
-    name: 'Oyun',
+    name: msg('Oyun'),
     icon: 'gamepad-2',
-    text: ['genel', 'klipler-ve-öne-çıkanlar'],
-    voice: ['Lobi', 'Oyun'],
+    text: [msg('genel'), msg('klipler-ve-öne-çıkanlar')],
+    voice: [msg('Lobi'), msg('Oyun')],
   },
   {
     id: 'friends',
-    name: 'Arkadaşlar',
+    name: msg('Arkadaşlar'),
     icon: 'users',
-    text: ['genel', 'oyunlar', 'müzik'],
-    voice: ['Sohbet', 'Yayın Odası'],
+    text: [msg('genel'), msg('oyunlar'), msg('müzik')],
+    voice: [msg('Sohbet'), msg('Yayın Odası')],
   },
   {
     id: 'study',
-    name: 'Çalışma Grubu',
+    name: msg('Çalışma Grubu'),
     icon: 'pencil',
     text: [
-      'karşılama-ve-kurallar',
-      'notlar-ve-kaynaklar',
-      'genel',
-      'ödev-yardımı',
-      'çalışma-planı',
-      'konu-dışı',
+      msg('karşılama-ve-kurallar'),
+      msg('notlar-ve-kaynaklar'),
+      msg('genel'),
+      msg('ödev-yardımı'),
+      msg('çalışma-planı'),
+      msg('konu-dışı'),
     ],
-    voice: ['Sohbet', 'Çalışma Odası 1', 'Çalışma Odası 2'],
+    voice: [msg('Sohbet'), msg('Çalışma Odası 1'), msg('Çalışma Odası 2')],
   },
   {
     id: 'school',
-    name: 'Okul Kulübü',
+    name: msg('Okul Kulübü'),
     icon: 'house',
-    text: ['karşılama-ve-kurallar', 'duyurular', 'genel', 'toplantı-planları', 'konu-dışı'],
-    voice: ['Sohbet', 'Toplantı Odası 1', 'Toplantı Odası 2'],
+    text: [msg('karşılama-ve-kurallar'), msg('duyurular'), msg('genel'), msg('toplantı-planları'), msg('konu-dışı')],
+    voice: [msg('Sohbet'), msg('Toplantı Odası 1'), msg('Toplantı Odası 2')],
   },
   {
     id: 'creators',
-    name: 'Sanatçılar ve İçerik Üreticileri',
+    name: msg('Sanatçılar ve İçerik Üreticileri'),
     icon: 'palette',
-    text: ['karşılama-ve-kurallar', 'duyurular', 'genel', 'etkinlikler', 'fikirler-ve-geribildirim'],
-    voice: ['Sohbet', 'Topluluk Sohbeti', 'Yayın Odası'],
+    text: [msg('karşılama-ve-kurallar'), msg('duyurular'), msg('genel'), msg('etkinlikler'), msg('fikirler-ve-geribildirim')],
+    voice: [msg('Sohbet'), msg('Topluluk Sohbeti'), msg('Yayın Odası')],
   },
   {
     id: 'community',
-    name: 'Yerel Topluluk',
+    name: msg('Yerel Topluluk'),
     icon: 'compass',
-    text: ['karşılama-ve-kurallar', 'duyurular', 'kaynaklar', 'genel', 'toplantı-planları', 'konu-dışı'],
-    voice: ['Sohbet', 'Toplantı Odası'],
+    text: [msg('karşılama-ve-kurallar'), msg('duyurular'), msg('kaynaklar'), msg('genel'), msg('toplantı-planları'), msg('konu-dışı')],
+    voice: [msg('Sohbet'), msg('Toplantı Odası')],
   },
 ];
 
 export function roomFromTemplate(templateId, audience) {
   const template = spaceTemplates.find((t) => t.id === templateId);
-  if (!template) throw Error('Sunucu şablonu bulunamadı.');
+  if (!template) throw Error(t('Sunucu şablonu bulunamadı.'));
   const channels = [];
   for (const type of ['text', 'voice'])
-    for (const name of template[type]) channels.push({ id: crypto.randomUUID(), type, name });
+    for (const name of template[type]) channels.push({ id: crypto.randomUUID(), type, name: t(name) });
   return {
     owner: 'me',
     members: ['me'],

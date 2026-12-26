@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { getProfile, listServers } from './state.js';
 import { getPreferences } from './settings-store.js';
 import { serverCan } from './server-policy.js';
@@ -12,13 +13,20 @@ let snapshot = null,
   lastProjection = '',
   lastRooms = '';
 export const peerState = () => snapshot;
-export const runPeer = (operation, arg) => window.desktop.peer.run(operation, arg);
+export async function runPeer(operation, arg) {
+  try {
+    return await window.desktop.peer.run(operation, arg);
+  } catch (error) {
+    const message = String(error?.message ?? error).replace(/^Error invoking remote method 'peer-run': (?:Error: )?/, '');
+    throw new Error(t(message), { cause: error });
+  }
+}
 export async function requestPeerFriend(code, note = '', recipientLabel = '') {
   const result = await runPeer('request', { code, note, recipientLabel });
   project(result);
   return result.contacts.find((contact) => contact.id === result.requestedPeerId)?.scope?.slice(3) || null;
 }
-const label = (id) => 'Eş ' + id.slice(0, 8);
+const label = (id) => `${t('Eş')} ` + id.slice(0, 8);
 export function personalSpaceSettings(room = {}) {
   return Object.fromEntries(
     [
@@ -229,11 +237,11 @@ export async function makeGroup(members, name = '') {
   const ids = people.map(
     (actor) => snapshot.contacts.find((c) => c.actor === actor && c.state === 'friend')?.id
   );
-  if (!ids.every(Boolean)) throw Error('Yalnızca onaylanmış arkadaşlarını gruba ekleyebilirsin.');
+  if (!ids.every(Boolean)) throw Error(t('Yalnızca onaylanmış arkadaşlarını gruba ekleyebilirsin.'));
   // The signed room is the durable source of truth for the owner too. A
   // rejected publish must leave neither a local DM nor a queued second invite.
   const group = crypto.randomUUID(),
-    title = name.trim() || 'Grup';
+    title = name.trim() || t('Grup');
   project(
     await runPeer('publishRoom', {
       source: group,
@@ -269,7 +277,7 @@ async function publishCurrentSpace(source, additional) {
     const roster = inviteRoster(state, snapshot, source);
     for (const actor of additional) {
       const friend = roster.contacts.find((c) => c.actor === actor);
-      if (!friend) throw Error(roster.reason || 'Bu arkadaş artık davet edilemiyor.');
+      if (!friend) throw Error(roster.reason || t('Bu arkadaş artık davet edilemiyor.'));
       pending.set(friend.id, actor);
     }
     // Stage only in the detached snapshot until the peer accepts a grant.
@@ -311,7 +319,7 @@ async function publishCurrentSpace(source, additional) {
       service.change((s) => {
         const room = s.serverInfo[source];
         if (!room || room.joinedByGrant || added.some((actor) => room.bans?.includes(actor)))
-          throw Error('Sunucu izinleri değişti.');
+          throw Error(t('Sunucu izinleri değişti.'));
         room.members = [...new Set([...room.members, ...added])];
       });
       for (const [id] of members) pending.delete(id);

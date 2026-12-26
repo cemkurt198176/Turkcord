@@ -1,3 +1,4 @@
+const { msg } = require('./app/locale-format.mjs');
 // Coordinates signed room state, direct delivery and mailbox fallback. The
 // network worker owns sockets while this process resolves access to local history.
 
@@ -33,7 +34,7 @@ const { normalizeFriendQuery } = require('./app/friend-lookup.mjs');
 const MAX_WIRE = 196608,
   MAX_ACTIVE = 8;
 const fail = () => {
-  throw Error('Eş bağlantısı veya kapsam için izin yok.');
+  throw Error(msg('Eş bağlantısı veya kapsam için izin yok.'));
 };
 const control = (s, n) => typeof s === 'string' && s.length <= n && !/[\x00-\x1f]/u.test(s);
 const mediaToken = (value) =>
@@ -68,7 +69,7 @@ function checkedPreferences(p) {
         }))
     )
   )
-    throw Error('Geçersiz keşif veya aktarım ayarı.');
+    throw Error(msg('Geçersiz keşif veya aktarım ayarı.'));
   const iceServers = p.iceServers ?? [];
   if (!Array.isArray(iceServers) || iceServers.length > 8) fail();
   for (const s of iceServers) {
@@ -225,7 +226,7 @@ class PeerNetwork extends EventEmitter {
     if (!q) return [];
     if (!this.coordination)
       throw Error(
-        'Kullanıcı adı araması için dizine bağlanılamadı. Arkadaşının davet bağlantısını kullanabilirsin.'
+        msg('Kullanıcı adı araması için dizine bağlanılamadı. Arkadaşının davet bağlantısını kullanabilirsin.')
       );
     const records = await this.coordination.search(q),
       results = new Map();
@@ -278,7 +279,7 @@ class PeerNetwork extends EventEmitter {
       .then(() => t.start(seed))
       .then((info) => {
         if (this.closed || t !== this.transport) return;
-        if (info.id !== this.ledger.id) throw Error('Uç nokta kimliği eşleşmiyor.');
+        if (info.id !== this.ledger.id) throw Error(msg('Uç nokta kimliği eşleşmiyor.'));
         this.address = info.address;
         this.state = 'ready';
         this.backoff = 1000;
@@ -300,7 +301,7 @@ class PeerNetwork extends EventEmitter {
     this.transport = null;
     this.address = null;
     this.state = 'offline';
-    this.lastError = 'Ağ bağlantısı yeniden deneniyor.';
+    this.lastError = msg('Ağ bağlantısı yeniden deneniyor.');
     this.nextStart = Date.now() + this.backoff;
     this.backoff = Math.min(30000, this.backoff * 2);
     void Promise.resolve(t.close()).catch(() => {});
@@ -700,7 +701,7 @@ class PeerNetwork extends EventEmitter {
         'configure',
       ].includes(op)
     )
-      throw Error('Bu eş kimliği iptal edildi. Yeni bir yerel profil oluştur.');
+      throw Error(msg('Bu eş kimliği iptal edildi. Yeni bir yerel profil oluştur.'));
     switch (op) {
       case 'status':
         return this.status();
@@ -781,7 +782,7 @@ class PeerNetwork extends EventEmitter {
           let record;
           if (known) record = { id: known };
           else if (this.coordination) record = await this.coordination.resolve(short);
-          else throw Error('Kısa kod için eş bulma hizmeti gerekli. Tam arkadaş bağlantısını kullan.');
+          else throw Error(msg('Kısa kod için eş bulma hizmeti gerekli. Tam arkadaş bağlantısını kullan.'));
           code = 'turkcord:friend:' + record.id;
           if (record.address) this.set('address/' + record.id, record.address);
         }
@@ -839,7 +840,7 @@ class PeerNetwork extends EventEmitter {
         return this.ledger.exportIdentity();
       case 'restoreIdentity': {
         if (this.history.scopes().length || this.rooms.rows.size)
-          throw Error('Kurtarma için kullanılmamış bir yerel profil aç.');
+          throw Error(msg('Kurtarma için kullanılmamış bir yerel profil aç.'));
         this.ledger.restoreIdentity(arg?.pem, arg?.recoveryCode, this.options.usernameOwner);
         this.coordination?.close();
         this.coordination = null;
@@ -886,7 +887,7 @@ class PeerNetwork extends EventEmitter {
             roomId(r.policy.owner, r.policy.source) === id &&
             r.policy.members.some(([member]) => member === recipient)
         );
-        if (!grants.length) throw Error('Bu arkadaş için paylaşılabilir kanal yok.');
+        if (!grants.length) throw Error(msg('Bu arkadaş için paylaşılabilir kanal yok.'));
         const scope = directScope(this.ledger.id, recipient),
           choice = this.rooms.participation.get(id, recipient)?.seq || 0;
         // The signed direct journal retries offline delivery. Repeated clicks for
@@ -912,7 +913,7 @@ class PeerNetwork extends EventEmitter {
         if (typeof arg !== 'string') fail();
         const short = shortPeerCode(arg, 'TS');
         if (short) {
-          if (!this.coordination) throw Error('Kısa davet için eş bulma hizmeti gerekli.');
+          if (!this.coordination) throw Error(msg('Kısa davet için eş bulma hizmeti gerekli.'));
           arg = await this.coordination.resolveInvite(short);
         }
         if (arg.startsWith(SPACE_LINK_PREFIX)) {
@@ -926,7 +927,7 @@ class PeerNetwork extends EventEmitter {
           );
           if (!grant)
             throw Error(
-              'İmzalı davetin henüz ulaşmadı. Davet gönderen çevrim içiyken tekrar dene veya ondan çevrimdışı davet bağlantısını iste.'
+              msg('İmzalı davetin henüz ulaşmadı. Davet gönderen çevrim içiyken tekrar dene veya ondan çevrimdışı davet bağlantısını iste.')
             );
           this.rooms.accept(id);
           joinedRoomId = id;
@@ -941,7 +942,7 @@ class PeerNetwork extends EventEmitter {
               (r) => r.policy.owner === match[1] && roomId(r.policy.owner, r.policy.source) === match[2]
             )
           )
-            throw Error('Bu bağlantı için imzalı davetin henüz ulaşmadı.');
+            throw Error(msg('Bu bağlantı için imzalı davetin henüz ulaşmadı.'));
           this.rooms.accept(match[2]);
           joinedRoomId = match[2];
         } else {
@@ -1019,7 +1020,7 @@ class PeerNetwork extends EventEmitter {
   }
   async paceFileRelay(id, body) {
     const slot = fileRelaySlot(this.nextFileRelay, performance.now());
-    if (!slot) throw Error('Dosya aktarım sırası dolu. Daha sonra tekrar dene.');
+    if (!slot) throw Error(msg('Dosya aktarım sırası dolu. Daha sonra tekrar dene.'));
     this.nextFileRelay = slot.next;
     if (slot.wait > 0) await new Promise((resolve) => setTimeout(resolve, slot.wait));
     this.assertFileRoute(id, body);
@@ -1027,7 +1028,7 @@ class PeerNetwork extends EventEmitter {
   async send(id, kind, body) {
     const t = this.transport,
       coord = this.prefs.coordinationRelay ? this.coordination : null;
-    if (this.closed || (!t && !coord?.ready)) throw Error('Eş ağı çevrim dışı.');
+    if (this.closed || (!t && !coord?.ready)) throw Error(msg('Eş ağı çevrim dışı.'));
     if (
       (this.ledger.isRetired() || this.ledger.isRetired(id)) &&
       !(kind === 'ledger' && ['retire', 'ack'].includes(body?.kind))
@@ -1070,10 +1071,10 @@ class PeerNetwork extends EventEmitter {
     }
     if (!metric) {
       if (!this.closed) {
-        this.connectionErrors.set(id, 'Bağlantı deneniyor. Arkadaşın uygulamayı açık tutmalı.');
+        this.connectionErrors.set(id, msg('Bağlantı deneniyor. Arkadaşın uygulamayı açık tutmalı.'));
         this.emitUpdate();
       }
-      throw error || Error('Eş bağlantısı kurulamadı.');
+      throw error || Error(msg('Eş bağlantısı kurulamadı.'));
     }
     if (!this.closed) {
       this.connectionErrors.delete(id);
@@ -1188,7 +1189,7 @@ class PeerNetwork extends EventEmitter {
     try {
       await this.mail.pump(id);
     } catch {
-      this.mailError = 'Şifreli posta şu anda kullanılamıyor.';
+      this.mailError = msg('Şifreli posta şu anda kullanılamıyor.');
     }
     if (this.closed) return;
     const scopes = this.common(id);

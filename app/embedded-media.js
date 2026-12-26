@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 // Routes authenticated call presence and signaling to the WebRTC sessions.
 // A conversation may stay open in the sidebar without an active media link.
 
@@ -86,7 +87,7 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
   }
   function transmit(id, scope, data) {
     if (closed || !allowed(scope, id, data.kind === 'file' ? 'exchange' : 'media'))
-      return Promise.reject(Error('Bu bağlantı için yetki yok.'));
+      return Promise.reject(Error(t('Bu bağlantı için yetki yok.')));
     return run('signal', { id, scope, data });
   }
   function contact(id) {
@@ -126,7 +127,7 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
       const id = boardPeers().find((peer) => boardKey(peer) === key),
         remote = calls.get(id),
         current = active;
-      if (!id || !remote || !current) throw Error('Tahta katılımcısı bağlantıda değil.');
+      if (!id || !remote || !current) throw Error(t('Tahta katılımcısı bağlantıda değil.'));
       return transmit(id, current.scope, { kind: 'board', from: current.nonce, to: remote.nonce, packet });
     },
   });
@@ -340,7 +341,7 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
     if (active?.scope === scope || ringing || closed || (rings.get(id) || 0) + 45000 > Date.now()) return;
     rings.set(id, Date.now());
     if (getProfile().status === 'dnd') return;
-    const dialog = modal('Sesli arama daveti');
+    const dialog = modal(t('Sesli arama daveti'));
     const parts = scope.split('/');
     const name = getStatus().rooms.find((r) => r.local === scope)?.name || peerName(id);
     const info = parts.length === 3 ? { serverId: parts[1], id: parts[2], name } : { id: parts[1], name };
@@ -356,10 +357,10 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
       { once: true }
     );
     dialog.body.append(
-      el('p', '', peerName(id) + ' seni ' + name + ' görüşmesine davet etti.'),
-      textButton('Reddet', dialog.close),
+      el('p', '', t("{sender} seni {call} görüşmesine davet etti.", { sender: peerName(id), call: name })),
+      textButton(t('Reddet'), dialog.close),
       textButton(
-        'Katıl',
+        t('Katıl'),
         async () => {
           dialog.close();
           if (!closed && allowed(scope, id, 'media'))
@@ -413,7 +414,7 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
     if (remote.stageInvites.has(data.stageInvite) || remote.stageInvites.size >= 8) return;
     remote.stageInvites.add(data.stageInvite);
     const nonce = active.nonce,
-      dialog = modal('Konuşmaya Davet Edildin');
+      dialog = modal(t('Konuşmaya Davet Edildin'));
     stagePrompt = dialog;
     const expiry = setTimeout(dialog.close, 30000);
     dialog.layer.addEventListener(
@@ -426,10 +427,10 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
     );
     sound('speakInvite');
     dialog.body.append(
-      el('p', '', peerName(id) + ' seni sahnede konuşmaya davet etti.'),
-      textButton('Reddet', dialog.close),
+      el('p', '', t("{sender} seni sahnede konuşmaya davet etti.", { sender: peerName(id) })),
+      textButton(t('Reddet'), dialog.close),
       textButton(
-        'Konuşmaya Başla',
+        t('Konuşmaya Başla'),
         async () => {
           dialog.close();
           if (
@@ -465,8 +466,8 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
       nextFilePart = slot + Math.max(14, Math.ceil(payload.length / 900));
       if (slot > performance.now())
         await new Promise((resolve) => setTimeout(resolve, slot - performance.now()));
-      if (closed || pipe.readyState !== 'open') throw Error('Dosya bağlantısı kapandı.');
-      if (revision !== stamp(scope)) throw Error('Dosya izni değişti.');
+      if (closed || pipe.readyState !== 'open') throw Error(t('Dosya bağlantısı kapandı.'));
+      if (revision !== stamp(scope)) throw Error(t('Dosya izni değişti.'));
       v.last = Date.now();
       return transmit(id, scope, { kind: 'file', payload });
     });
@@ -667,7 +668,7 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
     },
     invite(scope, actor) {
       const friend = getStatus()?.contacts.find((c) => c.id === actor || c.actor === actor);
-      if (!friend || !allowed(scope, friend.id, 'media')) throw Error('Kişinin odaya katılma izni yok.');
+      if (!friend || !allowed(scope, friend.id, 'media')) throw Error(t('Kişinin odaya katılma izni yok.'));
       sound('ring');
       return transmit(friend.id, scope, { kind: 'ring' });
     },
@@ -676,7 +677,7 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
     },
     inviteStage(scope, actor) {
       const target = stagePeer(scope, actor);
-      if (!target) throw Error('Bu katılımcı konuşmaya davet edilemiyor.');
+      if (!target) throw Error(t('Bu katılımcı konuşmaya davet edilemiyor.'));
       return transmit(target.id, scope, {
         kind: 'call',
         stageInvite: fresh(),

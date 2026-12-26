@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { attachmentCache as cache, blockSize, fileDigest } from './attachment-cache.js';
 import { validAttachmentSize } from './attachment-limits.mjs';
 import { FILE_FRAGMENT_BYTES, PACKET_FILE_FRAGMENT_BYTES, parseFilePacket } from './file-signal.mjs';
@@ -33,14 +34,14 @@ export function attachFileChannel(channel, { scope, history, authorize, loadLoca
   function close() {
     if (closed) return;
     closed = true;
-    fail(Error('Dosya bağlantısı kesildi.'));
+    fail(Error(t('Dosya bağlantısı kesildi.')));
     channel.close();
   }
-  channel.addEventListener('close', () => fail(Error('Dosya bağlantısı kesildi.')));
+  channel.addEventListener('close', () => fail(Error(t('Dosya bağlantısı kesildi.'))));
   channel.addEventListener('error', close);
   async function permit() {
     if (closed || channel.readyState !== 'open' || (await authorize({ action: 'exchange', scope })) !== true)
-      throw Error('Dosyayı okuma izni yok.');
+      throw Error(t('Dosyayı okuma izni yok.'));
   }
   function send(packet) {
     channel.send(JSON.stringify(packet));
@@ -55,7 +56,7 @@ export function attachFileChannel(channel, { scope, history, authorize, loadLoca
         err ? no(err) : ok();
       };
       const low = () => finish(),
-        end = () => finish(Error('Dosya bağlantısı kapandı.'));
+        end = () => finish(Error(t('Dosya bağlantısı kapandı.')));
       const timer = setTimeout(end, packetFallback ? 90000 : 12000);
       channel.addEventListener('bufferedamountlow', low, { once: true });
       channel.addEventListener('close', end, { once: true });
@@ -81,7 +82,7 @@ export function attachFileChannel(channel, { scope, history, authorize, loadLoca
       const msg = history.run('message', scope, m.id),
         att = msg?.attachment;
       if (!validDescriptor(att) || m.digest !== att.digest || m.block >= Math.ceil(att.size / blockSize))
-        throw Error('Dosya bulunamadı.');
+        throw Error(t('Dosya bulunamadı.'));
       let part;
       if (att.remote) {
         if (await cache.load(scope, m.id, att.digest, -1))
@@ -91,7 +92,7 @@ export function attachFileChannel(channel, { scope, history, authorize, loadLoca
         if (original?.size === att.size)
           part = original.slice(m.block * blockSize, (m.block + 1) * blockSize);
       }
-      if (!part) throw Error('Dosya bu cihazda yok.');
+      if (!part) throw Error(t('Dosya bu cihazda yok.'));
       const bytes = new Uint8Array(await part.arrayBuffer());
       const chunk =
         packetFallback && m.chunk === PACKET_FILE_FRAGMENT_BYTES ? PACKET_FILE_FRAGMENT_BYTES : fragment;
@@ -100,7 +101,7 @@ export function attachFileChannel(channel, { scope, history, authorize, loadLoca
         await permit();
         const current = history.run('message', scope, m.id)?.attachment;
         if (!current || current.key !== att.key || current.digest !== att.digest)
-          throw Error('Dosya artık bu konuşmada yok.');
+          throw Error(t('Dosya artık bu konuşmada yok.'));
         send({
           type: 'part',
           token: m.token,
@@ -128,11 +129,11 @@ export function attachFileChannel(channel, { scope, history, authorize, loadLoca
     let offset = 0;
     const blocks = [];
     for (const [start, { bytes }] of [...parts].sort(([a], [b]) => a - b)) {
-      if (start !== offset) throw Error('Eksik dosya parçası.');
+      if (start !== offset) throw Error(t('Eksik dosya parçası.'));
       offset += bytes.length;
       blocks.push(bytes);
     }
-    if (offset !== request.size) throw Error('Eksik dosya parçası.');
+    if (offset !== request.size) throw Error(t('Eksik dosya parçası.'));
     clearTimeout(timer);
     request = null;
     resolve(new Blob(blocks));
@@ -140,31 +141,31 @@ export function attachFileChannel(channel, { scope, history, authorize, loadLoca
   channel.addEventListener('message', (e) => {
     try {
       const m = parseFilePacket(e.data, { packetFallback });
-      if (!m) throw Error('Dosya paketi geçersiz.');
+      if (!m) throw Error(t('Dosya paketi geçersiz.'));
       if (m.type === 'get') {
         void serve(m);
         return;
       }
       if (!request || m.token !== request.token) {
         if (packetFallback) return;
-        throw Error('Beklenmeyen dosya yanıtı.');
+        throw Error(t('Beklenmeyen dosya yanıtı.'));
       }
       if (m.type === 'absent') {
-        fail(Error('Bu eşte dosyanın kopyası yok.'));
+        fail(Error(t('Bu eşte dosyanın kopyası yok.')));
         return;
       }
       if (m.type === 'end') {
-        if (!packetFallback && request.length !== request.size) throw Error('Eksik dosya parçası.');
+        if (!packetFallback && request.length !== request.size) throw Error(t('Eksik dosya parçası.'));
         request.end = true;
         finish();
         return;
       }
       if (m.type !== 'part' || (!packetFallback && m.offset !== request.length))
-        throw Error('Eksik dosya parçası.');
+        throw Error(t('Eksik dosya parçası.'));
       const previous = request.parts.get(m.offset);
       if (previous) {
         if (packetFallback && previous.data === m.data) return;
-        throw Error('Dosya parçası çakışıyor.');
+        throw Error(t('Dosya parçası çakışıyor.'));
       }
       const bytes = Uint8Array.from(atob(m.data), (char) => char.charCodeAt(0));
       const end = m.offset + bytes.length;
@@ -174,7 +175,7 @@ export function attachFileChannel(channel, { scope, history, authorize, loadLoca
         request.length + bytes.length > request.size ||
         [...request.parts].some(([start, part]) => m.offset < start + part.bytes.length && end > start)
       )
-        throw Error('Dosya boyutu geçersiz.');
+        throw Error(t('Dosya boyutu geçersiz.'));
       request.parts.set(m.offset, { bytes, data: m.data });
       request.length += bytes.length;
       finish();
@@ -190,9 +191,9 @@ export function attachFileChannel(channel, { scope, history, authorize, loadLoca
   let sequence = randomness ? (randomness[0] & 0xffff) * 2 ** 32 + randomness[1] : 0;
   async function fetchBlock(id, att, n) {
     if (!validDescriptor(att) || !Number.isSafeInteger(n) || n < 0 || n >= Math.ceil(att.size / blockSize))
-      throw Error('Dosya parçası geçersiz.');
+      throw Error(t('Dosya parçası geçersiz.'));
     await permit();
-    if (request) throw Error('Önceki dosya aktarımı sürüyor.');
+    if (request) throw Error(t('Önceki dosya aktarımı sürüyor.'));
     const size = Math.min(blockSize, att.size - n * blockSize),
       token = ++sequence;
     return new Promise((resolve, reject) => {
@@ -205,7 +206,7 @@ export function attachFileChannel(channel, { scope, history, authorize, loadLoca
         resolve,
         reject,
         timer: setTimeout(() => {
-          fail(Error('Dosya aktarımı zaman aşımına uğradı.'));
+          fail(Error(t('Dosya aktarımı zaman aşımına uğradı.')));
           close();
         }, transferTimeout),
       };
@@ -233,10 +234,10 @@ export function attachFileChannel(channel, { scope, history, authorize, loadLoca
 }
 export async function fetchAttachment(scope, id, att, peers, onProgress = () => {}, fallback = () => []) {
   if (!att?.remote || !validDescriptor(att))
-    throw Error('Bu ek doğrulanabilir değil veya 100 MB aktarım sınırını aşıyor.');
+    throw Error(t('Bu ek doğrulanabilir değil veya 100 MB aktarım sınırını aşıyor.'));
   const key = JSON.stringify([scope, id, att.digest]);
   if (active.has(key)) return active.get(key);
-  if (active.size >= 3) throw Error('En fazla üç dosya aynı anda indirilebilir.');
+  if (active.size >= 3) throw Error(t('En fazla üç dosya aynı anda indirilebilir.'));
   async function download() {
     const existing = await cachedAttachment(scope, id, att);
     if (existing) {
@@ -246,7 +247,7 @@ export async function fetchAttachment(scope, id, att, peers, onProgress = () => 
     const count = Math.ceil(att.size / blockSize);
     if (att.size === 0) {
       const empty = new Blob([], { type: att.type });
-      if ((await fileDigest(empty)) !== att.digest) throw Error('Boş dosyanın özeti eşleşmedi.');
+      if ((await fileDigest(empty)) !== att.digest) throw Error(t('Boş dosyanın özeti eşleşmedi.'));
       await cache.put(scope, id, att.digest, -1, true);
       onProgress(0, 0);
       return empty;
@@ -271,7 +272,7 @@ export async function fetchAttachment(scope, id, att, peers, onProgress = () => 
             const expected = Math.min(blockSize, att.size - n * blockSize);
             if (!part || part.size !== expected) {
               part = await peer.fetchBlock(id, att, n);
-              if (part?.size !== expected) throw Error('Eksik dosya parçası.');
+              if (part?.size !== expected) throw Error(t('Eksik dosya parçası.'));
               await cache.put(scope, id, att.digest, n, part);
             } else reused = true;
             parts.push(part);
@@ -280,7 +281,7 @@ export async function fetchAttachment(scope, id, att, peers, onProgress = () => 
           }
         } catch (error) {
           if (error?.name === 'QuotaExceededError')
-            throw Error('Dosya önbelleği için yeterli depolama alanı yok.');
+            throw Error(t('Dosya önbelleği için yeterli depolama alanı yok.'));
           break;
         }
         const blob = new Blob(parts, { type: att.type });
@@ -296,8 +297,8 @@ export async function fetchAttachment(scope, id, att, peers, onProgress = () => 
     }
     throw Error(
       attempted
-        ? 'Dosya tamamlanamadı. Çevrim içi bir kopya ile yeniden dene.'
-        : 'Dosyayı saklayan bir üye çevrim içi olduğunda tekrar dene.'
+        ? t('Dosya tamamlanamadı. Çevrim içi bir kopya ile yeniden dene.')
+        : t('Dosyayı saklayan bir üye çevrim içi olduğunda tekrar dene.')
     );
   }
   const task = download();

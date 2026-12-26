@@ -1,3 +1,4 @@
+import { t, msg } from './i18n.js';
 import { categoryOf, categoriesOf, inheritCategory } from './space-categories.js';
 import { canManageSpace } from './space-commands.js';
 import { peerState } from './embedded-peers.js';
@@ -9,10 +10,10 @@ import { createLocalInvite, recordAudit } from './server-policy.js';
 import { icon, x } from './social-icons.js';
 import { getPreferences } from './settings-store.js';
 
-const sections = ['Genel Görünüm', 'İzinler', 'Davetler', 'Entegrasyonlar'];
+const sections = [msg('Genel Görünüm'), msg('İzinler'), msg('Davetler'), msg('Entegrasyonlar')];
 const slowSeconds = [0, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200];
 const duration = (n) =>
-  !n ? 'Kapalı' : n < 60 ? n + ' saniye' : n < 3600 ? n / 60 + ' dakika' : n / 3600 + ' saat';
+  !n ? t('Kapalı') : n < 60 ? n + ' saniye' : n < 3600 ? n / 60 + ' dakika' : n / 3600 + ' saat';
 
 export function openChannelSettings(
   serverId,
@@ -31,7 +32,7 @@ export function openChannelSettings(
   layer.className = 'sh-channel-editor sh-social-dialog st-overlay';
   layer.setAttribute('role', 'dialog');
   layer.setAttribute('aria-modal', 'true');
-  layer.setAttribute('aria-label', 'Kanal Ayarları');
+  layer.setAttribute('aria-label', t('Kanal Ayarları'));
   previous.forEach((n) => (n.inert = true));
   document.body.append(layer);
   window.dispatchEvent(new Event('settings-visibility-change'));
@@ -46,9 +47,9 @@ export function openChannelSettings(
   function change(fn) {
     service.change((s) => {
       const r = s.serverInfo[serverId];
-      if (!canManageSpace(r)) throw Error('Bu alanı yönetme iznin yok.');
+      if (!canManageSpace(r)) throw Error(t('Bu alanı yönetme iznin yok.'));
       const c = r.channels.find((v) => v.id === channelId);
-      if (!c) throw Error('Kanal bulunamadı.');
+      if (!c) throw Error(t('Kanal bulunamadı.'));
       fn(s, r, c);
     });
     window.dispatchEvent(new Event('rendezvous-spaces'));
@@ -64,43 +65,43 @@ export function openChannelSettings(
     else onClose?.();
   }
   function overview(c, r) {
-    const groups = [['', 'Kanal türüne göre'], ...categoriesOf(r).map((g) => [g.id, g.name])];
+    const groups = [['', t('Kanal türüne göre')], ...categoriesOf(r).map((g) => [g.id, g.name])];
     return `<form data-form="overview" class="sgs-form">
-      ${field('Kanal Adı', `<input class="st-field" name="name" required maxlength="100" value="${x(c.name)}">`)}
-      ${field('Kanal Konusu', `<textarea class="st-field" name="topic" maxlength="1024" rows="4" placeholder="Kanalın ne için kullanıldığını yaz.">${x(c.topic || '')}</textarea>`)}
+      ${field(t('Kanal Adı'), `<input class="st-field" name="name" required maxlength="100" value="${x(c.name)}">`)}
+      ${field(t('Kanal Konusu'), `<textarea class="st-field" name="topic" maxlength="1024" rows="4" placeholder="${t('Kanalın ne için kullanıldığını yaz.')}">${x(c.topic || '')}</textarea>`)}
       <div class="sgs-columns">
-        ${field('Yavaş Mod', `<select class="st-select" name="slow">${slowSeconds.map((n) => `<option value="${n}" ${Number(c.slowMode || 0) === n ? 'selected' : ''}>${duration(n)}</option>`).join('')}</select>`)}
-        ${field('Kategori', `<select class="st-select" name="category">${groups.map(([id, n]) => `<option value="${x(id)}" ${c.categoryId === id ? 'selected' : ''}>${x(n)}</option>`).join('')}</select>`)}
+        ${field(t('Yavaş Mod'), `<select class="st-select" name="slow">${slowSeconds.map((n) => `<option value="${n}" ${Number(c.slowMode || 0) === n ? 'selected' : ''}>${duration(n)}</option>`).join('')}</select>`)}
+        ${field(t('Kategori'), `<select class="st-select" name="category">${groups.map(([id, n]) => `<option value="${x(id)}" ${c.categoryId === id ? 'selected' : ''}>${x(n)}</option>`).join('')}</select>`)}
       </div>
-      <label class="sh-check sgs-check"><input type="checkbox" name="sync"> Kategori izinleriyle eşitle</label>
-      ${submit('Değişiklikleri Kaydet')}</form>`;
+      <label class="sh-check sgs-check"><input type="checkbox" name="sync"> ${t('Kategori izinleriyle eşitle')}</label>
+      ${submit(t('Değişiklikleri Kaydet'))}</form>`;
   }
   function permissions(c, r) {
     const check = (name, label, checked, value = 'on') =>
       `<label class="sh-check sgs-check"><input name="${name}" value="${x(value)}" type="checkbox" ${checked ? 'checked' : ''}> ${x(label)}</label>`;
-    return `<form data-form="permissions"><h3>Kanal İzinleri</h3>${action('sync-category', 'Kategori İzinleriyle Eşitle')}${check('private', 'Özel Kanal', c.private)}${r.roles.length ? `<h4>Kanalı Görüntüleyebilen Roller</h4>${r.roles.map((v) => check('viewer', v.name, c.viewerRoles?.includes(v.id), v.id)).join('')}` : ''}
-      ${check('readOnly', 'Yalnızca yöneticiler mesaj gönderebilir', c.readOnly)}${r.roles.length ? `<h4>Mesaj Gönderebilen Roller</h4>${r.roles.map((v) => check('speaker', v.name, c.speakerRoles?.includes(v.id), v.id)).join('')}` : ''}${submit('Değişiklikleri Kaydet')}</form>`;
+    return `<form data-form="permissions"><h3>${t('Kanal İzinleri')}</h3>${action('sync-category', t('Kategori İzinleriyle Eşitle'))}${check('private', t('Özel Kanal'), c.private)}${r.roles.length ? `<h4>${t('Kanalı Görüntüleyebilen Roller')}</h4>${r.roles.map((v) => check('viewer', v.name, c.viewerRoles?.includes(v.id), v.id)).join('')}` : ''}
+      ${check('readOnly', t('Yalnızca yöneticiler mesaj gönderebilir'), c.readOnly)}${r.roles.length ? `<h4>${t('Mesaj Gönderebilen Roller')}</h4>${r.roles.map((v) => check('speaker', v.name, c.speakerRoles?.includes(v.id), v.id)).join('')}` : ''}${submit(t('Değişiklikleri Kaydet'))}</form>`;
   }
   function invites(c, r) {
     const actions = `<div class="sh-editor-actions">
-      ${action('pause', r.invitesPaused ? 'Davetlere Devam Et' : 'Davetleri Duraklat')}
-      ${r.invitesPaused ? '' : action('invite', 'Davet Oluştur', '', 'sh-primary st-primary')}
+      ${action('pause', r.invitesPaused ? t('Davetlere Devam Et') : t('Davetleri Duraklat'))}
+      ${r.invitesPaused ? '' : action('invite', t('Davet Oluştur'), '', 'sh-primary st-primary')}
     </div>`;
     if (peerState() && !hasDirectoryAdapter())
-      return actions + '<p>Bir arkadaşına kişisel davet gönderebilirsin. Kanalın erişim izinleri geçerlidir.</p>';
+      return actions + `<p>${t('Bir arkadaşına kişisel davet gönderebilirsin. Kanalın erişim izinleri geçerlidir.')}</p>`;
     const rows = (r.invites || []).filter((v) => v.channelId === channelId);
     const prefs = getPreferences(),
       hidden = prefs.streamer && prefs.streamerHideInvites;
-    return actions + '<h3>Davet kodları</h3>' + (rows.map((v) => `
+    return actions + `<h3>${t('Davet kodları')}</h3>` + (rows.map((v) => `
       <div class="sh-invite-row">
         <code>${hidden ? '••••••••' : x(v.id)}</code>
-        <span>${x(v.uses)}/${x(v.maxUses || '∞')} kullanım</span>
-        ${action('copy', 'Kopyala', v.id)}
-        ${action('revoke', 'İptal Et', v.id)}
-      </div>`).join('') || '<p class="sh-muted">Bu kanalda etkin davet yok.</p>');
+        <span>${t('{uses}/{value} kullanım', { uses: x(v.uses), value: x(v.maxUses || '∞') })}</span>
+        ${action('copy', t('Kopyala'), v.id)}
+        ${action('revoke', t('İptal Et'), v.id)}
+      </div>`).join('') || `<p class="sh-muted">${t('Bu kanalda etkin davet yok.')}</p>`);
   }
   function integrations(c) {
-    return `<form data-form="hook" class="sgs-form"><h3>Webhooklar</h3><p>Yapılandırma bu cihazda saklanır. Mesaj almak için sunucu bağlantısı gerekir.</p>${field('Ad', '<input class="st-field" name="name" maxlength="60" required>')}${submit('Webhook Oluştur')}</form>${(c.hooks || []).map((h) => `<div class="sh-editor-actions"><span>${x(h.name)}</span>${action('remove-hook', 'Kaldır', h.id)}</div>`).join('')}`;
+    return `<form data-form="hook" class="sgs-form"><h3>${t('Webhooklar')}</h3><p>${t('Yapılandırma bu cihazda saklanır. Mesaj almak için sunucu bağlantısı gerekir.')}</p>${field(t('Ad'), '<input class="st-field" name="name" maxlength="60" required>')}${submit(t('Webhook Oluştur'))}</form>${(c.hooks || []).map((h) => `<div class="sh-editor-actions"><span>${x(h.name)}</span>${action('remove-hook', t('Kaldır'), h.id)}</div>`).join('')}`;
   }
   function render(source) {
     const c = current(),
@@ -113,25 +114,25 @@ export function openChannelSettings(
     const tabs = sections.map((title, i) => `<button type="button" id="channel-tab-${i}"
       class="st-navitem${page === title ? ' st-active' : ''}" role="tab" aria-selected="${page === title}"
       aria-controls="channel-panel" tabindex="${page === title ? 0 : -1}"
-      data-editor="page" data-key="${x(title)}">${title}</button>`).join('');
+      data-editor="page" data-key="${x(title)}">${x(t(title))}</button>`).join('');
     const index = sections.indexOf(page);
     const previousTop = layer.querySelector('.st-scroll')?.scrollTop || 0;
     layer.innerHTML = `<div class="sh-editor-body st-modal">
       <aside class="st-nav">
         <strong class="sgs-guild" title="${x(c.name)}">${x(c.name)}</strong>
         <div class="st-sidebar-list">
-          <nav role="tablist" aria-label="Kanal ayarları" aria-orientation="vertical">${tabs}</nav>
-          <button type="button" class="sh-delete st-navitem st-signout" data-editor="delete-prompt">Kanalı Sil</button>
+          <nav role="tablist" aria-label="${t('Kanal ayarları')}" aria-orientation="vertical">${tabs}</nav>
+          <button type="button" class="sh-delete st-navitem st-signout" data-editor="delete-prompt">${t('Kanalı Sil')}</button>
         </div>
       </aside>
       <article class="st-main">
-        <header class="st-header"><h2>${confirmation ? 'Kanalı Sil' : x(page)}</h2>
-          <button type="button" class="sh-editor-close st-close" data-editor="close" aria-label="Kapat" title="Kapat (Esc)">${icon('close')}</button>
+        <header class="st-header"><h2>${confirmation ? t('Kanalı Sil') : x(t(page))}</h2>
+          <button type="button" class="sh-editor-close st-close" data-editor="close" aria-label="${t('Kapat')}" title="${t('Kapat (Esc)')}">${icon('close')}</button>
         </header>
         <main class="st-scroll"><div class="st-content">
           <section class="st-section" id="channel-panel" role="tabpanel" aria-labelledby="channel-tab-${index}">
-            ${confirmation ? `<p>${x(c.name)} kanalını, bağlı konularını ve mesajlarını silmek istiyor musun?</p>
-            <div class="st-dialog-actions">${action('cancel', 'Vazgeç')}${action('delete-confirm', 'Kanalı Sil', '', 'sh-danger st-primary')}</div>` : builders[index](c, r)}
+            ${confirmation ? `<p>${t('{name} kanalını, bağlı konularını ve mesajlarını silmek istiyor musun?', { name: x(c.name) })}</p>
+            <div class="st-dialog-actions">${action('cancel', t('Vazgeç'))}${action('delete-confirm', t('Kanalı Sil'), '', 'sh-danger st-primary')}</div>` : builders[index](c, r)}
           </section>
         </div></main>
         <p class="sh-editor-status st-status${failed ? ' st-error' : ''}" role="status">${x(notice)}</p>
@@ -169,7 +170,7 @@ export function openChannelSettings(
             const group = categoriesOf(r).find((g) => g.id === categoryOf(c));
             if (group) inheritCategory(c, group);
           });
-          notice = 'Kategori izinleri eşitlendi.';
+          notice = t('Kategori izinleri eşitlendi.');
           break;
         case 'delete-prompt':
           confirmation = true;
@@ -208,14 +209,14 @@ export function openChannelSettings(
         case 'copy':
           try {
             await navigator.clipboard.writeText(k);
-            notice = 'Davet kodu kopyalandı.';
+            notice = t('Davet kodu kopyalandı.');
           } catch {
-            throw Error('Davet kodu kopyalanamadı.');
+            throw Error(t('Davet kodu kopyalanamadı.'));
           }
           if (!b.isConnected) return;
           break;
         case 'invite':
-          if (room().invitesPaused) throw Error('Davetler duraklatıldı.');
+          if (room().invitesPaused) throw Error(t('Davetler duraklatıldı.'));
           if (peerState() && !hasDirectoryAdapter()) {
             close();
             openSpaceInvitePicker(serverId);
@@ -256,7 +257,7 @@ export function openChannelSettings(
       change((s, r, c) => {
         if (f.dataset.form === 'overview') {
           const name = d.get('name').trim();
-          if (!name) throw Error('Bir kanal adı gir.');
+          if (!name) throw Error(t('Bir kanal adı gir.'));
           Object.assign(c, {
             name,
             topic: d.get('topic').trim(),
@@ -280,13 +281,13 @@ export function openChannelSettings(
         if (f.dataset.form === 'hook') {
           const id = 'hook-' + crypto.randomUUID(),
             name = d.get('name').trim();
-          if (!name) throw Error('Bir ad gir.');
+          if (!name) throw Error(t('Bir ad gir.'));
           (c.hooks ??= []).push({ id, name });
         }
         recordAudit(r, 'channel-' + f.dataset.form, c.id);
       });
       failed = false;
-      notice = f.dataset.form === 'hook' ? 'Webhook oluşturuldu.' : 'Değişiklikler kaydedildi.';
+      notice = f.dataset.form === 'hook' ? t('Webhook oluşturuldu.') : t('Değişiklikler kaydedildi.');
       render(e.submitter);
     } catch (error) {
       notice = error.message;
@@ -333,6 +334,7 @@ export function openChannelSettings(
     },
     { signal: events.signal, capture: true }
   );
+  window.addEventListener('turkcord-language-change', () => render(), { signal: events.signal });
   render();
   return close;
 }

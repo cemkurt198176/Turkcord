@@ -1,3 +1,4 @@
+import { getLanguage, setLanguage } from '../app/i18n.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
@@ -16,7 +17,10 @@ import {
   mediaDeviceError,
 } from '../app/media-engine.js';
 
-test('missing VM or unplugged capture devices have an actionable error', () => {
+test('missing VM or unplugged capture devices have an actionable error', (context) => {
+  const previous = getLanguage();
+  setLanguage('tr');
+  context.after(() => setLanguage(previous));
   const missing = new DOMException('No capture device', 'NotFoundError');
   assert.match(mediaDeviceError(missing, 'microphone'), /Windows oturumunda.*mikrofon/);
   assert.match(mediaDeviceError(missing, 'camera'), /Windows oturumunda.*kamera/);

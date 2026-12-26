@@ -1,3 +1,4 @@
+const { msg } = require('./app/locale-format.mjs');
 // A room policy is signed by its owner. Membership changes and a recipient’s
 // decision to join are separate events that can arrive in either order.
 
@@ -13,7 +14,7 @@ const ARCHIVE_LIMIT = 128;
 const { RoomProofs, cleanAnchors, stableAnchors, writerId } = require('./peer-room-proofs.cjs');
 const { cleanAppearanceFields, cleanSpaceAppearance, newestAppearance } = require('./app/space-icon.mjs');
 function check(ok) {
-  if (!ok) throw Error('Geçersiz alan üyeliği veya izin belgesi.');
+  if (!ok) throw Error(msg('Geçersiz alan üyeliği veya izin belgesi.'));
 }
 function roomId(owner, source) {
   const h = digest('turkcord.room.v1/' + owner + '/' + source);
@@ -284,7 +285,7 @@ class RoomStore {
       existing = this.participation.get(id, self);
     check(this.ledger.trusted(owner) && docs.length > 0 && docs.length <= 32);
     if (existing && existing.state !== 'joined' && choice < existing.seq)
-      throw Error('Bu davetten sonra alandan ayrıldın veya daveti reddettin. Yeni bir davet iste.');
+      throw Error(msg('Bu davetten sonra alandan ayrıldın veya daveti reddettin. Yeni bir davet iste.'));
     const seen = new Set(),
       updates = [];
     let additions = 0;
@@ -306,7 +307,7 @@ class RoomStore {
       if (prior) {
         if (prior.policy.rev === p.rev) check(prior.signature === doc.signature);
         if (prior.policy.rev >= p.rev) {
-          if (!present(prior.policy, self)) throw Error('Bu kanalın davet izni geri alındı.');
+          if (!present(prior.policy, self)) throw Error(msg('Bu kanalın davet izni geri alındı.'));
           effective = { policy: prior.policy, signature: prior.signature };
         } else {
           stableAnchors(prior.policy.anchors, p.anchors);

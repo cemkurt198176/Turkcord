@@ -1,4 +1,5 @@
 'use strict';
+const { msg } = require('./app/locale-format.mjs');
 
 const { actor, eventKey } = require('./peer-contract.cjs');
 const { MAX_ROWS, FRAME_BUDGET, verifyEvent } = require('./sync-store.cjs');
@@ -6,7 +7,7 @@ const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const SIG = /^[a-zA-Z0-9+/]{86}==$/;
 const LIMIT = 512;
 const check = (ok) => {
-  if (!ok) throw Error('Geçmiş yetki kanıtı geçersiz.');
+  if (!ok) throw Error(msg('Geçmiş yetki kanıtı geçersiz.'));
 };
 const isSeq = (n) => Number.isSafeInteger(n) && n > 0 && n <= 2 ** 48;
 function cleanAnchors(value) {

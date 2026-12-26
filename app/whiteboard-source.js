@@ -1,3 +1,5 @@
+import { watchCallLanguage } from './call-window-language.js';
+import { t } from './i18n.js';
 import { followWindowMotion } from './settings-store.js';
 import { installButtonSounds } from './button-sounds.js';
 import { setPreviewSource } from './share-preview.mjs';
@@ -29,7 +31,7 @@ function waitForDocument(child, isCurrent) {
     let attempts = 0;
     const check = () => {
       if (!isCurrent() || child.closed || ++attempts > 120) {
-        reject(new Error('Beyaz tahta penceresi açılamadı.'));
+        reject(new Error(t('Beyaz tahta penceresi açılamadı.')));
         return;
       }
       let root;
@@ -39,6 +41,7 @@ function waitForDocument(child, isCurrent) {
         /* Initial about:blank may still be navigating. */
       }
       if (root) {
+        watchCallLanguage(root.ownerDocument);
         installButtonSounds(root.ownerDocument);
         followWindowMotion(root.ownerDocument);
         resolve(root);
@@ -98,7 +101,7 @@ export class DesktopWhiteboard {
     try {
       const lease = await window.desktop.sourceBoard('prepare', token);
       if (!lease)
-        throw Error('Paylaşılan kaynağın masaüstü konumu bulunamadı. Beyaz tahta arama içinde açık.');
+        throw Error(t('Paylaşılan kaynağın masaüstü konumu bulunamadı. Beyaz tahta arama içinde açık.'));
       if (!current()) {
         await window.desktop.sourceBoard('close', lease);
         return;
@@ -107,7 +110,7 @@ export class DesktopWhiteboard {
       const url = new URL('./whiteboard-source.html', location.href).href;
       const canvas = window.open(url, 'turkcord-board-canvas', 'popup');
       const tools = window.open(url, 'turkcord-board-switch', 'popup');
-      if (!canvas || !tools) throw Error('Masaüstü beyaz tahta penceresi açılamadı.');
+      if (!canvas || !tools) throw Error(t('Masaüstü beyaz tahta penceresi açılamadı.'));
       state.canvas = canvas;
       state.tools = tools;
       const [root, switcher] = await Promise.all([
@@ -161,7 +164,7 @@ export class DesktopWhiteboard {
       canvas.addEventListener('resize', sizeControls);
       const screenshot = async (ink, baked) => {
         const crop = await window.desktop.sourceBoard('tools-image', lease);
-        if (!current() || (!crop?.hidden && !crop?.png?.length)) throw Error('Ekran görüntüsü alınamadı.');
+        if (!current() || (!crop?.hidden && !crop?.png?.length)) throw Error(t('Ekran görüntüsü alınamadı.'));
         const palette =
           crop.hidden || crop.inCapture
             ? null
@@ -177,10 +180,10 @@ export class DesktopWhiteboard {
             await Promise.race([
               video.play(),
               new Promise((_, reject) => {
-                timer = setTimeout(() => reject(Error('Paylaşım görüntüsü hazır değil.')), 3500);
+                timer = setTimeout(() => reject(Error(t('Paylaşım görüntüsü hazır değil.'))), 3500);
               }),
             ]);
-            if (!video.videoWidth) throw Error('Paylaşım görüntüsü hazır değil.');
+            if (!video.videoWidth) throw Error(t('Paylaşım görüntüsü hazır değil.'));
           }
           const image = frame || video,
             out = document.createElement('canvas');
@@ -203,7 +206,7 @@ export class DesktopWhiteboard {
             !png ||
             !(await window.desktop.sourceBoard('copy-image', lease, new Uint8Array(await png.arrayBuffer())))
           )
-            throw Error('Ekran görüntüsü kopyalanamadı.');
+            throw Error(t('Ekran görüntüsü kopyalanamadı.'));
         } finally {
           clearTimeout(timer);
           frame?.close();
@@ -225,7 +228,7 @@ export class DesktopWhiteboard {
       };
       layout();
       if (!(await window.desktop.sourceBoard('start', lease)))
-        throw Error('Paylaşılan pencereye beyaz tahta yerleştirilemedi.');
+        throw Error(t('Paylaşılan pencereye beyaz tahta yerleştirilemedi.'));
       if (!current()) return;
       state.started = true;
       if (state.pendingAnchor) {
@@ -242,7 +245,7 @@ export class DesktopWhiteboard {
           window.dispatchEvent(
             new CustomEvent('whiteboard-source-error', {
               detail:
-                'Bu ekranda fırçalar gizlilik için Windows ekran görüntülerinden de gizlendi. Fırçaları dahil etmek için araç çubuğundaki Ekran görüntüsünü kopyala düğmesini kullan.',
+                t('Bu ekranda fırçalar gizlilik için Windows ekran görüntülerinden de gizlendi. Fırçaları dahil etmek için araç çubuğundaki Ekran görüntüsünü kopyala düğmesini kullan.'),
             })
           );
       }

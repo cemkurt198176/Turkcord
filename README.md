@@ -10,6 +10,12 @@ Download the Windows ZIP, extract it to a folder you can write to, and open `Tur
 
 The [Releases page](https://github.com/cemkurt198176/Turkcord/releases) lists the latest Windows build. Pushing code or merging a pull request changes the source on GitHub. Installed copies offer an update only when a maintainer publishes a signed release.
 
+## Choose a language
+
+Choose your language on the sign-in screen or under **User Settings → Language & Time → App language**. The language changes immediately and stays selected after you restart. New installations start in English. Existing installations keep Turkish until you choose another language.
+
+Turkcord includes English, German, French, Spanish, Italian, Brazilian Portuguese, Dutch, Polish, Russian, Ukrainian, Japanese and Turkish. All interface translations ship with the Windows app. Chat messages and the names people give their profiles, servers and channels appear as written.
+
 ## Friends, invitations and calls
 
 - To invite someone to a space, open **Invite to Server** and search your friends by name. Turkcord filters out people who already have access or a pending invitation. The invitation arrives in a direct message. If delivery fails, you can retry it or copy the invitation link.
@@ -29,7 +35,7 @@ The [Releases page](https://github.com/cemkurt198176/Turkcord/releases) lists th
 
 ## Interface sounds
 
-Open **Notifications → Button sounds** and press **Preview** to step through the eight action sounds. Volume starts at 18%. Set it to 0% to mute clicks. The 18 variations play offline and use [CC0 recordings from Freesound](app/assets/wood/CREDITS.md).
+Open **Notifications → Button sounds** and press **Listen** to step through the eight action sounds. Volume starts at 18%. Set it to 0% to mute clicks. The 18 variations play offline and use [CC0 recordings from Freesound](app/assets/wood/CREDITS.md).
 
 ## Work on the code
 
@@ -42,6 +48,10 @@ git switch -c fix/voice-indicator
 ```
 
 Choose a branch name that describes your change. Before starting your next change, switch back to `main` and run `git pull --ff-only origin main`. Keep each pull request focused. Describe what changed, how someone can reproduce the original problem and which checks you ran. For a call or display issue, include the Windows version, monitor setup and scaling if they matter. Keep account data and private messages out of screenshots and logs.
+
+### Update interface text
+
+Add new buttons, menus, tooltips, accessibility labels and error messages to every catalog in `app/locales/` with the same key and named parameters. Write the wording a speaker of that language would expect in the actual screen. Use `t` at the point of display, `msg` to mark a label stored alongside an internal identifier, and `tp` for counts. Keep user content and stored protocol identifiers separate from interface text. Run `node --test tests/locales.test.mjs` to check catalog coverage and parameters. Check the changed screen in a narrow window as well as at normal size.
 
 ## Build on Windows
 
@@ -116,7 +126,7 @@ If a display disappears during capture, select the desired display again. The lo
 
 ## Publish a release
 
-The same repository holds the source and the Windows release. For each release, update `package.json` and `package-lock.json` together, add a dated entry to [CHANGELOG.md](CHANGELOG.md), run the tests, build and check the ZIP, then commit the reviewed changes. Package version `1.0.6` appears as **Turkcord v1.06** on GitHub.
+The same repository holds the source and the Windows release. For each release, update `package.json` and `package-lock.json` together, add a dated entry to [CHANGELOG.md](CHANGELOG.md), run the tests, build and check the ZIP, then commit the reviewed changes. Package version `1.0.7` appears as **Turkcord v1.07** on GitHub.
 
 The maintainer runs these commands from a clean `main` branch on the signing computer. The first validates and signs locally. The second pushes the commit and annotated tag, uploads the Windows ZIP and signed `update.json` to a draft, then publishes it after GitHub confirms the file sizes and checksums.
 

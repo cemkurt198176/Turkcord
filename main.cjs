@@ -62,11 +62,26 @@ mkdirSync(dataDir, { recursive: true });
 app.setPath('userData', dataDir);
 app.setPath('sessionData', path.join(dataDir, 'web'));
 app.setAppUserModelId('Turkcord.Desktop');
+const { formatMessage, languages } = require('./app/locale-format.mjs');
+const languageCodes = new Set(languages.map(({ code }) => code));
+const nativeCatalogs = new Map();
 const nativeConfig = path.join(dataDir, 'desktop.json');
 let desktopPrefs = {};
 try {
   desktopPrefs = JSON.parse(readFileSync(nativeConfig, 'utf8'));
 } catch {}
+function currentLanguage() {
+  return languageCodes.has(desktopPrefs.language) ? desktopPrefs.language : 'en';
+}
+function t(key, vars) {
+  const code = currentLanguage();
+  if (!nativeCatalogs.has(code)) {
+    try {
+      nativeCatalogs.set(code, JSON.parse(readFileSync(path.join(appRoot, 'locales', code + '.json'), 'utf8')));
+    } catch { nativeCatalogs.set(code, {}); }
+  }
+  return formatMessage(nativeCatalogs.get(code), code, key, vars);
+}
 if (desktopPrefs.hardwareAcceleration === false) app.disableHardwareAcceleration();
 const iconFiles = {
   Varsayılan: 'mark',
@@ -334,11 +349,11 @@ function queueFloatingDisplayRefresh() {
 function floatingWindowAction(input) {
   const { name, action } = input || {};
   if (!isFloatingWindowName(name) || !FLOAT_ACTIONS.includes(action))
-    throw Error('Açılır pencere işlemi geçersiz.');
+    throw Error(t('Açılır pencere işlemi geçersiz.'));
   const win = floatingWindows.get(name);
   if (!win || win.isDestroyed()) {
     if (action === 'hide' || action === 'close') return null;
-    throw Error('Açılır pencere kapalı.');
+    throw Error(t('Açılır pencere kapalı.'));
   }
   switch (action) {
     case 'bounds':
@@ -413,17 +428,18 @@ function writeDesktopPrefs(patch) {
   renameSync(nativeConfig + '.tmp', nativeConfig);
   desktopPrefs = next;
 }
+function refreshTrayMenu() {
+  tray?.setContextMenu(Menu.buildFromTemplate([
+    { label: t('Turkcord’u aç'), click: showMain },
+    { type: 'separator' },
+    { label: t('Turkcord’dan çık'), click: () => app.quit() },
+  ]));
+}
 function installTray() {
   try {
     tray = new Tray(iconPath());
     tray.setToolTip('Turkcord');
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: 'Turkcord’u aç', click: showMain },
-        { type: 'separator' },
-        { label: 'Turkcord’dan çık', click: () => app.quit() },
-      ])
-    );
+    refreshTrayMenu();
     tray.on('click', showMain);
   } catch {
     tray?.destroy();
@@ -449,9 +465,7 @@ function startupFailure(error) {
   const code = String(error?.code || error?.errno || error?.name || 'STARTUP').slice(0, 40);
   dialog.showErrorBox(
     'Turkcord',
-    'Uygulama başlatılamadı (' +
-      code +
-      '). Taşınabilir uygulama dosyalarını ve data klasörüne yazma iznini kontrol et.'
+    t('Uygulama başlatılamadı ({code}). Taşınabilir uygulama dosyalarını ve data klasörüne yazma iznini kontrol et.', { code })
   );
   app.quit();
 }
@@ -485,8 +499,15 @@ function ipc(name, fn, access = 'unlocked') {
       (access === 'unlocked' && !accounts.active) ||
       (access === 'locked' && accounts.active)
     )
-      throw Error('Bu işlem oturumunuzda kullanılamıyor.');
-    return fn(...args);
+      throw Error(t('Bu işlem oturumunuzda kullanılamıyor.'));
+    try {
+      return await fn(...args);
+    } catch (error) {
+      const message = error?.message;
+      const localized = typeof message === 'string' ? t(message) : message;
+      if (localized !== message) throw new Error(localized, { cause: error });
+      throw error;
+    }
   });
 }
 let embedded = null;
@@ -512,7 +533,7 @@ async function reserveUsername(account, recovery) {
   }
 }
 function network() {
-  if (!accounts.active) throw Error('Önce oturum aç.');
+  if (!accounts.active) throw Error(t('Önce oturum aç.'));
   if (!embedded) {
     const { PeerNetwork } = require('./peer-network.cjs');
     const vault = accounts.vault;
@@ -593,6 +614,22 @@ function loadSession() {
   });
 }
 function registerDesktop() {
+  if (!languageCodes.has(desktopPrefs.language)) {
+    writeDesktopPrefs({ language: accounts.state.accounts.length ? 'tr' : 'en' });
+  }
+  // Locale must be known before the very first labels are drawn, including on the locked screen.
+  ipcMain.on('desktop-language-read', (event) => {
+    event.returnValue = trusted(event) ? currentLanguage() : 'en';
+  });
+  ipc('desktop-language-set', (code) => {
+    if (!languageCodes.has(code)) return false;
+    if (code !== currentLanguage()) {
+      writeDesktopPrefs({ language: code });
+      refreshTrayMenu();
+      mainWindow.webContents.send('desktop-language-changed', code);
+    }
+    return true;
+  }, 'any');
   // Both login and the main document can show the same update. Only a
   // packaged app outside a test profile can contact the public feed.
   if (
@@ -622,20 +659,20 @@ function registerDesktop() {
   const { registerHistoryIpc } = require('./sync-ipc.cjs');
   ipc('peer-run', (op, arg) => {
     if (['exportIdentity', 'restoreIdentity'].includes(op))
-      throw Error('Kimlik dosyası iletişim kutusunu kullan.');
+      throw Error(t('Kimlik dosyası iletişim kutusunu kullan.'));
     return network().command(op, arg);
   });
   ipc('peer-retire', async (password) => {
     const epoch = sessionEpoch;
     await accounts.verifyActivePassword(password);
-    if (epoch !== sessionEpoch) throw Error('Oturum değişti.');
+    if (epoch !== sessionEpoch) throw Error(t('Oturum değişti.'));
     return network().retire();
   });
   ipc('peer-save-identity', async () => {
     const epoch = sessionEpoch;
     const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
       defaultPath: 'Turkcord-identity.pem',
-      filters: [{ name: 'Şifreli kimlik', extensions: ['pem'] }],
+      filters: [{ name: t('Şifreli kimlik'), extensions: ['pem'] }],
     });
     if (canceled || epoch !== sessionEpoch) return null;
     const result = await network().command('exportIdentity');
@@ -646,11 +683,11 @@ function registerDesktop() {
     const epoch = sessionEpoch;
     const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
       properties: ['openFile'],
-      filters: [{ name: 'Şifreli kimlik', extensions: ['pem'] }],
+      filters: [{ name: t('Şifreli kimlik'), extensions: ['pem'] }],
     });
     if (canceled || epoch !== sessionEpoch) return false;
     const file = filePaths[0];
-    if ((await fs.stat(file)).size > 4096) throw Error('Kimlik dosyası çok büyük.');
+    if ((await fs.stat(file)).size > 4096) throw Error(t('Kimlik dosyası çok büyük.'));
     const pem = await fs.readFile(file, 'utf8');
     if (epoch !== sessionEpoch) return false;
     await network().command('restoreIdentity', { pem, recoveryCode: code });
@@ -676,7 +713,7 @@ function registerDesktop() {
   ipc('remember-set', (enabled) => accounts.remember(enabled === true));
   const traceFile = () => path.join(dataDir, 'diagnostics', accounts.active.id, 'performance.pftrace');
   ipc('performance-trace', async () => {
-    if (tracing) throw Error('Bir performans kaydı zaten çalışıyor.');
+    if (tracing) throw Error(t('Bir performans kaydı zaten çalışıyor.'));
     const epoch = sessionEpoch,
       file = traceFile(),
       pending = file + '.partial';
@@ -689,7 +726,7 @@ function registerDesktop() {
       });
       await new Promise((resolve) => setTimeout(resolve, 3000));
       await contentTracing.stopRecording(pending);
-      if (epoch !== sessionEpoch) throw Error('Oturum değişti.');
+      if (epoch !== sessionEpoch) throw Error(t('Oturum değişti.'));
       await fs.rename(pending, file);
       return { file: path.relative(dataDir, file), bytes: (await fs.stat(file)).size };
     } finally {
@@ -704,9 +741,9 @@ function registerDesktop() {
   ipc('desktop-behavior', desktopBehavior);
   ipc('set-desktop-behavior', (key, value) => {
     if (!Object.hasOwn(desktopBehavior(), key) || typeof value !== 'boolean')
-      throw Error('Geçersiz pencere ayarı.');
+      throw Error(t('Geçersiz pencere ayarı.'));
     if (!tray && (key === 'closeToTray' || key === 'minimizeToTray') && value)
-      throw Error('Bildirim alanı simgesi kullanılamıyor.');
+      throw Error(t('Bildirim alanı simgesi kullanılamıyor.'));
     if (key === 'startup' && !qaPath)
       app.setLoginItemSettings({ openAtLogin: value, path: process.execPath });
     writeDesktopPrefs({ [key]: value });
@@ -728,10 +765,10 @@ function registerDesktop() {
         case 'recover': {
           const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
             properties: ['openFile'],
-            filters: [{ name: 'Turkcord kimlik yedeği', extensions: ['pem'] }],
+            filters: [{ name: t('Turkcord kimlik yedeği'), extensions: ['pem'] }],
           });
-          if (canceled) throw Error('Kimlik yedeği seçilmedi.');
-          if ((await fs.stat(filePaths[0])).size > 4096) throw Error('Kimlik dosyası çok büyük.');
+          if (canceled) throw Error(t('Kimlik yedeği seçilmedi.'));
+          if ((await fs.stat(filePaths[0])).size > 4096) throw Error(t('Kimlik dosyası çok büyük.'));
           await accounts.register(choice.name, choice.username, choice.password, {
             pem: await fs.readFile(filePaths[0], 'utf8'),
             code: choice.code,
@@ -748,7 +785,7 @@ function registerDesktop() {
           await accounts.enroll(choice.code, choice.name, choice.username, choice.password);
           break;
         default:
-          throw Error('Geçersiz oturum işlemi.');
+          throw Error(t('Geçersiz oturum işlemi.'));
       }
       try {
         await profileMigration.migrate(accounts.host);
@@ -869,7 +906,7 @@ function registerDesktop() {
     (action) => {
       if (action === 'toggleCallPopoutTop') {
         if (!accounts.active || !callPopout || callPopout.isDestroyed())
-          throw Error('Açık arama penceresi yok.');
+          throw Error(t('Açık arama penceresi yok.'));
         callPopout.setAlwaysOnTop(!callPopout.isAlwaysOnTop());
         return callPopout.isAlwaysOnTop();
       }
@@ -931,7 +968,7 @@ function registerDesktop() {
   ipc('select-source', (id, withAudio) => {
     const offer = offeredSources.get(id);
     if (!offer || Date.now() - offer.time > 120000 || !captureStillAvailable(offer, screen.getAllDisplays()))
-      throw new Error('Paylaşım kaynağını yeniden seç.');
+      throw new Error(t('Paylaşım kaynağını yeniden seç.'));
     pendingSource = {
       ...offer,
       audio: Boolean(withAudio),
@@ -1035,6 +1072,9 @@ async function start() {
   }
   const gateFiles = new Set([
     'login.html',
+    'i18n.js',
+    'locale-format.mjs',
+    ...languages.map(({ code }) => 'locales/' + code + '.json'),
     'login.js',
     'login.css',
     'interactions.css',
@@ -1248,14 +1288,14 @@ async function start() {
     event.preventDefault();
     const flags = params.editFlags;
     const actions = [
-      ['undo', 'Geri Al', 'canUndo'],
-      ['redo', 'Yinele', 'canRedo'],
+      ['undo', t('Geri Al'), 'canUndo'],
+      ['redo', t('Yinele'), 'canRedo'],
       null,
-      ['cut', 'Kes', 'canCut'],
-      ['copy', 'Kopyala', 'canCopy'],
-      ['paste', 'Yapıştır', 'canPaste'],
+      ['cut', t('Kes'), 'canCut'],
+      ['copy', t('Kopyala'), 'canCopy'],
+      ['paste', t('Yapıştır'), 'canPaste'],
       null,
-      ['selectAll', 'Tümünü Seç', 'canSelectAll'],
+      ['selectAll', t('Tümünü Seç'), 'canSelectAll'],
     ];
     const template = actions.map((item) =>
       item ? { role: item[0], label: item[1], enabled: Boolean(flags[item[2]]) } : { type: 'separator' }

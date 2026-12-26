@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 // One call owns the local devices. The main view and floating windows reuse
 // its feeds. Changing a view must not restart a microphone or a peer session.
 
@@ -166,8 +167,8 @@ export function microphoneMuted(room = callRoom()) {
   );
 }
 export function microphoneLabel() {
-  if (call.active && call.micUnavailable && !call.muted && !call.deaf) return 'Mikrofonu yeniden dene';
-  return call.muted || call.deaf ? 'Susturmayı kaldır' : 'Sustur';
+  if (call.active && call.micUnavailable && !call.muted && !call.deaf) return t('Mikrofonu yeniden dene');
+  return call.muted || call.deaf ? t('Susturmayı kaldır') : t('Sustur');
 }
 function feeds() {
   if (meterFeeds) return meterFeeds;
@@ -197,7 +198,7 @@ function feeds() {
       key: 'self:screen',
       self: true,
       lane: 'screen',
-      name: 'Ekran paylaşımı',
+      name: t('Ekran paylaşımı'),
       stream: call.shared,
       speaking: shareAudio.level(),
       connected: true,
@@ -223,7 +224,7 @@ function feeds() {
         key: peer.id + ':screen',
         id: peer.id,
         lane: 'screen',
-        name: peer.name + ' · Ekran paylaşımı',
+        name: peer.name + ' · ' + t('Ekran paylaşımı'),
         watching: peer.watching,
         setWatching: (watching) => setPeerScreenWatching(peer.id, watching),
         stream: peer.watching ? peer.video.get('screen') : null,
@@ -236,11 +237,11 @@ function feeds() {
 const redraw = () => window.dispatchEvent(new Event('call-change'));
 window.addEventListener('whiteboard-state', redraw);
 function viewCommands(command) {
-  command('Görüntüsü Olmayan Katılımcıları Göster', () => changeView('showNonVideo'), {
+  command(t('Görüntüsü Olmayan Katılımcıları Göster'), () => changeView('showNonVideo'), {
     checked: viewPrefs.showNonVideo,
     external: true,
   });
-  command('Kameramı Göster', () => changeView('showOwnCamera'), {
+  command(t('Kameramı Göster'), () => changeView('showOwnCamera'), {
     checked: viewPrefs.showOwnCamera,
     external: true,
   });
@@ -256,15 +257,15 @@ function navigationChoices(item) {
   if (info.serverId) {
     entries.push(
       [
-        'Ses Kanalına Git',
+        t('Ses Kanalına Git'),
         () => callNavigate({ type: 'server', serverId: info.serverId, channelId: info.id, call: false }),
         { external: true },
       ],
-      ['Sunucuya Git', () => callNavigate({ type: 'server', serverId: info.serverId }), { external: true }]
+      [t('Sunucuya Git'), () => callNavigate({ type: 'server', serverId: info.serverId }), { external: true }]
     );
   } else
     entries.push([
-      'Konuşmaya Git',
+      t('Konuşmaya Git'),
       () => callNavigate({ type: 'home', conversationId: info.id }),
       { external: true },
     ]);
@@ -273,7 +274,7 @@ function navigationChoices(item) {
       dm = state.conversations.find((chat) => !chat.group && !chat.archived && chat.people.includes(item.id));
     if (dm)
       entries.push([
-        'Direkt Mesaja Git',
+        t('Direkt Mesaja Git'),
         () => callNavigate({ type: 'home', conversationId: dm.id }),
         { external: true },
       ]);
@@ -292,7 +293,7 @@ function openModeration(item) {
   const info = call.info,
     room = callRoom();
   if (!canModerateVoice(room, item.id)) return;
-  const dialog = modal('Mod Görünümü'),
+  const dialog = modal(t('Mod Görünümü')),
     person = getSocialService().read().people[item.id];
   dialog.body.append(
     avatar(person || { name: item.name }),
@@ -300,10 +301,9 @@ function openModeration(item) {
     el(
       'p',
       '',
-      'Roller: ' +
-        (memberRoles(room, item.id)
-          .map((r) => r.name)
-          .join(', ') || '@everyone')
+      t('Roller: {roles}', {
+        roles: memberRoles(room, item.id).map((role) => role.name).join(', ') || '@everyone',
+      })
     )
   );
   function checkbox(label, restriction) {
@@ -325,20 +325,20 @@ function openModeration(item) {
     row.append(input);
     dialog.body.append(row);
   }
-  checkbox('Sunucuda Sustur', 'muted');
-  checkbox('Sunucuda Sağırlaştır', 'deafened');
+  checkbox(t('Sunucuda Sustur'), 'muted');
+  checkbox(t('Sunucuda Sağırlaştır'), 'deafened');
   for (const [operation, label] of [
-    ['timeout', '10 Dakika Zaman Aşımı'],
-    ['kick', 'Sunucudan At'],
-    ['ban', 'Sunucudan Yasakla'],
+    ['timeout', t('10 Dakika Zaman Aşımı')],
+    ['kick', t('Sunucudan At')],
+    ['ban', t('Sunucudan Yasakla')],
   ]) {
     dialog.body.append(
       textButton(label, () => {
         if (!canModerateVoice(callRoom(), item.id)) return;
         const confirm = modal(label);
         confirm.body.append(
-          el('p', '', item.name + ' için bu işlemi uygulamak istiyor musun?'),
-          textButton('Vazgeç', confirm.close),
+          el('p', '', t("{name} için bu işlemi uygulamak istiyor musun?", { name: item.name })),
+          textButton(t('Vazgeç'), confirm.close),
           textButton(
             label,
             async () => {
@@ -346,7 +346,7 @@ function openModeration(item) {
                 const service = getSocialService();
                 service.change((s) => {
                   const current = s.serverInfo[info.serverId];
-                  if (!canModerateVoice(current, item.id)) throw Error('Bu işlem için iznin yok.');
+                  if (!canModerateVoice(current, item.id)) throw Error(t('Bu işlem için iznin yok.'));
                   moderateMember(current, item.id, operation);
                 });
                 window.dispatchEvent(new Event('social-change'));
@@ -365,7 +365,7 @@ function openModeration(item) {
   }
   if ((room.timeouts?.[item.id] || 0) > Date.now())
     dialog.body.append(
-      textButton('Zaman Aşımını Kaldır', async () => {
+      textButton(t('Zaman Aşımını Kaldır'), async () => {
         try {
           getSocialService().change((s) => moderateMember(s.serverInfo[info.serverId], item.id, 'untimeout'));
           await publishSpace(info.serverId);
@@ -384,33 +384,33 @@ const viewer = createCallViewer({
   report: notify,
   popout: detachCall,
   menuControls(item, node, command, { separator, submenu, views }) {
-    command('Profil', () => openPerson(item), { external: true });
+    command(t('Profil'), () => openPerson(item), { external: true });
     separator();
     if (item.self && item.lane === 'screen') {
-      command(whiteboardActive() ? 'Beyaz Tahtayı Kapat' : 'Beyaz Tahtayı Aç', toggleWhiteboard, {
+      command(whiteboardActive() ? t('Beyaz Tahtayı Kapat') : t('Beyaz Tahtayı Aç'), toggleWhiteboard, {
         checked: whiteboardActive(),
       });
-      command('Yayın kalitesi', changeShareQuality, { external: true });
-      command('Kaynağı değiştir', selectShare, { external: true });
-      command('Ekran paylaşımını durdur', stopShare, { danger: true, external: true });
+      command(t('Yayın kalitesi'), changeShareQuality, { external: true });
+      command(t('Kaynağı değiştir'), selectShare, { external: true });
+      command(t('Ekran paylaşımını durdur'), stopShare, { danger: true, external: true });
     } else if (item.self) {
       command(
-        call.micUnavailable && !call.muted && !call.deaf ? 'Mikrofonu yeniden dene' : 'Sustur',
+        call.micUnavailable && !call.muted && !call.deaf ? t('Mikrofonu yeniden dene') : t('Sustur'),
         toggleMute,
         { checked: microphoneMuted(), disabled: !roomAllows('speak') }
       );
-      command('Sağırlaştır', toggleDeafen, {
+      command(t('Sağırlaştır'), toggleDeafen, {
         checked: call.deaf || deafenedByServer(),
         disabled: deafenedByServer(),
       });
-      command('Kamera Önizlemesi', cameraPreview, { external: true });
-      command(call.camera ? 'Kamerayı Kapat' : 'Kamerayı Aç', toggleCamera, {
+      command(t('Kamera Önizlemesi'), cameraPreview, { external: true });
+      command(call.camera ? t('Kamerayı Kapat') : t('Kamerayı Aç'), toggleCamera, {
         disabled: !roomAllows('stream'),
         external: true,
       });
       if (call.camera)
         command(
-          'Kameramı Yansıt',
+          t('Kameramı Yansıt'),
           () => {
             updateMediaPreferences({ mirrorCamera: !readMediaPreferences().mirrorCamera });
             redraw();
@@ -419,33 +419,33 @@ const viewer = createCallViewer({
         );
       if (call.info.serverId)
         command(
-          'Sunucu Başına Profilini Düzenle',
+          t('Sunucu Başına Profilini Düzenle'),
           () => callSettings('profile', { serverProfile: call.info.serverId }),
           { external: true }
         );
-      submenu('Uygulamalar', [
-        ['Aktivite Seç', activity, { external: true }],
-        ['Ses Paneli', openSoundboardDialog, { external: true }],
+      submenu(t('Uygulamalar'), [
+        [t('Aktivite Seç'), activity, { external: true }],
+        [t('Ses Paneli'), openSoundboardDialog, { external: true }],
       ]);
     } else {
       const lane = item.lane === 'screen' ? 'system' : 'voice',
         mix = peerPlayback(item.id, lane);
       if (item.lane === 'screen') {
         command(
-          item.watching ? 'Yayını izlemeyi bırak' : 'Yayını izle',
+          item.watching ? t('Yayını izlemeyi bırak') : t('Yayını izle'),
           () => item.setWatching(!item.watching),
           { external: true }
         );
         if (item.stream)
-          command('Alınan yayın kalitesi', () => showReceivedQuality(item), { external: true });
+          command(t('Alınan yayın kalitesi'), () => showReceivedQuality(item), { external: true });
       }
       command(
-        lane === 'system' ? 'Yayını sustur' : 'Sustur',
+        lane === 'system' ? t('Yayını sustur') : t('Sustur'),
         () => setPeerPlayback(item.id, lane, { muted: !mix.muted }),
         { checked: mix.muted }
       );
       const label = el('label', 'call-mixer'),
-        caption = el('span', '', lane === 'system' ? 'Yayın ses seviyesi' : 'Kullanıcı ses seviyesi');
+        caption = el('span', '', lane === 'system' ? t('Yayın ses seviyesi') : t('Kullanıcı ses seviyesi'));
       const slider = el('input'),
         value = el('output', '', mix.volume + '%');
       slider.type = 'range';
@@ -460,25 +460,25 @@ const viewer = createCallViewer({
       label.append(caption, value, slider);
       node.append(label);
       if (call.info.stage && canInviteStageSpeaker(item.id))
-        command('Konuşmaya Davet Et', () => inviteStageSpeaker(item.id), { external: true });
+        command(t('Konuşmaya Davet Et'), () => inviteStageSpeaker(item.id), { external: true });
     }
     separator();
-    submenu('Git', navigationChoices(item));
+    submenu(t('Git'), navigationChoices(item));
     separator();
     views();
-    command('Kayan pencereyi aktifleştir', () => floatingViewer.toggleEnabled(), {
+    command(t('Kayan pencereyi aktifleştir'), () => floatingViewer.toggleEnabled(), {
       checked: floatingViewer.enabled(),
     });
     viewCommands(command);
     if (!item.self && canModerateVoice(callRoom(), item.id)) {
       const restrictions = callRoom().voiceModeration?.[item.id] || {};
       separator();
-      command('Mod Görünümünde Aç', () => openModeration(item), { external: true });
-      command('Sunucuda Sustur', () => setServerVoice(item.id, 'muted', !restrictions.muted), {
+      command(t('Mod Görünümünde Aç'), () => openModeration(item), { external: true });
+      command(t('Sunucuda Sustur'), () => setServerVoice(item.id, 'muted', !restrictions.muted), {
         checked: Boolean(restrictions.muted),
         danger: true,
       });
-      command('Sunucuda Sağırlaştır', () => setServerVoice(item.id, 'deafened', !restrictions.deafened), {
+      command(t('Sunucuda Sağırlaştır'), () => setServerVoice(item.id, 'deafened', !restrictions.deafened), {
         checked: Boolean(restrictions.deafened),
         danger: true,
       });
@@ -529,7 +529,7 @@ window.desktop?.onDisplayRemoved?.((id) => {
   const track = call.shared?.getVideoTracks()[0];
   if (track && lostDisplay(track, id)) {
     stopShare();
-    notify('Paylaşılan ekranın bağlantısı kesildi. Sesli arama devam ediyor.');
+    notify(t('Paylaşılan ekranın bağlantısı kesildi. Sesli arama devam ediyor.'));
   }
 });
 window.desktop?.onSharePreviewCoverage?.((coverage) => {
@@ -576,7 +576,7 @@ function callChat() {
     input = el('input');
   title.append(
     el('strong', '', call.info.name),
-    action('Sohbeti kapat', 'x', () => {
+    action(t('Sohbeti kapat'), 'x', () => {
       chatOpen = false;
       changed();
     })
@@ -588,8 +588,8 @@ function callChat() {
     for (const msg of state.messages[key] || []) {
       const row = el('div');
       row.append(
-        el('b', '', msg.author === 'me' ? getProfile().name : state.people[msg.author]?.name || 'Üye'),
-        el('p', '', msg.text || msg.attachment?.name || 'Medya')
+        el('b', '', msg.author === 'me' ? getProfile().name : state.people[msg.author]?.name || t('Üye')),
+        el('p', '', msg.text || msg.attachment?.name || t('Medya'))
       );
       list.append(row);
     }
@@ -598,12 +598,12 @@ function callChat() {
   panel.dataset.scope = key;
   panel.addEventListener('refresh-history', refresh);
   refresh();
-  input.setAttribute('aria-label', 'Mesaj');
-  input.placeholder = 'Mesaj gönder';
+  input.setAttribute('aria-label', t('Mesaj'));
+  input.placeholder = t('Mesaj gönder');
   input.required = true;
   form.append(
     input,
-    action('Gönder', 'send', () => form.requestSubmit())
+    action(t('Gönder'), 'send', () => form.requestSubmit())
   );
   input.value = s.drafts[key] || '';
   input.oninput = () =>
@@ -657,8 +657,7 @@ async function startMic(retry = false) {
       onDeviceError: (error) => {
         if (gen === call.epoch)
           notify(
-            'Yeni mikrofon açılamadı. Mevcut mikrofon kullanılmaya devam ediyor. ' +
-              mediaDeviceError(error, 'microphone')
+            t("Yeni mikrofon açılamadı. Mevcut mikrofon kullanılmaya devam ediyor. {reason}", { reason: mediaDeviceError(error, 'microphone') })
           );
       },
       onEnd: (error) => {
@@ -688,7 +687,7 @@ async function startMic(retry = false) {
     if (gen === call.epoch) {
       call.micUnavailable = true;
       localVoiceLevel = 0;
-      notify('Mikrofon açılamadı. ' + mediaDeviceError(error, 'microphone'));
+      notify(t("Mikrofon açılamadı. {reason}", { reason: mediaDeviceError(error, 'microphone') }));
       changed();
     }
   } finally {
@@ -742,7 +741,7 @@ export async function openCall(info) {
         .serverInfo[info.serverId]?.channels.find((c) => c.id === info.id)
     : null;
   if (!roomAllows('connect', info)) {
-    notify('Bu kanala bağlanma iznin yok.');
+    notify(t('Bu kanala bağlanma iznin yok.'));
     return false;
   }
   info = { ...info, stage: channel?.type === 'stage' };
@@ -752,11 +751,11 @@ export async function openCall(info) {
   }
   if (call.active && readMediaPreferences().confirmVoiceMove) {
     const accept = await new Promise((resolve) => {
-      const m = modal('Ses kanalını değiştir');
+      const m = modal(t('Ses kanalını değiştir'));
       m.body.append(
-        el('p', '', 'Şu anki ses kanalından ayrılıp ' + info.name + ' kanalına bağlan?'),
+        el('p', '', t("Şu anki ses kanalından ayrılıp {name} kanalına bağlan?", { name: info.name })),
         textButton(
-          'Kanala bağlan',
+          t('Kanala bağlan'),
           () => {
             resolve(true);
             m.close();
@@ -871,7 +870,7 @@ function installCamera(stream) {
 }
 function confirmCamera(stream) {
   return new Promise((resolve) => {
-    const dialog = modal('Kamera önizlemesi'),
+    const dialog = modal(t('Kamera önizlemesi')),
       video = el('video', 'camera-confirm');
     previewDialog = dialog;
     video.srcObject = stream;
@@ -881,14 +880,14 @@ function confirmCamera(stream) {
     if (readMediaPreferences().mirrorCamera) video.style.transform = 'scaleX(-1)';
     let accepted = false;
     const accept = textButton(
-      'Kamerayı aç',
+      t('Kamerayı aç'),
       () => {
         accepted = true;
         dialog.close();
       },
       'primary'
     );
-    dialog.body.append(video, textButton('Vazgeç', dialog.close), accept);
+    dialog.body.append(video, textButton(t('Vazgeç'), dialog.close), accept);
     dialog.layer.addEventListener(
       'dismiss',
       () => {
@@ -901,14 +900,14 @@ function confirmCamera(stream) {
   });
 }
 async function cameraPreview() {
-  const dialog = modal('Kamera Önizlemesi'),
+  const dialog = modal(t('Kamera Önizlemesi')),
     video = el('video', 'camera-confirm'),
-    status = el('p', '', 'Kamera hazırlanıyor…');
+    status = el('p', '', t('Kamera hazırlanıyor…'));
   video.autoplay = true;
   video.playsInline = true;
   video.muted = true;
   if (readMediaPreferences().mirrorCamera) video.style.transform = 'scaleX(-1)';
-  dialog.body.append(video, status, textButton('Kapat', dialog.close));
+  dialog.body.append(video, status, textButton(t('Kapat'), dialog.close));
   const live = call.camera,
     epoch = call.epoch;
   let owned;
@@ -928,9 +927,9 @@ async function cameraPreview() {
       return;
     }
     video.srcObject = stream;
-    status.textContent = live ? 'Aramadaki kamera' : 'Bu önizleme diğer katılımcılara gönderilmez.';
+    status.textContent = live ? t('Aramadaki kamera') : t('Bu önizleme diğer katılımcılara gönderilmez.');
   } catch (e) {
-    if (dialog.layer.isConnected) status.textContent = 'Kamera açılamadı. ' + mediaDeviceError(e, 'camera');
+    if (dialog.layer.isConnected) status.textContent = t("Kamera açılamadı. {reason}", { reason: mediaDeviceError(e, 'camera') });
   }
 }
 async function toggleCamera() {
@@ -946,7 +945,7 @@ async function toggleCamera() {
   }
   if (cameraPending) return;
   if (!roomAllows('stream')) {
-    notify('Bu kanalda görüntü paylaşma iznin yok.');
+    notify(t('Bu kanalda görüntü paylaşma iznin yok.'));
     return;
   }
   const epoch = call.epoch,
@@ -963,7 +962,7 @@ async function toggleCamera() {
     sound('cameraOn');
     changed();
   } catch (e) {
-    if (call.epoch === epoch) notify('Kamera açılamadı. ' + mediaDeviceError(e, 'camera'));
+    if (call.epoch === epoch) notify(t("Kamera açılamadı. {reason}", { reason: mediaDeviceError(e, 'camera') }));
   } finally {
     if (stream) stopStream(stream);
     if (epoch === call.epoch) cameraPending = false;
@@ -1011,7 +1010,7 @@ watchMediaPreferences(async (next) => {
     changed();
   } catch (e) {
     if (turn === cameraGeneration && call.camera === former)
-      notify('Yeni kamera ayarı uygulanamadı. Mevcut görüntü devam ediyor. ' + mediaDeviceError(e, 'camera'));
+      notify(t("Yeni kamera ayarı uygulanamadı. Mevcut görüntü devam ediyor. {reason}", { reason: mediaDeviceError(e, 'camera') }));
   }
 });
 function shareLimits() {
@@ -1039,10 +1038,10 @@ function toggleShare(event) {
     return;
   }
   const commands = [
-    [whiteboardActive() ? 'Beyaz Tahtayı Kapat' : 'Beyaz Tahtayı Aç', toggleWhiteboard],
-    ['Yayın kalitesi', changeShareQuality],
-    ['Kaynağı değiştir', selectShare],
-    ['Yayını durdur', stopShare],
+    [whiteboardActive() ? t('Beyaz Tahtayı Kapat') : t('Beyaz Tahtayı Aç'), toggleWhiteboard],
+    [t('Yayın kalitesi'), changeShareQuality],
+    [t('Kaynağı değiştir'), selectShare],
+    [t('Yayını durdur'), stopShare],
   ];
   popover(
     event.currentTarget,
@@ -1057,7 +1056,7 @@ function toggleShare(event) {
 async function selectShare() {
   if (sharePending) return;
   if (!roomAllows('stream')) {
-    notify('Bu kanalda görüntü paylaşma iznin yok.');
+    notify(t('Bu kanalda görüntü paylaşma iznin yok.'));
     return;
   }
   const epoch = call.epoch,
@@ -1072,7 +1071,7 @@ async function selectShare() {
     const track = stream.getVideoTracks()[0];
     if (!track || track.readyState === 'ended') {
       stopStream(stream);
-      throw Error('Seçilen paylaşım kaynağı sona erdi.');
+      throw Error(t('Seçilen paylaşım kaynağı sona erdi.'));
     }
     call.shared = stream;
     track.addEventListener(
@@ -1124,7 +1123,7 @@ async function customSound(item) {
       });
     });
   } catch (e) {
-    if (epoch === call.epoch) notify('Ses çalınamadı. ' + e.message);
+    if (epoch === call.epoch) notify(t("Ses çalınamadı. {reason}", { reason: e.message }));
   } finally {
     if (ctx) {
       soundPlayers.delete(ctx);
@@ -1134,7 +1133,7 @@ async function customSound(item) {
 }
 function boardButtons(close) {
   const items = ['chime', 'applause', 'drum'].map((id, i) =>
-    textButton(['Çan', 'Alkış', 'Davul'][i], () => {
+    textButton([t('Çan'), t('Alkış'), t('Davul')][i], () => {
       if (!call.deaf && !deafenedByServer()) sound(id);
       close();
     })
@@ -1154,16 +1153,16 @@ function board(anchor) {
   popover(anchor, boardButtons(closePopover));
 }
 function openSoundboardDialog() {
-  const dialog = modal('Ses Paneli');
+  const dialog = modal(t('Ses Paneli'));
   dialog.body.append(...boardButtons(dialog.close));
 }
 function invite() {
-  const m = modal('Sesli Sohbete Davet et'),
+  const m = modal(t('Sesli Sohbete Davet et')),
     state = getSocialService().read();
   const friends = Object.values(state.people).filter((p) => state.relations[p.id] === 'friend');
   if (!friends.length || !contactable())
     m.body.append(
-      el('p', '', friends.length ? 'Davet için bağlantı hizmeti gerekli.' : 'Davet edilebilecek arkadaş yok.')
+      el('p', '', friends.length ? t('Davet için bağlantı hizmeti gerekli.') : t('Davet edilebilecek arkadaş yok.'))
     );
   else
     for (const friend of friends)
@@ -1172,7 +1171,7 @@ function invite() {
           try {
             await inviteCaller(friend.id);
             m.close();
-            notify('Davet gönderildi.');
+            notify(t('Davet gönderildi.'));
           } catch (e) {
             notify(e.message);
           }
@@ -1180,8 +1179,8 @@ function invite() {
       );
 }
 function activity() {
-  const m = modal('Aktivite Seç');
-  const b = textButton('Sayı Tahmini', () => {
+  const m = modal(t('Aktivite Seç'));
+  const b = textButton(t('Sayı Tahmini'), () => {
     if (!call.activity) sound('activityStart');
     call.activity = 'Sayı Tahmini';
     call.answer = 1 + Math.floor(Math.random() * 100);
@@ -1191,7 +1190,7 @@ function activity() {
   m.body.append(b);
   if (call.activity)
     m.body.append(
-      textButton('Aktiviteyi bitir', () => {
+      textButton(t('Aktiviteyi bitir'), () => {
         call.activity = '';
         sound('activityEnd');
         m.close();
@@ -1200,25 +1199,25 @@ function activity() {
     );
 }
 function game() {
-  const m = modal('Sayı Tahmini'),
+  const m = modal(t('Sayı Tahmini')),
     input = el('input'),
-    status = el('p', '', '1 ile 100 arasında bir sayı tahmin et.');
+    status = el('p', '', t('1 ile 100 arasında bir sayı tahmin et.'));
   input.type = 'number';
   input.min = 1;
   input.max = 100;
-  input.setAttribute('aria-label', 'Tahmin');
+  input.setAttribute('aria-label', t('Tahmin'));
   m.body.append(
     status,
     input,
     textButton(
-      'Tahmin et',
+      t('Tahmin et'),
       () => {
         if (!input.value) return;
         const value = Number(input.value);
         if (value === call.answer) {
-          status.textContent = 'Doğru! Yeni bir sayı seçildi.';
+          status.textContent = t('Doğru! Yeni bir sayı seçildi.');
           call.answer = 1 + Math.floor(Math.random() * 100);
-        } else status.textContent = value < call.answer ? 'Daha yüksek.' : 'Daha düşük.';
+        } else status.textContent = value < call.answer ? t('Daha yüksek.') : t('Daha düşük.');
         input.select();
       },
       'primary'
@@ -1228,30 +1227,30 @@ function game() {
 function smallControls() {
   const c = el('div', 'call-mini-controls');
   c.append(
-    action('Kamera', 'video', toggleCamera, call.camera ? 'on' : ''),
-    action('Ekran Paylaş', 'monitor-up', toggleShare, call.shared ? 'on' : ''),
-    action('Aktivite Seç', 'sparkles', activity),
-    action('Ses Paneli', 'audio-lines', (e) => board(e.currentTarget))
+    action(t('Kamera'), 'video', toggleCamera, call.camera ? 'on' : ''),
+    action(t('Ekran Paylaş'), 'monitor-up', toggleShare, call.shared ? 'on' : ''),
+    action(t('Aktivite Seç'), 'sparkles', activity),
+    action(t('Ses Paneli'), 'audio-lines', (e) => board(e.currentTarget))
   );
   return c;
 }
 export function callStrip(resume, settings) {
   const peers = otherCallers(),
     status = peers.some((peer) => peer.connected)
-      ? 'Sese Bağlandı'
+      ? t('Sese Bağlandı')
       : peers.length
-        ? 'Sese bağlanıyor…'
-        : 'Ses odasında yalnızsın';
+        ? t('Sese bağlanıyor…')
+        : t('Ses odasında yalnızsın');
   const strip = el('section', 'call-strip'),
     top = el('div', 'call-strip-top'),
-    go = action('Aramayı aç', null, resume, 'call-strip-name'),
+    go = action(t('Aramayı aç'), null, resume, 'call-strip-name'),
     labels = el('span');
   labels.append(el('strong', '', status), el('small', '', call.info.name));
   go.append(glyph('radio'), labels);
   top.append(
     go,
-    action('Ses ve Görüntü', 'audio-lines', () => settings('voice')),
-    action('Bağlantıyı Kes', 'phone-off', () => endCall())
+    action(t('Ses ve Görüntü'), 'audio-lines', () => settings('voice')),
+    action(t('Bağlantıyı Kes'), 'phone-off', () => endCall())
   );
   strip.append(top, smallControls());
   return strip;
@@ -1266,7 +1265,7 @@ export function showCall(header, content, settings, navigate = callNavigate) {
       glyph('volume-2'),
       el('strong'),
       action(
-        'Sohbeti göster',
+        t('Sohbeti göster'),
         'message-circle',
         () => {
           chatOpen = !chatOpen;
@@ -1297,8 +1296,8 @@ export function showCall(header, content, settings, navigate = callNavigate) {
   illustration.alt = '';
   art.append(illustration);
   const buttons = el('div', 'call-choices');
-  const inviteButton = textButton('Sesli Sohbete Davet et', invite),
-    activityButton = textButton(call.activity || 'Aktivite Seç', call.activity ? game : activity);
+  const inviteButton = textButton(t('Sesli Sohbete Davet et'), invite),
+    activityButton = textButton(call.activity ? t('Sayı Tahmini') : t('Aktivite Seç'), call.activity ? game : activity);
   inviteButton.prepend(glyph('user-round-plus', 17));
   activityButton.prepend(glyph('sparkles', 17));
   buttons.append(inviteButton, activityButton);
@@ -1313,34 +1312,34 @@ export function showCall(header, content, settings, navigate = callNavigate) {
     microphoneMuted() ? 'off' : ''
   );
   mic.disabled = !roomAllows('speak');
-  const camera = action('Kamera', 'video', toggleCamera, call.camera ? 'on' : '');
+  const camera = action(t('Kamera'), 'video', toggleCamera, call.camera ? 'on' : '');
   camera.disabled = !roomAllows('stream');
   group.append(
     mic,
-    action('Ses ayarları', 'chevron-down', (e) => showAudioPopover(e.currentTarget, null, settings)),
+    action(t('Ses ayarları'), 'chevron-down', (e) => showAudioPopover(e.currentTarget, null, settings)),
     camera,
-    action('Kamera ayarları', 'chevron-down', (e) =>
+    action(t('Kamera ayarları'), 'chevron-down', (e) =>
       showCameraPopover(e.currentTarget, settings, cameraPreview)
     )
   );
   other.append(
-    action('Ekran Paylaş', 'monitor-up', toggleShare, call.shared ? 'on' : ''),
-    action('Aktivite Seç', 'sparkles', activity),
-    action('Ses Paneli', 'audio-lines', (e) => board(e.currentTarget)),
-    action('Daha Fazla', 'ellipsis', (e) => {
+    action(t('Ekran Paylaş'), 'monitor-up', toggleShare, call.shared ? 'on' : ''),
+    action(t('Aktivite Seç'), 'sparkles', activity),
+    action(t('Ses Paneli'), 'audio-lines', (e) => board(e.currentTarget)),
+    action(t('Daha Fazla'), 'ellipsis', (e) => {
       const items = [
-        textButton('Ses ve Görüntü', () => {
+        textButton(t('Ses ve Görüntü'), () => {
           closePopover();
           settings('voice');
         }),
-        textButton('Davet et', () => {
+        textButton(t('Davet et'), () => {
           closePopover();
           invite();
         }),
       ];
       for (const [text, key] of [
-        ['Görüntüsü Olmayan Katılımcıları Göster', 'showNonVideo'],
-        ['Kameramı Göster', 'showOwnCamera'],
+        [t('Görüntüsü Olmayan Katılımcıları Göster'), 'showNonVideo'],
+        [t('Kameramı Göster'), 'showOwnCamera'],
       ]) {
         const b = textButton(text, () => {
           closePopover();
@@ -1353,13 +1352,13 @@ export function showCall(header, content, settings, navigate = callNavigate) {
       for (const peer of otherCallers())
         if (peer.screen && !peer.watching)
           items.push(
-            textButton(peer.name + ' · Yayını izle', () => {
+            textButton(peer.name + ' · ' + t('Yayını izle'), () => {
               closePopover();
               setPeerScreenWatching(peer.id, true);
             })
           );
       items.push(
-        textButton('Bağlantıyı kes', () => {
+        textButton(t('Bağlantıyı kes'), () => {
           closePopover();
           endCall();
         })
@@ -1369,7 +1368,7 @@ export function showCall(header, content, settings, navigate = callNavigate) {
   );
   if (call.shared) {
     const whiteboard = action(
-      whiteboardActive() ? 'Beyaz Tahtayı Kapat' : 'Beyaz Tahtayı Aç',
+      whiteboardActive() ? t('Beyaz Tahtayı Kapat') : t('Beyaz Tahtayı Aç'),
       'pencil',
       toggleWhiteboard,
       whiteboardActive() ? 'on' : ''
@@ -1382,7 +1381,7 @@ export function showCall(header, content, settings, navigate = callNavigate) {
   controls.append(
     group,
     other,
-    action('Bağlantıyı Kes', 'phone-off', () => endCall(), 'hangup')
+    action(t('Bağlantıyı Kes'), 'phone-off', () => endCall(), 'hangup')
   );
   const showSpeakers =
     call.info.stage && !viewer.selected() && !feeds().some((item) => item.stream || item.lane === 'screen');
@@ -1391,7 +1390,7 @@ export function showCall(header, content, settings, navigate = callNavigate) {
         call,
         (speaker) => {
           if (speaker && !roomAllows('moderate')) {
-            notify('Söz almak için bir moderatörün izni gerekli.');
+            notify(t('Söz almak için bir moderatörün izni gerekli.'));
             return;
           }
           call.stageSpeaker = speaker;
@@ -1409,7 +1408,7 @@ export function showCall(header, content, settings, navigate = callNavigate) {
       )
     : viewer.layout(stage, suggestion);
   const full = action(
-    'Tam ekran',
+    t('Tam ekran'),
     'maximize',
     () => {
       const entries = visibleCallFeeds(feeds(), viewPrefs),
@@ -1445,7 +1444,7 @@ export function showCall(header, content, settings, navigate = callNavigate) {
   if (!stage.querySelector('.full-call'))
     stage.append(
       full,
-      action('Arkadaşlarını davet et', 'user-round-plus', invite, 'invite-call'),
-      action('Ayrı pencerede aç', 'external-link', detachCall, 'popout-call')
+      action(t('Arkadaşlarını davet et'), 'user-round-plus', invite, 'invite-call'),
+      action(t('Ayrı pencerede aç'), 'external-link', detachCall, 'popout-call')
     );
 }

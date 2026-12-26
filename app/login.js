@@ -1,3 +1,4 @@
+import { getLanguage, languages, msg, setLanguage, t } from './i18n.js';
 import { installButtonSounds } from './button-sounds.js';
 
 const video = document.querySelector('#brand-video'),
@@ -34,12 +35,13 @@ window.desktop
 function mediaButton(button, on, title) {
   button.setAttribute('aria-pressed', String(on));
   button.title = title;
+  button.setAttribute('aria-label', title);
 }
 function updateButtons() {
   const moving = motionEnabled && !video.paused,
     sounding = !music.muted && !music.paused;
-  mediaButton(motionToggle, moving, moving ? 'Videoyu duraklat' : 'Videoyu oynat');
-  mediaButton(musicToggle, sounding, sounding ? 'Müziği sessize al' : 'Müziği aç');
+  mediaButton(motionToggle, moving, moving ? t('Videoyu duraklat') : t('Videoyu oynat'));
+  mediaButton(musicToggle, sounding, sounding ? t('Müziği sessize al') : t('Müziği aç'));
 }
 async function setMotion() {
   if (!motionEnabled || leaving || !windowVisible || document.hidden) {
@@ -112,28 +114,44 @@ const reveal = form.querySelector('.password-toggle');
 function showPassword(visible) {
   controls.password.type = visible ? 'text' : 'password';
   reveal.setAttribute('aria-pressed', String(visible));
-  reveal.title = visible ? 'Parolayı gizle' : 'Parolayı göster';
+  reveal.title = visible ? t('Parolayı gizle') : t('Parolayı göster');
+  reveal.setAttribute('aria-label', reveal.title);
 }
 reveal.onclick = () => showPassword(controls.password.type === 'password');
 window.addEventListener('blur', () => showPassword(false));
 const error = document.querySelector('#error');
 const descriptions = {
-  login: 'Bu bilgisayardaki profiline kullanıcı adın ve parolanla gir.',
+  login: msg('Bu bilgisayardaki profiline kullanıcı adın ve parolanla gir.'),
   create:
-    'Kullanıcı adın internet üzerinden bir kez doğrulanır. En az 10 karakterlik parolan bu cihazda saklanır.',
+    msg('Kullanıcı adın internet üzerinden bir kez doğrulanır. En az 10 karakterlik parolan bu cihazda saklanır.'),
   recover:
-    'Eski kullanıcı adını, kimlik yedeğinin kurtarma kodunu ve yeni yerel parolanı gir. Ardından .pem yedeğini seç.',
+    msg('Eski kullanıcı adını, kimlik yedeğinin kurtarma kodunu ve yeni yerel parolanı gir. Ardından .pem yedeğini seç.'),
   upgrade:
-    'Önceki profilini korumak için data/legacy-profile-setup.json dosyasındaki kurulum kodunu gir. Eski veriler bu parolalı profilde açılacak.',
+    msg('Önceki profilini korumak için data/legacy-profile-setup.json dosyasındaki kurulum kodunu gir. Eski veriler bu parolalı profilde açılacak.'),
 };
 let mode,
   busy = false,
   catalog;
-function select(next) {
+const language = document.querySelector('#gate-language');
+for (const { code, name } of languages) language.add(new Option(name, code));
+language.value = getLanguage();
+language.onchange = () => setLanguage(language.value);
+window.addEventListener('turkcord-language-change', () => {
+  language.value = getLanguage();
+  if (mode && !busy) select(mode, false);
+  updateButtons();
+  if (rememberHint) controls.remember.parentElement.title = t(rememberHint);
+});
+let rememberHint = '';
+function select(next, reset = true) {
   mode = next;
-  showPassword(false);
-  form.reset();
-  error.textContent = '';
+  if (reset) {
+    showPassword(false);
+    form.reset();
+    error.textContent = '';
+  } else {
+    showPassword(controls.password.type === 'text');
+  }
   const creating = mode !== 'login',
     upgrading = mode === 'upgrade';
   document.querySelector('#name-label').hidden = !creating;
@@ -141,8 +159,8 @@ function select(next) {
   const recovering = mode === 'recover';
   document.querySelector('#code-label').hidden = !(upgrading || recovering);
   document.querySelector('#code-label span').textContent = recovering
-    ? 'Kimlik yedeğinin kurtarma kodu'
-    : 'Eski profilin kurulum kodu';
+    ? t('Kimlik yedeğinin kurtarma kodu')
+    : t('Eski profilin kurulum kodu');
   controls.code.type = recovering ? 'password' : 'text';
   controls.name.required = creating;
   controls.confirmation.required = creating;
@@ -150,17 +168,17 @@ function select(next) {
   controls.password.minLength = creating ? 10 : 1;
   controls.password.autocomplete = creating ? 'new-password' : 'current-password';
   document.querySelector('h1').textContent = {
-    login: 'Oturum aç',
-    create: 'Yerel profil oluştur',
-    recover: 'Kimliğini geri yükle',
-    upgrade: 'Eski profili taşı',
+    login: t('Oturum aç'),
+    create: t('Yerel profil oluştur'),
+    recover: t('Kimliğini geri yükle'),
+    upgrade: t('Eski profili taşı'),
   }[mode];
-  document.querySelector('#description').textContent = descriptions[mode];
+  document.querySelector('#description').textContent = t(descriptions[mode]);
   document.querySelector('.primary').textContent = {
-    login: 'Oturum Aç',
-    create: 'Profil Oluştur',
-    recover: 'Yedek dosyasını seç',
-    upgrade: 'Profili Taşı',
+    login: t('Oturum Aç'),
+    create: t('Profil Oluştur'),
+    recover: t('Yedek dosyasını seç'),
+    upgrade: t('Profili Taşı'),
   }[mode];
   for (const button of document.querySelectorAll('[data-mode]')) {
     const target = button.dataset.mode;
@@ -170,7 +188,7 @@ function select(next) {
       (target === 'upgrade' && !catalog.hasLegacy);
   }
   form.hidden = false;
-  controls[upgrading ? 'code' : creating ? 'name' : 'username'].focus();
+  if (reset) controls[upgrading ? 'code' : creating ? 'name' : 'username'].focus();
 }
 for (const button of document.querySelectorAll('[data-window]'))
   button.onclick = () => window.desktop.windowAction(button.dataset.window);
@@ -182,11 +200,12 @@ form.onsubmit = async (e) => {
   e.preventDefault();
   if (busy) return;
   if (mode !== 'login' && controls.password.value !== controls.confirmation.value) {
-    error.textContent = 'Parolalar eşleşmiyor.';
+    error.textContent = t('Parolalar eşleşmiyor.');
     controls.confirmation.focus();
     return;
   }
   busy = true;
+  language.disabled = true;
   showPassword(false);
   form.setAttribute('aria-busy', 'true');
   const submit = form.querySelector('button[type=submit]'),
@@ -195,10 +214,10 @@ form.onsubmit = async (e) => {
   reveal.disabled = true;
   submit.textContent =
     mode === 'create'
-      ? 'Profil oluşturuluyor…'
+      ? t('Profil oluşturuluyor…')
       : mode === 'upgrade'
-        ? 'Profil taşınıyor…'
-        : 'Oturum açılıyor…';
+        ? t('Profil taşınıyor…')
+        : t('Oturum açılıyor…');
   error.textContent = '';
   try {
     await window.desktop.openAccount({
@@ -213,10 +232,11 @@ form.onsubmit = async (e) => {
     controls.confirmation.value = '';
     controls.code.value = '';
   } catch (e) {
-    error.textContent = String(e.message).split('Error: ').at(-1);
+    error.textContent = t(String(e.message).split('Error: ').at(-1));
     controls.password.select();
   } finally {
     busy = false;
+    language.disabled = false;
     form.setAttribute('aria-busy', 'false');
     submit.disabled = false;
     reveal.disabled = false;
@@ -227,10 +247,11 @@ try {
   catalog = await window.desktop.accountStatus();
   const protection = await window.desktop.rememberState();
   controls.remember.disabled = !protection.available;
-  controls.remember.parentElement.title = protection.available
-    ? 'Bu Windows kullanıcısı için sonraki açılışta oturumu geri yükle.'
-    : 'Windows oturum koruması kullanılamıyor.';
+  rememberHint = protection.available
+    ? msg('Bu Windows kullanıcısı için sonraki açılışta oturumu geri yükle.')
+    : msg('Windows oturum koruması kullanılamıyor.');
+  controls.remember.parentElement.title = t(rememberHint);
   select(catalog.hasUsers ? 'login' : 'create');
 } catch {
-  document.querySelector('#description').textContent = 'Yerel profil dizini açılamadı.';
+  document.querySelector('#description').textContent = t('Yerel profil dizini açılamadı.');
 }

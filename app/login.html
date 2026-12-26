@@ -1,63 +1,64 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="stylesheet" href="login.css">
   <link rel="stylesheet" href="update.css">
-  <title>Turkcord · Yerel profil</title>
+  <title data-i18n="Turkcord · Yerel profil">Turkcord · Local profile</title>
   <link rel="stylesheet" href="interactions.css">
 </head>
 <body>
   <header class="windowbar">
     <strong class="brand"><img src="assets/brand/mark.svg" width="22" height="22" alt="">Turkcord</strong>
-    <nav aria-label="Pencere">
-      <button data-window="minimize" aria-label="Küçült" title="Küçült">−</button>
-      <button data-window="maximize" aria-label="Ekranı kapla veya geri yükle" title="Ekranı kapla veya geri yükle">□</button>
-      <button data-window="close" aria-label="Kapat" title="Kapat">×</button>
+    <nav aria-label="Window" data-i18n-aria-label="Pencere">
+      <button data-window="minimize" aria-label="Minimize" data-i18n-aria-label="Küçült" title="Minimize" data-i18n-title="Küçült">−</button>
+      <button data-window="maximize" aria-label="Maximize or restore" data-i18n-aria-label="Ekranı kapla veya geri yükle" title="Maximize or restore" data-i18n-title="Ekranı kapla veya geri yükle">□</button>
+      <button data-window="close" aria-label="Close" data-i18n-aria-label="Kapat" title="Close" data-i18n-title="Kapat">×</button>
     </nav>
   </header>
   <main>
-    <aside class="film-panel" aria-label="Turkcord açılış videosu">
-      <video id="brand-video" muted autoplay loop playsinline preload="auto" poster="assets/brand/poster.webp" aria-label="Dans eden kurt animasyonu"></video>
+    <aside class="film-panel" aria-label="Turkcord intro video" data-i18n-aria-label="Turkcord açılış videosu">
+      <video id="brand-video" muted autoplay loop playsinline preload="auto" poster="assets/brand/poster.webp" aria-label="Animated dancing wolf" data-i18n-aria-label="Dans eden kurt animasyonu"></video>
       <audio id="startup-music" src="assets/brand/startup.mp3" preload="auto" loop></audio>
-      <button class="film-control" id="music-toggle" type="button" aria-label="Açılış müziği" title="Müziği sessize al" aria-pressed="true">
+      <button class="film-control" id="music-toggle" type="button" aria-label="Intro music" data-i18n-aria-label="Açılış müziği" title="Mute music" data-i18n-title="Müziği sessize al" aria-pressed="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><g class="sound-waves"><path d="M16 9c2 2 2 4 0 6m2.8-8.8a9 9 0 0 1 0 11.6"/></g><path class="sound-muted" d="m17 10 4 4m0-4-4 4"/></svg>
       </button>
-      <button class="film-control" id="motion-toggle" type="button" aria-label="Video animasyonu" title="Videoyu duraklat" aria-pressed="true">
+      <button class="film-control" id="motion-toggle" type="button" aria-label="Video animation" data-i18n-aria-label="Video animasyonu" title="Pause video" data-i18n-title="Videoyu duraklat" aria-pressed="true">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path class="pause-icon" d="M6 4h4v16H6zm8 0h4v16h-4z"/><path class="play-icon" d="m8 4 12 8-12 8z"/></svg>
       </button>
     </aside>
     <section class="account-panel" aria-labelledby="gate-title">
       <div class="gate">
-        <h1 id="gate-title">Yerel profil</h1>
-        <p id="description" aria-live="polite">Yerel profil dizini açılıyor…</p>
+        <label class="gate-language"><span data-i18n="Uygulama dili">App language</span><select id="gate-language" aria-label="App language" data-i18n-aria-label="Uygulama dili"></select></label>
+        <h1 id="gate-title" data-i18n="Yerel profil">Local profile</h1>
+        <p id="description" aria-live="polite" data-i18n="Yerel profil dizini açılıyor…">Loading local profiles…</p>
         <form hidden aria-describedby="description">
-          <label id="code-label"><span>Eski profilin kurulum kodu</span><input name="code" maxlength="43" autocomplete="off"></label>
+          <label id="code-label"><span data-i18n="Eski profilin kurulum kodu">Old profile setup code</span><input name="code" maxlength="43" autocomplete="off"></label>
           <div class="identity-fields">
-            <label id="name-label">Görünen ad<input name="name" maxlength="60" autocomplete="nickname"></label>
-            <label>Kullanıcı adı<input name="username" maxlength="32" minlength="2" pattern="[a-z0-9._]{2,32}" title="2–32 küçük harf, rakam, nokta veya alt çizgi" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
+            <label id="name-label"><span data-i18n="Görünen ad">Display name</span><input name="name" maxlength="60" autocomplete="nickname"></label>
+            <label><span data-i18n="Kullanıcı adı">Username</span><input name="username" maxlength="32" minlength="2" pattern="[a-z0-9._]{2,32}" title="2–32 lowercase letters, digits, periods, or underscores" data-i18n-title="2–32 küçük harf, rakam, nokta veya alt çizgi" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
           </div>
           <div class="password-field">
-            <label for="password">Parola</label>
+            <label for="password" data-i18n="Parola">Password</label>
             <input id="password" name="password" type="password" spellcheck="false" required>
-            <button type="button" class="password-toggle" aria-controls="password" aria-label="Parolayı göster" aria-pressed="false">
+            <button type="button" class="password-toggle" aria-controls="password" aria-label="Show password" data-i18n-aria-label="Parolayı göster" aria-pressed="false">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
                 <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M3 3L21 21"/>
               </svg>
             </button>
           </div>
-          <label id="confirm-label">Parolayı tekrar gir<input name="confirmation" type="password" autocomplete="new-password"></label>
-          <label class="remember"><input name="remember" type="checkbox" disabled> Beni hatırla</label>
+          <label id="confirm-label"><span data-i18n="Parolayı tekrar gir">Confirm password</span><input name="confirmation" type="password" autocomplete="new-password"></label>
+          <label class="remember"><input name="remember" type="checkbox" disabled> <span data-i18n="Beni hatırla">Remember me</span></label>
           <p id="error" role="alert"></p>
-          <button class="primary" type="submit">Devam</button>
+          <button class="primary" type="submit" data-i18n="Devam">Continue</button>
         </form>
         <footer>
-          <button type="button" data-mode="login" hidden>Oturum aç</button>
-          <button type="button" data-mode="create" hidden>Yeni yerel profil oluştur</button>
-          <button type="button" data-mode="recover" hidden>Kimlik yedeğini geri yükle</button>
-          <button type="button" data-mode="upgrade" hidden>Eski yerel profili taşı</button>
+          <button type="button" data-mode="login" hidden data-i18n="Oturum aç">Sign in</button>
+          <button type="button" data-mode="create" hidden data-i18n="Yeni yerel profil oluştur">Create a new local profile</button>
+          <button type="button" data-mode="recover" hidden data-i18n="Kimlik yedeğini geri yükle">Restore identity from backup</button>
+          <button type="button" data-mode="upgrade" hidden data-i18n="Eski yerel profili taşı">Migrate an existing local profile</button>
         </footer>
       </div>
     </section>

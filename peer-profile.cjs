@@ -1,8 +1,9 @@
 'use strict';
+const { msg } = require('./app/locale-format.mjs');
 const { sign, verify } = require('node:crypto');
 const { digest, publicKey } = require('./peer-contract.cjs');
 function clean(value) {
-  if (!value || typeof value !== 'object') throw Error('Profil okunamadı.');
+  if (!value || typeof value !== 'object') throw Error(msg('Profil okunamadı.'));
   function text(v, max) {
     return typeof v === 'string' ? v.replace(/[\x00-\x08\x0b-\x1f]/g, '').slice(0, max) : '';
   }
@@ -13,7 +14,7 @@ function clean(value) {
       url.length > max ||
       !/^data:image\/(webp|png|jpeg|gif);base64,[A-Za-z0-9+/]+=*$/.test(url)
     )
-      throw Error('Profil görseli çok büyük veya geçersiz.');
+      throw Error(msg('Profil görseli çok büyük veya geçersiz.'));
     return url;
   }
   return {

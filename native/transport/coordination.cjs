@@ -1,4 +1,6 @@
 'use strict';
+const { msg } = require('../../app/locale-format.mjs');
+
 const { EventEmitter } = require('node:events');
 const { createHash, randomBytes, sign, verify } = require('node:crypto');
 const sodium = require('../../vendor/peer-mail/wrappers.cjs');
@@ -157,7 +159,7 @@ class CoordinationClient extends EventEmitter {
   }
   async claim(username) {
     const body = ['turkcord.directory.claim.v1', this.ledger.id, username, issue()];
-    const unavailable = 'Kullanıcı adı doğrulanamadı. İnternet bağlantını kontrol edip yeniden dene.';
+    const unavailable = msg('Kullanıcı adı doğrulanamadı. İnternet bağlantını kontrol edip yeniden dene.');
     let response;
     try {
       response = await this.fetch(this.url + '/v1/claim', {
@@ -172,8 +174,8 @@ class CoordinationClient extends EventEmitter {
       if (response.status === 409 && ['username_taken', 'identity_has_username'].includes(result.error)) {
         const message =
           result.error === 'username_taken'
-            ? 'Bu kullanıcı adı alınmış. Başka bir ad seç veya kimlik yedeğini geri yükle.'
-            : 'Bu kimlik farklı bir kullanıcı adına kayıtlı. Yedeğinle kullandığın adı gir.';
+            ? msg('Bu kullanıcı adı alınmış. Başka bir ad seç veya kimlik yedeğini geri yükle.')
+            : msg('Bu kimlik farklı bir kullanıcı adına kayıtlı. Yedeğinle kullandığın adı gir.');
         throw Object.assign(Error(message), { code: result.error });
       }
     } catch (err) {

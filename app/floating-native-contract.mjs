@@ -1,3 +1,4 @@
+import { msg } from './locale-format.mjs';
 // Trusted main-renderer boundary. All positions are in Windows logical pixels.
 export const GRID_WINDOW = 'turkcord-float-grid';
 export const MAX_FLOAT_WINDOWS = 25;
@@ -14,8 +15,8 @@ export function checkedBounds(value) {
       (key) => Number.isFinite(value[key]) && Math.abs(value[key]) < 100000
     )
   )
-    throw Error('Açılır pencere konumu geçersiz.');
-  if (value.width < 1 || value.height < 1) throw Error('Açılır pencere boyutu geçersiz.');
+    throw Error(msg('Açılır pencere konumu geçersiz.'));
+  if (value.width < 1 || value.height < 1) throw Error(msg('Açılır pencere boyutu geçersiz.'));
   return Object.fromEntries(['x', 'y', 'width', 'height'].map((key) => [key, Math.round(value[key])]));
 }
 
@@ -93,7 +94,7 @@ export function floatingPlacement(value, displays, { grip, pointer, displayId } 
   const point = pointer
     ? checkedBounds({ x: pointer.x, y: pointer.y, width: 1, height: 1 })
     : { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
-  if (!displays.length) throw Error('Ekran bulunamadı.');
+  if (!displays.length) throw Error(msg('Ekran bulunamadı.'));
 
   // Follow the pointer on a drag, even when most of the video is still on
   // another monitor. During a resize, keep the same monitor while reachable.
@@ -135,7 +136,7 @@ export function floatingPlacement(value, displays, { grip, pointer, displayId } 
 }
 
 export function checkedShape(input, bounds) {
-  if (!Array.isArray(input) || input.length > 160) throw Error('Açılır pencere şekli geçersiz.');
+  if (!Array.isArray(input) || input.length > 160) throw Error(msg('Açılır pencere şekli geçersiz.'));
   if (!input.length) return [];
   const result = [];
   for (const raw of input) {
@@ -146,7 +147,7 @@ export function checkedShape(input, bounds) {
       bottom = Math.min(bounds.height, r.y + r.height);
     if (right > x && bottom > y) result.push({ x, y, width: right - x, height: bottom - y });
   }
-  if (!result.length) throw Error('Açılır pencere şekli boş.');
+  if (!result.length) throw Error(msg('Açılır pencere şekli boş.'));
   return result;
 }
 

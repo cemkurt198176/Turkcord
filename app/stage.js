@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { el, avatar, textButton, action, modal } from './ui.js';
 import { getSocialService } from './social-service.mjs';
 import { getProfile } from './state.js';
@@ -24,14 +25,14 @@ export function renderStage(
     info = el('div');
   info.append(el('small', '', 'SAHNE'), el('h2', '', topic));
   function editTopic() {
-    const m = modal('Sahne konusunu düzenle'),
+    const m = modal(t('Sahne konusunu düzenle')),
       form = el('form'),
       input = el('input');
     input.value = topic;
     input.required = true;
     input.maxLength = 120;
-    input.setAttribute('aria-label', 'Sahne konusu');
-    const save = textButton('Kaydet', () => {}, 'primary');
+    input.setAttribute('aria-label', t('Sahne konusu'));
+    const save = textButton(t('Kaydet'), () => {}, 'primary');
     save.type = 'submit';
     form.append(input, save);
     m.body.append(form);
@@ -49,7 +50,7 @@ export function renderStage(
     };
   }
   head.append(info);
-  if (allowed()) head.append(action('Sahne konusunu düzenle', 'pencil', editTopic));
+  if (allowed()) head.append(action(t('Sahne konusunu düzenle'), 'pencil', editTopic));
   root.append(head);
   const people = [
     {
@@ -71,9 +72,9 @@ export function renderStage(
     })),
   ];
   for (const [role, title] of [
-    [true, 'Konuşmacılar'],
-    [false, 'Dinleyiciler'],
-    [undefined, 'Diğer katılımcılar'],
+    [true, t('Konuşmacılar')],
+    [false, t('Dinleyiciler')],
+    [undefined, t('Diğer katılımcılar')],
   ]) {
     const group = people.filter((p) => p.speaker === role);
     if (role === undefined && !group.length) continue;
@@ -88,12 +89,12 @@ export function renderStage(
       b.dataset.callDeaf = String(Boolean(p.deaf));
       b.append(
         avatar(p.self ? getProfile() : { name: p.name, color: '#576b95' }),
-        el('span', '', p.name + (p.self ? ' (sen)' : p.connected ? '' : ' · Bağlanıyor…'))
+        el('span', '', p.name + (p.self ? ' (sen)' : p.connected ? '' : ` ${t('· Bağlanıyor…')}`))
       );
       b.onclick = () => {
         const m = modal(p.name);
         m.body.append(
-          textButton('Odaklan', () => {
+          textButton(t('Odaklan'), () => {
             m.close();
             focusPerson(p.id + ':camera');
           })
@@ -101,7 +102,7 @@ export function renderStage(
         if (p.self && (role || allowed()))
           m.body.append(
             textButton(
-              role ? 'Dinleyici ol' : 'Söz al',
+              role ? t('Dinleyici ol') : t('Söz al'),
               () => {
                 m.close();
                 onRole(!role);
@@ -112,7 +113,7 @@ export function renderStage(
         if (!p.self && canInvite(p.id))
           m.body.append(
             textButton(
-              'Konuşmaya Davet Et',
+              t('Konuşmaya Davet Et'),
               async () => {
                 try {
                   await invite(p.id);

@@ -1,3 +1,4 @@
+import { t } from '../app/i18n.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -144,7 +145,7 @@ test('packet serving checks authorization before every fragment', async () => {
     },
   });
   try {
-    await assert.rejects(f.download.fetchBlock('message', f.att, 0), /kopyası yok/);
+    await assert.rejects(f.download.fetchBlock('message', f.att, 0), { message: t('Bu eşte dosyanın kopyası yok.') });
     assert.equal(f.sender.frames.filter((frame) => frame.type === 'part').length, 1);
     assert.ok(f.sender.frames.some((frame) => frame.type === 'absent'));
   } finally {

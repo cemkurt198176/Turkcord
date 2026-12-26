@@ -1,9 +1,10 @@
+import { t } from './i18n.js';
 import { serverPermissions } from './server-policy.js';
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const segment = /^[A-Za-z0-9_.-]{1,100}$/;
 function expect(ok) {
-  if (!ok) throw Error('Alan erişim politikası geçersiz veya çok büyük.');
+  if (!ok) throw Error(t('Alan erişim politikası geçersiz veya çok büyük.'));
 }
 function list(values, max, convert) {
   expect(Array.isArray(values) && values.length <= max);

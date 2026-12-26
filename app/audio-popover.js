@@ -1,3 +1,5 @@
+import { percentLabel } from './media-units.js';
+import { t } from './i18n.js';
 import { el, popover, closePopover, textButton } from './ui.js';
 import { readMediaPreferences, updateMediaPreferences } from './media-engine.js';
 
@@ -9,26 +11,26 @@ export function showAudioPopover(anchor, input, openSettings) {
     const device = isInput ? 'inputDevice' : 'outputDevice';
     const volume = isInput ? 'inputVolume' : 'outputVolume',
       kind = isInput ? 'audioinput' : 'audiooutput';
-    const label = isInput ? 'Mikrofon' : 'Hoparlör';
+    const label = isInput ? t('Mikrofon') : t('Hoparlör');
     const selector = el('select'),
       group = el('label', 'dock-audio-control', label);
     selector.setAttribute('aria-label', label);
-    const automatic = new Option('Sistem varsayılanı', '');
+    const automatic = new Option(t('Sistem varsayılanı'), '');
     selector.append(automatic);
     const prior = values[device];
-    if (prior) selector.append(new Option('Seçili cihaz', prior, true, true));
+    if (prior) selector.append(new Option(t('Seçili cihaz'), prior, true, true));
     group.append(selector);
     selector.onchange = () => updateMediaPreferences({ [device]: selector.value });
-    const level = el('label', 'dock-audio-control', label + ' ses seviyesi');
+    const level = el('label', 'dock-audio-control', isInput ? t('Mikrofon Ses Seviyesi') : t('Hoparlör Ses Seviyesi'));
     const range = el('input'),
-      output = el('output', '', values[volume] + '%');
+      output = el('output', '', percentLabel(values[volume] / 100));
     range.type = 'range';
     range.min = '0';
     range.max = isInput ? '100' : '200';
     range.value = values[volume];
-    range.setAttribute('aria-label', label + ' ses seviyesi');
+    range.setAttribute('aria-label', isInput ? t('Mikrofon Ses Seviyesi') : t('Hoparlör Ses Seviyesi'));
     range.oninput = () => {
-      output.textContent = range.value + '%';
+      output.textContent = percentLabel(range.valueAsNumber / 100);
       updateMediaPreferences({ [volume]: Number(range.value) });
     };
     level.append(output, range);
@@ -46,7 +48,7 @@ export function showAudioPopover(anchor, input, openSettings) {
         for (const [index, d] of entries.entries())
           selector.append(new Option(d.label || label + ' ' + (index + 1), d.deviceId));
         if (selected && !entries.some((d) => d.deviceId === selected))
-          selector.append(new Option('Seçili cihaz kullanılamıyor', selected));
+          selector.append(new Option(t('Seçili cihaz kullanılamıyor'), selected));
         selector.value = selected;
       } catch {
         /* The system default remains available without device enumeration. */
@@ -55,17 +57,17 @@ export function showAudioPopover(anchor, input, openSettings) {
     refreshers.push(refresh);
   }
   if (input !== false) {
-    const label = el('label', 'dock-audio-control', 'Giriş Modu'),
+    const label = el('label', 'dock-audio-control', t('Giriş Modu')),
       select = el('select');
-    select.setAttribute('aria-label', 'Giriş Modu');
-    select.append(new Option('Ses Etkinliği', 'voice'), new Option('Bas-Konuş', 'ptt'));
+    select.setAttribute('aria-label', t('Giriş Modu'));
+    select.append(new Option(t('Ses Etkinliği'), 'voice'), new Option(t('Bas-Konuş'), 'ptt'));
     select.value = values.pushToTalk ? 'ptt' : 'voice';
     select.onchange = () => updateMediaPreferences({ pushToTalk: select.value === 'ptt' });
     label.append(select);
     controls.push(label);
   }
   controls.push(
-    textButton('Ses ve Görüntü ayarları', () => {
+    textButton(t('Ses ve Görüntü ayarları'), () => {
       closePopover();
       openSettings('voice');
     })
@@ -73,29 +75,29 @@ export function showAudioPopover(anchor, input, openSettings) {
   const menu = popover(anchor, controls);
   menu.setAttribute(
     'aria-label',
-    input === null ? 'Ses ayarları' : input ? 'Mikrofon ayarları' : 'Hoparlör ayarları'
+    input === null ? t('Ses ayarları') : input ? t('Mikrofon ayarları') : t('Hoparlör ayarları')
   );
   for (const refresh of refreshers) void refresh(menu);
   return menu;
 }
 
 export function showCameraPopover(anchor, openSettings, preview) {
-  const label = el('label', 'dock-audio-control', 'Kamera'),
+  const label = el('label', 'dock-audio-control', t('Kamera')),
     select = el('select');
-  select.setAttribute('aria-label', 'Kamera');
+  select.setAttribute('aria-label', t('Kamera'));
   label.append(select);
-  const fallback = new Option('Sistem varsayılanı', ''),
+  const fallback = new Option(t('Sistem varsayılanı'), ''),
     previous = readMediaPreferences().cameraDevice;
   select.append(fallback);
-  if (previous) select.append(new Option('Seçili cihaz', previous, true, true));
+  if (previous) select.append(new Option(t('Seçili cihaz'), previous, true, true));
   select.onchange = () => updateMediaPreferences({ cameraDevice: select.value });
   const menu = popover(anchor, [
     label,
-    textButton('Kamera Önizlemesi', () => {
+    textButton(t('Kamera Önizlemesi'), () => {
       closePopover();
       void preview();
     }),
-    textButton('Kamera ayarları', () => {
+    textButton(t('Kamera ayarları'), () => {
       closePopover();
       openSettings('camera');
     }),
@@ -109,9 +111,9 @@ export function showCameraPopover(anchor, openSettings, preview) {
       const chosen = readMediaPreferences().cameraDevice;
       select.replaceChildren(fallback);
       for (const [index, d] of entries.entries())
-        select.append(new Option(d.label || 'Kamera ' + (index + 1), d.deviceId));
+        select.append(new Option(d.label || t("Kamera {num}", { num: index + 1 }), d.deviceId));
       if (chosen && !entries.some((d) => d.deviceId === chosen))
-        select.append(new Option('Seçili cihaz kullanılamıyor', chosen));
+        select.append(new Option(t('Seçili cihaz kullanılamıyor'), chosen));
       select.value = chosen;
     } catch {
       /* The automatic option remains available. */
