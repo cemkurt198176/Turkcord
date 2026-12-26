@@ -2,7 +2,8 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const fraction = (value) => (Number.isFinite(value) ? clamp(value, 0, 1) : 0);
 
 // Pointer capture keeps a drag alive outside the grip. A short tap on a folded
-// palette still opens it, while a completed hold consumes its following click.
+// palette still opens it. The desktop icon can be dragged immediately, while
+// brushes embedded in the video require a hold to avoid accidental movement.
 export function bindToolbarDrag(
   button,
   { hold = false, canStart = () => true, screenSpace = false, start, move, finish }
@@ -22,9 +23,14 @@ export function bindToolbarDrag(
     const [x, y] = xy(event),
       dx = x - gesture.origin[0],
       dy = y - gesture.origin[1];
-    if (!gesture.active && hold && win.performance.now() - gesture.time >= 350 && Math.hypot(dx, dy) >= 4)
+    if (
+      !gesture.active &&
+      hold &&
+      Math.hypot(dx, dy) >= 4 &&
+      (screenSpace || win.performance.now() - gesture.time >= 350)
+    )
       begin();
-    if (gesture.active) move(dx, dy);
+    if (gesture.active) move(dx, dy, screenSpace ? { x, y } : undefined);
   };
   const end = (event, cancelled) => {
     if (!gesture || gesture.id !== event.pointerId) return;
@@ -37,7 +43,8 @@ export function bindToolbarDrag(
       if (button.hasPointerCapture(current.id)) button.releasePointerCapture(current.id);
     } catch {}
     suppress = current.active;
-    if (current.active) finish(cancelled);
+    if (current.active)
+      finish(cancelled, !cancelled && screenSpace ? { x: event.screenX, y: event.screenY } : null);
   };
   button.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || gesture) return;
@@ -127,24 +134,29 @@ export class ToolbarPlacement {
       this.layout();
       this.save();
     });
-    let origin, screenOrigin;
+    let origin, screenOrigin, dragged;
     const drag = {
       screenSpace,
       start: () => {
+        dragged = false;
         origin = [this.x, this.y];
         const win = bar.ownerDocument.defaultView,
           rect = bar.getBoundingClientRect();
         screenOrigin = { x: win.screenX + rect.left, y: win.screenY + rect.top };
       },
-      move: (dx, dy) => {
-        if (this.moveOnDesktop?.(screenOrigin.x + dx, screenOrigin.y + dy)) return;
+      move: (dx, dy, pointer) => {
+        if (screenSpace && Math.hypot(dx, dy) >= 4) dragged = true;
+        if (this.moveOnDesktop?.(screenOrigin.x + dx, screenOrigin.y + dy, pointer)) return;
         const { w, h } = this.travel();
         this.position(origin[0] + dx / Math.max(1, w), origin[1] + dy / Math.max(1, h));
       },
-      finish: (cancel) => {
+      finish: (cancel, pointer) => {
         if (cancel) {
           if (!this.moveOnDesktop?.(screenOrigin.x, screenOrigin.y)) this.position(...origin);
-        } else this.save();
+        } else {
+          this.save();
+          if (dragged) this.onDesktopDrag?.(pointer);
+        }
       },
     };
     this.clean = [

@@ -3,6 +3,7 @@
 
 import { followWindowMotion } from './settings-store.js';
 import { installButtonSounds } from './button-sounds.js';
+import { scaledFloatingGrip } from './floating-native-contract.mjs';
 import { read, write } from './state.js';
 import {
   MAX_DIMENSION,
@@ -48,6 +49,8 @@ const PRESETS = [
   ['4x3', '4 × 3'],
 ];
 const HEADER = 35,
+  AUTO_START = { width: 620, height: 160 },
+  BRUSH_SIZE = { width: 56, height: 34 },
   MIN_GRID = { width: 218, height: 155 },
   MIN_TILE = { width: 100, height: 75 };
 const DEFAULT_PREFS = {
@@ -93,21 +96,17 @@ function windowGrip(record) {
     scale = cssToDip(record);
   if (rect.width <= 0 || rect.height <= 0) return null;
   return {
-    x: Math.max(0, Math.round(rect.x * scale.x)),
-    y: Math.max(0, Math.round(rect.y * scale.y)),
+    x: Math.min(record.bounds.width - 1, Math.max(0, Math.round(rect.x * scale.x))),
+    y: Math.min(record.bounds.height - 1, Math.max(0, Math.round(rect.y * scale.y))),
     width: Math.max(1, Math.round(rect.width * scale.x)),
     height: Math.max(1, Math.round(rect.height * scale.y)),
   };
 }
-function scaledGrip(grip, previous, next) {
-  if (!grip) return null;
-  const x = Math.min(next.width - 1, Math.round((grip.x * next.width) / previous.width));
-  const y = Math.min(next.height - 1, Math.round((grip.y * next.height) / previous.height));
+function initialGridSize(record, area) {
+  const scale = cssToDip(record);
   return {
-    x,
-    y,
-    width: Math.max(1, Math.round((grip.width * next.width) / previous.width)),
-    height: Math.max(1, Math.round((grip.height * next.height) / previous.height)),
+    width: Math.min(area.width, Math.round(AUTO_START.width * scale.x)),
+    height: Math.min(area.height, Math.max(MIN_GRID.height, Math.round(AUTO_START.height * scale.y))),
   };
 }
 
@@ -279,7 +278,7 @@ export function createFloatingViewer({
     if (result && validBounds(result)) record.bounds = result;
     return record.bounds;
   }
-  async function move(record, bounds, grip = bounds.grip) {
+  async function move(record, bounds, grip = bounds.grip, gesture = {}) {
     if (record.closed) return record.bounds;
     record.pendingBounds = {
       bounds: {
@@ -289,6 +288,7 @@ export function createFloatingViewer({
         height: Math.round(bounds.height),
       },
       grip,
+      ...gesture,
     };
     if (!record.moving) {
       record.moving = (async () => {
@@ -337,10 +337,11 @@ export function createFloatingViewer({
         height: rect.height * scale.y,
       });
     }
-    const hash = JSON.stringify(rects);
+    const grip = prefs.collapsed || record.animating ? null : windowGrip(record);
+    const hash = JSON.stringify([rects, grip, record.window.devicePixelRatio]);
     if (hash === record.shapeHash) return;
     record.shapeHash = hash;
-    void native(record, 'shape', { rects }).catch((err) => {
+    void native(record, 'shape', { rects, grip }).catch((err) => {
       record.shapeHash = '';
       warn(err);
     });
@@ -428,6 +429,10 @@ export function createFloatingViewer({
     });
     if (record.closed || !record.visible) return;
     record.nativeVisible = state?.visible === true;
+    if (record.key === BRUSHES && grid?.root) {
+      updateBoardControls(grid);
+      visualShape(grid);
+    }
     if (record.mode === 'grid') {
       record.shapeHash = '';
       scheduleShape(record);
@@ -635,13 +640,31 @@ export function createFloatingViewer({
             prefs.tightGridBounds = true;
             save();
           }
+          // Only migrate the old untouched Auto size. Retain the position and
+          // leave intentionally resized, locked and custom layouts as saved.
+          if (!prefs.autoStartAdjusted && record.bounds?.workArea) {
+            const prior = prefs.gridBounds;
+            if (
+              prefs.preset === 'auto' &&
+              !prefs.gridLocked &&
+              prior?.width === 620 &&
+              prior.height === 390
+            ) {
+              const { x, y } = prior;
+              prefs.gridBounds = { x, y, ...initialGridSize(record, record.bounds.workArea) };
+            }
+            prefs.autoStartAdjusted = true;
+            save();
+          }
           const requested = prefs.collapsed ? prefs.dockBounds : prefs.gridBounds;
           if (validBounds(requested)) await move(record, requested);
           else if (record.bounds) {
             const { workArea: area } = record.bounds;
             if (area) {
-              const width = Math.min(620, area.width),
-                height = Math.min(390, area.height);
+              const { width, height } =
+                prefs.preset === 'auto'
+                  ? initialGridSize(record, area)
+                  : { width: Math.min(620, area.width), height: Math.min(390, area.height) };
               await move(record, {
                 x: area.x + area.width - width - 26,
                 y: area.y + area.height - height - 36,
@@ -657,7 +680,8 @@ export function createFloatingViewer({
           }
         } else {
           const requested = record.requestedBounds || prefs.tileBounds[key];
-          if (validBounds(requested)) await move(record, requested);
+          if (validBounds(requested))
+            await move(record, requested, requested.grip, { pointer: requested.pointer });
           else if (record.bounds) {
             const area = record.bounds.workArea;
             await move(
@@ -668,7 +692,7 @@ export function createFloatingViewer({
             );
           }
           if (record.requestedBounds && record.requestedBounds !== requested)
-            await move(record, record.requestedBounds);
+            await move(record, record.requestedBounds, null, { pointer: record.requestedBounds.pointer });
         }
         layout(record);
         if (record.mode === 'grid') shape(record);
@@ -710,7 +734,8 @@ export function createFloatingViewer({
   function visibleWanted(record) {
     if (!isActive() || (!prefs.viewerEnabled && !manual) || record.closed) return false;
     if (record.mode === 'grid') return manual || (context() && live().length > 0 && !dismissed);
-    if (record.key === BRUSHES) return hasBrushTarget() && (record.manual || record.preview || context());
+    if (record.key === BRUSHES)
+      return hasBrushTarget() && !sourcePaletteOpen() && (record.manual || record.preview || context());
     return record.manual || record.preview || (context() && Boolean(sourceFor(record.key)));
   }
   function syncVisibility(record) {
@@ -876,6 +901,13 @@ export function createFloatingViewer({
       if (!record || record.closed) return;
       const restored = !record.visible && state.visible && !state.minimized;
       record.nativeVisible = record.visible = Boolean(state.visible && !state.minimized);
+      if (validBounds(state.bounds)) {
+        record.bounds = state.bounds;
+        record.shapeHash = '';
+        record.resizeHash = '';
+        layout(record);
+        scheduleShape(record);
+      }
       syncBrushDock();
       if (restored && record.mode === 'grid') {
         record.shapeHash = '';
@@ -929,6 +961,52 @@ export function createFloatingViewer({
   function shownBrush(record) {
     return record?.root?.dataset.mode === 'dock' ? record.dockBrush : record?.brushes;
   }
+  function sourcePaletteOpen() {
+    return whiteboardActive() && sourceBrushesExpanded();
+  }
+  function overToolbar(pointer) {
+    if (!grid?.visible || !grid.bounds || !grid.root || !pointer) return false;
+    const bar = prefs.collapsed ? grid.root : grid.bar;
+    if (!bar?.isConnected) return false;
+    const rect = bar.getBoundingClientRect(),
+      scale = cssToDip(grid);
+    const x = (pointer.x - grid.bounds.x) / scale.x,
+      y = (pointer.y - grid.bounds.y) / scale.y;
+    return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+  }
+  function showBrushTarget(pointer) {
+    if (!grid?.root) return;
+    const over = overToolbar(pointer);
+    if (over === grid.root.hasAttribute('data-brush-drop')) return;
+    grid.root.toggleAttribute('data-brush-drop', over);
+    resetBarFade(grid);
+  }
+  // The drawing session belongs to the share. Moving or closing its launcher
+  // never stops drawing or clears strokes, even when the main grid is folded.
+  function dockBrush() {
+    const pill = detached.get(BRUSHES);
+    if (pill) dispose(pill);
+    if (grid?.root) {
+      layout(grid);
+      animateDrop(shownBrush(grid));
+    }
+  }
+  window.addEventListener('whiteboard-brush-drop', ({ detail }) => {
+    if (whiteboardActive() && overToolbar(detail)) dockBrush();
+  });
+  window.addEventListener('whiteboard-brush-close', dockBrush);
+  window.addEventListener('whiteboard-brush-fold', ({ detail }) => {
+    if (!whiteboardActive() || !grid?.visible || !Number.isFinite(detail?.x) || !Number.isFinite(detail?.y))
+      return;
+    const bounds = { ...BRUSH_SIZE, x: detail.x, y: detail.y, pointer: detail };
+    const pill = detached.get(BRUSHES);
+    if (pill) {
+      pill.requestedBounds = bounds;
+      void move(pill, bounds, null, { pointer: detail });
+      syncVisibility(pill);
+    } else createRecord('tile', BRUSHES, { manual, bounds });
+    layout(grid);
+  });
   function selectRemotePanel() {
     const panels = [];
     if (!whiteboardActive()) {
@@ -973,7 +1051,11 @@ export function createFloatingViewer({
     }
     const standalone = detached.get(BRUSHES);
     const available = reachableBrush(grid, shownBrush(grid)) || reachableBrush(standalone, standalone?.tile);
-    setBrushDockVisible(whiteboardActive() && available);
+    // The expanded native palette replaces its launcher. The close button
+    // still needs to know whether a visible bar can receive it on return.
+    setBrushDockVisible(
+      whiteboardActive() && (available || (sourcePaletteOpen() && grid?.nativeVisible === true))
+    );
     if (!remotePanel) return;
     const viewerDock = available && !whiteboardActive();
     if (remotePanel.viewerDock === viewerDock) return;
@@ -984,7 +1066,7 @@ export function createFloatingViewer({
     if (restore && !remotePanel.brushesExpanded) remotePanel.toggleViewerBrushes();
   }
   function brushExpanded() {
-    return whiteboardActive() ? sourceBrushesExpanded() : Boolean(remotePanel?.brushesExpanded);
+    return whiteboardActive() ? sourcePaletteOpen() : Boolean(remotePanel?.brushesExpanded);
   }
   function refreshBrushButton(el) {
     const expanded = brushExpanded();
@@ -1004,7 +1086,17 @@ export function createFloatingViewer({
           grid?.visible && grid.bounds
             ? { x: grid.bounds.x, y: grid.bounds.y, width: grid.bounds.width, height: grid.bounds.height }
             : undefined;
-        toggleSourceBrushes({ x: win.screenX + rect.left, y: win.screenY + rect.bottom + 4, avoid });
+        const owner = windows.get(win.name);
+        const scale = owner ? cssToDip(owner) : { x: 1, y: 1 };
+        toggleSourceBrushes({
+          x: win.screenX + rect.left * scale.x,
+          y: win.screenY + rect.bottom * scale.y + 4,
+          pointer: {
+            x: win.screenX + (rect.left + rect.width / 2) * scale.x,
+            y: win.screenY + (rect.top + rect.height / 2) * scale.y,
+          },
+          avoid,
+        });
       } else if (grid && prefs.collapsed && grid.root?.contains(remotePanel?.container)) {
         const key = remotePanel.key;
         await expandGrid(grid);
@@ -1024,7 +1116,8 @@ export function createFloatingViewer({
       updateBoardButton(record.board, available);
     }
     const pill = detached.get(BRUSHES);
-    const hideBrush = !hasBrushTarget() || Boolean(pill && !pill.preview);
+    const hideBrush =
+      !hasBrushTarget() || sourcePaletteOpen() || Boolean(pill?.nativeVisible && !pill.preview);
     for (const chip of [record.brushes, record.dockBrush]) {
       if (!chip) continue;
       if (chip.hidden !== hideBrush) chip.hidden = hideBrush;
@@ -1034,6 +1127,12 @@ export function createFloatingViewer({
   }
   window.addEventListener('whiteboard-state', update);
   window.addEventListener('whiteboard-brushes', () => {
+    const pill = detached.get(BRUSHES);
+    if (pill) syncVisibility(pill);
+    if (grid?.root && whiteboardActive()) {
+      updateBoardControls(grid);
+      visualShape(grid);
+    }
     for (const record of windows.values())
       for (const el of record.root?.querySelectorAll('[data-float-action=brushes]') || [])
         refreshBrushButton(el);
@@ -1270,11 +1369,13 @@ export function createFloatingViewer({
     order = [...current, ...order.filter((key) => !current.includes(key))];
   }
   function patternFor(record, count) {
-    if (prefs.preset === 'custom' && prefs.pattern) return prefs.pattern;
     if (prefs.preset === 'auto') {
-      const size = record.expandedViewport || { width: 620, height: 390 };
-      return autoPattern(size.width, size.height - HEADER, count);
+      const size = record.expandedViewport || AUTO_START;
+      record.lastAutoPattern = autoPattern(size.width, size.height - HEADER, count, record.lastAutoPattern);
+      return record.lastAutoPattern;
     }
+    record.lastAutoPattern = null;
+    if (prefs.preset === 'custom' && prefs.pattern) return prefs.pattern;
     const [columns, rows] = prefs.preset.split('x').map(Number);
     return rectangle(columns, rows);
   }
@@ -1441,6 +1542,9 @@ export function createFloatingViewer({
     for (const [key, entry] of record.tiles)
       if (!keep.has(key)) {
         entry.tile.remove();
+        // A smaller Auto grid may keep this entry for a later resize. Pause
+        // its hidden video element while other views continue using the track.
+        if (entry.media?.tagName === 'VIDEO' && !entry.media.paused) entry.media.pause();
         if (!list.some((item) => item.key === key)) {
           // Release only this renderer. Tracks also belong to the main call.
           if (entry.media?.tagName === 'VIDEO') entry.media.srcObject = null;
@@ -1492,7 +1596,12 @@ export function createFloatingViewer({
     record.fadeTimer = setTimeout(() => {
       if (record.closed || !record.visible || record.editing) return;
       const bar = record.root.dataset.mode === 'dock' ? record.root : record.bar;
-      if (bar.matches(':hover') || record.pointerHeld || bar.querySelector(':focus-visible')) {
+      if (
+        bar.matches(':hover') ||
+        record.pointerHeld ||
+        bar.querySelector(':focus-visible') ||
+        record.root.hasAttribute('data-brush-drop')
+      ) {
         // Hover will schedule a fresh delay on leave. Captured pointers may
         // release outside the bar, so retry once the interaction settles.
         if (!bar.matches(':hover')) resetBarFade(record);
@@ -1690,7 +1799,7 @@ export function createFloatingViewer({
     root.className = 'float-root float-brush-detached';
     root.dataset.mode = 'brushes';
     record.tile = brushButton(doc);
-    const dock = button(doc, 'Üst Çubuğa Yerleştir', 'reattach', 'panels-top-left', () => reattach(record));
+    const dock = button(doc, 'Kapat ve üst çubuğa geri koy', 'reattach', 'x', () => reattach(record));
     root.append(record.tile, dock);
     setupMoveGrip(record.tile, record, true);
     syncBrushDock();
@@ -1729,12 +1838,8 @@ export function createFloatingViewer({
     }
     const key = record.key;
     if (key === BRUSHES) {
-      dispose(record);
       if (!grid?.visible) open();
-      if (grid?.root) {
-        layout(grid);
-        animateDrop(shownBrush(grid));
-      }
+      dockBrush();
       return;
     }
     if (grid?.assignment && !prefs.collapsed) {
@@ -1833,7 +1938,7 @@ export function createFloatingViewer({
         height: bounds.height,
         grip: windowGrip(record),
       };
-      const dock = dockPlacement(bounds, bounds.workArea);
+      const dock = dockPlacement(bounds, bounds.displayBounds || bounds.workArea);
       prefs.dockEdge = dock.edge;
       prefs.collapsed = true;
       if (record.frame && !reduceMotion(record.window))
@@ -1863,11 +1968,11 @@ export function createFloatingViewer({
     record.animating = true;
     try {
       const current = await getBounds(record),
-        area = current?.workArea;
+        area = current?.displayBounds || current?.workArea;
       if (!current || !area) return;
       const prior = validBounds(prefs.gridBounds)
         ? prefs.gridBounds
-        : { width: 520, height: 320, x: current.x, y: current.y };
+        : { ...initialGridSize(record, area), x: current.x, y: current.y };
       let target = { ...prior, width: prior.width, height: prior.height, x: current.x, y: current.y };
       const edge = prefs.dockEdge;
       if (prefs.gridLocked) target = { ...prior };
@@ -1986,6 +2091,7 @@ export function createFloatingViewer({
         handle.removeEventListener('lostpointercapture', lostHandler);
         if (handle.hasPointerCapture?.(event.pointerId)) handle.releasePointerCapture(event.pointerId);
         handle.classList.remove('is-dragging');
+        if (record.key === BRUSHES || state.key === BRUSHES) showBrushTarget(null);
         if (drag?.state === state) drag = null;
         if (record.closed && state.preview?.preview) dispose(state.preview);
         if (!record.closed)
@@ -2044,12 +2150,15 @@ export function createFloatingViewer({
         if (Math.hypot(event.screenX - state.origin.x, event.screenY - state.origin.y) < 3 && !state.moved)
           return;
         state.moved = true;
-        void move(record, deltaBounds(state, event), state.grip);
+        if (record.key === BRUSHES) showBrushTarget(point(event));
+        void move(record, deltaBounds(state, event), state.grip, { pointer: point(event) });
       },
       end: async (state, event, canceled) => {
         const distance = Math.hypot(event.screenX - state.origin.x, event.screenY - state.origin.y);
         if (!state.moved && (canceled || distance < 3)) return;
-        const result = await move(record, canceled ? state.bounds : deltaBounds(state, event), state.grip);
+        const result = await move(record, canceled ? state.bounds : deltaBounds(state, event), state.grip, {
+          pointer: canceled ? state.origin : point(event),
+        });
         if (!result) return;
         if (
           attachable &&
@@ -2057,7 +2166,7 @@ export function createFloatingViewer({
           grid?.visible &&
           (!prefs.collapsed || record.key === BRUSHES) &&
           grid.bounds &&
-          mostlyInGrid(result, event, true)
+          (record.key === BRUSHES ? overToolbar(point(event)) : mostlyInGrid(result, event, true))
         ) {
           reattach(record, event);
           if (record.closed) return;
@@ -2067,7 +2176,7 @@ export function createFloatingViewer({
             dy = event.screenY - state.origin.y;
           const preferredEdge =
             Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'top' : 'bottom';
-          const dock = dockPlacement(result, result.workArea, { preferredEdge });
+          const dock = dockPlacement(result, result.displayBounds || result.workArea, { preferredEdge });
           prefs.dockEdge = dock.edge;
           await move(record, dock.bounds);
           renderDock(record);
@@ -2091,11 +2200,13 @@ export function createFloatingViewer({
         positionLocked(record) ? null : { bounds, origin: point(event), grip: windowGrip(record) },
       move: (state, event) => {
         const target = targetBounds(state, event);
-        void move(record, target, scaledGrip(state.grip, state.bounds, target));
+        void move(record, target, scaledFloatingGrip(state.grip, state.bounds, target), { userResize: true });
       },
       end: async (state, event, canceled) => {
         const target = canceled ? state.bounds : targetBounds(state, event);
-        await move(record, target, scaledGrip(state.grip, state.bounds, target));
+        await move(record, target, scaledFloatingGrip(state.grip, state.bounds, target), {
+          userResize: true,
+        });
         record.resizeHash = '';
         layout(record);
         rememberBounds(record, record.bounds);
@@ -2135,18 +2246,24 @@ export function createFloatingViewer({
     const distance = Math.hypot(event.screenX - state.origin.x, event.screenY - state.origin.y);
     if (distance < 6 && !state.moved) return;
     state.moved = true;
+    if (state.key === BRUSHES) showBrushTarget(point(event));
     state.entry.tile.classList.add('float-drag-ghost');
     if (!state.preview) {
       const rect = state.entry.tile.getBoundingClientRect(),
         scale = cssToDip(record);
       const brush = state.key === BRUSHES;
-      const width = brush ? 72 : Math.max(MIN_TILE.width, Math.round(rect.width * scale.x + 12));
-      const height = brush ? 34 : Math.max(MIN_TILE.height, Math.round(rect.height * scale.y + 12));
+      const width = brush
+        ? BRUSH_SIZE.width
+        : Math.max(MIN_TILE.width, Math.round(rect.width * scale.x + 12));
+      const height = brush
+        ? BRUSH_SIZE.height
+        : Math.max(MIN_TILE.height, Math.round(rect.height * scale.y + 12));
       state.lifting = true;
       state.preview = createRecord('tile', state.key, {
         manual,
         preview: true,
         bounds: {
+          pointer: point(event),
           x: event.screenX - width * state.offsetX,
           y: event.screenY - height * state.offsetY,
           width,
@@ -2161,11 +2278,12 @@ export function createFloatingViewer({
         prior = p.bounds || p.requestedBounds;
       const target = {
         ...prior,
+        pointer: point(event),
         x: event.screenX - prior.width * state.offsetX,
         y: event.screenY - prior.height * state.offsetY,
       };
       p.requestedBounds = target;
-      if (p.root) void move(p, target);
+      if (p.root) void move(p, target, null, { pointer: target.pointer });
     }
   }
   async function finishGridTileDrag(record, state, event, canceled) {
@@ -2186,8 +2304,10 @@ export function createFloatingViewer({
         x: event.screenX - prior.width * state.offsetX,
         y: event.screenY - prior.height * state.offsetY,
       };
-      await move(preview, target);
-      if (canceled || mostlyInGrid(preview.bounds || target, event)) {
+      await move(preview, target, null, { pointer: point(event) });
+      const dropped =
+        state.key === BRUSHES ? overToolbar(point(event)) : mostlyInGrid(preview.bounds || target, event);
+      if (canceled || dropped) {
         dispose(preview);
         if (!canceled && state.key !== BRUSHES) reorderAt(record, state.key, event);
       } else {
@@ -2245,6 +2365,7 @@ export function createFloatingViewer({
       const b = node(doc, 'button', 'float-preset', title);
       b.type = 'button';
       b.dataset.layoutPreset = id;
+      if (id === 'auto') b.title = 'Görüntü sayısını pencerenin boyutuna göre ayarla';
       b.classList.toggle('selected', prefs.preset === id);
       b.onclick = () => {
         prefs.preset = id;

@@ -23,6 +23,7 @@ const paths = {
   redo: 'M15 5l5 5-5 5 M20 10H10a5 5 0 0 0 0 10h2',
   trash: 'M5 7h14 M10 3h4 M7 7l1 14h8l1-14 M10 11v6 M14 11v6',
   collapse: 'M15 5l-7 7 7 7',
+  close: 'M5.5 5.5l13 13m0-13-13 13',
   pencil: 'M4 19 18 5l2 2L6 21z M4 19l2 2',
   ink: 'M12 3 5 14l3 6h8l3-6z M12 3v10 M12 13a1.5 1.5 0 1 1-.01 0',
   round: 'M12 4a8 8 0 1 0 .01 0',

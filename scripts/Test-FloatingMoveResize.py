@@ -134,6 +134,17 @@ def run(exe, report, baseline):
                 recovered=floating.native(a,GRID,'bounds')
                 report['rightMove']['recovered']=recovered
                 check(report,'Partially offscreen grid can be dragged fully back', abs(recovered['x']-wide['x'])<=25)
+                display = recovered['displayBounds']
+                for edge, target_y in [('top', display['y']),
+                                       ('bottom', display['y'] + display['height'] - recovered['height'])]:
+                    prior = floating.native(a, GRID, 'bounds')
+                    floating.pointer_drag(grid, '.float-window-grip', 0, target_y-prior['y'], a, GRID)
+                    time.sleep(.17)
+                    after = floating.native(a, GRID, 'bounds')
+                    report[edge + 'Edge'] = after
+                    check(report, 'Grid reaches the physical ' + edge + ' edge', abs(after['y']-target_y)<=4)
+                    check(report, 'A fixed grid keeps its rows and columns at the ' + edge + ' edge',
+                          grid.js("!!document.querySelector('[data-columns=\"2\"][data-rows=\"2\"]')"))
                 small={'x':area['x']+round(area['width']*.2),'y':area['y']+round(area['height']*.24),
                        'width':min(580,round(area['width']*.5)),'height':min(350,round(area['height']*.5))}
                 check_resize(a,grid,GRID,report,'Regular grid',small,DIRECTIONS)

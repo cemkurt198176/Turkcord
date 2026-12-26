@@ -88,8 +88,12 @@ def choose_l(grid, side):
         selector = '.float-pattern-grid [data-grid-cell="' + cell + '"]'
         selected = grid.js('document.querySelector(' + json.dumps(selector) + ').dataset.selected==="true"')
         if not selected:
+            # The compact one-row viewer scrolls its layout editor. Bring
+            # each cell into the viewport before sending a real mouse click.
+            grid.js('document.querySelector(' + json.dumps(selector) + ').scrollIntoView({block:"center",behavior:"instant"})')
             board.physical_click(grid, selector)
-    assert set(grid.js("[...document.querySelectorAll('.float-pattern-grid [data-selected=true]')].map(e=>e.dataset.gridCell)")) == set(order)
+    chosen = set(grid.js("[...document.querySelectorAll('.float-pattern-grid [data-selected=true]')].map(e=>e.dataset.gridCell)"))
+    assert chosen == set(order), (chosen, order)
     floating.click(grid, '[data-float-action=apply-layout]')
     qa.eventually(lambda: len(floating.tiles(grid)) == 3, 'three live cells in custom L shape')
 

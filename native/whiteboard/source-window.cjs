@@ -35,6 +35,11 @@ function displayRegions(layout, bounds) {
 }
 const emptyRegion = { x: 0, y: 0, width: 1, height: 1 };
 
+function desktopPoint(point) {
+  if (!point || ![point.x, point.y].every((n) => Number.isFinite(n) && Math.abs(n) < 100000)) return null;
+  return { x: Math.round(point.x), y: Math.round(point.y) };
+}
+
 function paletteStart(anchor, width, height, area, avoid) {
   const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
   const inside = ({ x, y }) => ({
@@ -70,7 +75,11 @@ class SourceWindows {
     this.extraTools = new Set();
     this.floatWindows = new Set();
     this.windows = new Map();
-    this.updateDisplay = () => this.alignDisplay();
+    this.updateDisplay = () => {
+      // The logical rectangles can stay the same while the pixel regions change.
+      this.lastShape = this.lastInk = '';
+      this.alignDisplay();
+    };
     for (const name of ['display-added', 'display-removed', 'display-metrics-changed'])
       screen.on(name, this.updateDisplay);
   }
@@ -80,9 +89,12 @@ class SourceWindows {
     if (this.filter) this.endFilter(this.source.token);
     this.publishInk(false);
     this.source = null;
+    this.windowPixels = null;
     this.bounds = null;
     this.lastBounds = null;
     this.floatAnchor = null;
+    this.floatLauncher = null;
+    this.floatDisplayId = null;
     this.floatAvoid = null;
     this.floatPosition = null;
     this.toolsParented = false;
@@ -384,18 +396,24 @@ class SourceWindows {
       this.syncAnchorWindows();
       createInterface({ input: worker.stdout }).on('line', (line) => {
         if (this.worker !== worker) return;
-        if (!/^-?\d+ -?\d+ \d+ \d+$/.test(line)) {
-          this.place(null);
-          return;
+        this.windowPixels = null;
+        if (/^-?\d+ -?\d+ \d+ \d+$/.test(line)) {
+          const [x, y, width, height] = line.split(' ').map(Number);
+          this.windowPixels = { x, y, width, height };
         }
-        const [x, y, width, height] = line.split(' ').map(Number);
-        this.place(this.screen.screenToDipRect(null, { x, y, width, height }));
+        this.alignDisplay();
       });
     }
     return true;
   }
   alignDisplay() {
-    if (!this.ready || !this.source?.id.startsWith('screen:')) return;
+    if (!this.ready || !this.source) return;
+    if (this.source.id.startsWith('window:')) {
+      // WindowAnchor only reports changes in physical pixels. A DPI change can
+      // leave those untouched. Even with the window covered, rehome the tools.
+      this.place(this.windowPixels && this.screen.screenToDipRect(null, this.windowPixels));
+      return;
+    }
     const display = this.screen
       .getAllDisplays()
       .find((display) => String(display.id) === this.source.displayId);
@@ -419,7 +437,7 @@ class SourceWindows {
     if (!bounds && !this.lastBounds && this.floatAnchor) {
       // The captured app may already be covered when its board first opens.
       // Give the hidden layout canvas a real viewport for the independent palette.
-      this.lastBounds = this.screen.getDisplayNearestPoint(this.floatAnchor).workArea;
+      this.lastBounds = this.screen.getDisplayNearestPoint(this.floatLauncher).workArea;
       canvas.setBounds(this.lastBounds);
     }
     // A floating palette must survive a covered or hidden source. Making it
@@ -448,7 +466,8 @@ class SourceWindows {
   }
   setFloatingTools(token, anchor) {
     if (!this.source || this.source.token !== token) return;
-    if (anchor !== null && (!anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.y))) return;
+    const origin = desktopPoint(anchor);
+    if (anchor !== null && !origin) return;
     const rect = anchor?.avoid;
     this.floatAvoid =
       rect &&
@@ -457,20 +476,16 @@ class SourceWindows {
       rect.height > 0
         ? rect
         : null;
-    this.floatAnchor = anchor ? { x: Math.round(anchor.x), y: Math.round(anchor.y) } : null;
+    this.floatAnchor = origin;
+    this.floatLauncher = desktopPoint(anchor?.pointer) || origin;
     this.floatPosition = null;
     this.place(this.bounds);
   }
   moveFloatingTools(token, point) {
-    if (
-      !this.floatAnchor ||
-      this.source?.token !== token ||
-      !point ||
-      ![point.x, point.y].every(Number.isFinite)
-    )
-      return;
-    this.floatPosition = { x: Math.round(point.x), y: Math.round(point.y) };
-    this.placeTools();
+    const origin = desktopPoint(point);
+    if (!this.floatAnchor || this.source?.token !== token || !origin) return;
+    this.floatPosition = origin;
+    this.placeTools(desktopPoint(point.pointer));
   }
   setControls(token, shape) {
     if (this.source?.token !== token || !validRegions(shape, 2)) return;
@@ -504,9 +519,16 @@ class SourceWindows {
     this.windows.get(CANVAS).setShape(rects);
     this.lastInk = signature;
   }
-  placeTools() {
-    const area =
-      this.floatAnchor && this.screen.getDisplayNearestPoint(this.floatPosition || this.floatAnchor).workArea;
+  placeTools(pointer) {
+    // At a monitor seam the grip may already be on the next display while
+    // the palette's upper-left corner is still on the previous one.
+    const display =
+      this.floatAnchor &&
+      this.screen.getDisplayNearestPoint(pointer || this.floatPosition || this.floatLauncher);
+    // Let a manual drag reach every edge, including the taskbar side. On
+    // launch or after losing a monitor, keep all controls in the work area.
+    const manual = this.floatPosition && (pointer || display?.id === this.floatDisplayId);
+    const area = (manual && display?.bounds) || display?.workArea;
     const basis = this.bounds || this.lastBounds || area;
     if (!basis) return;
     const rects = displayRegions(this.controls, basis);
@@ -518,6 +540,7 @@ class SourceWindows {
     const tools = this.windows.get(TOOLS),
       box = { x: basis.x + left, y: basis.y + top, width, height };
     if (area) {
+      this.floatDisplayId = display.id;
       // Source-layout dimensions may settle several frames after expansion.
       // Place using the current size; a user drag supplies an absolute desktop
       // position independent of the captured application's dimensions.
@@ -526,6 +549,9 @@ class SourceWindows {
         paletteStart(this.floatAnchor, rects[0].width, rects[0].height, area, this.floatAvoid);
       box.x = Math.max(area.x, Math.min(area.x + area.width - width, start.x - (rects[0].x - left)));
       box.y = Math.max(area.y, Math.min(area.y + area.height - height, start.y - (rects[0].y - top)));
+      // Keep later layout and preset changes anchored to the reachable bar.
+      if (this.floatPosition)
+        this.floatPosition = { x: box.x + rects[0].x - left, y: box.y + rects[0].y - top };
     }
     const previous = tools.getBounds();
     if (!sameRect(previous, box)) {
@@ -533,7 +559,9 @@ class SourceWindows {
       if (previous.width !== width || previous.height !== height) this.lastShape = '';
     }
     const shape = rects.map((r) => ({ ...r, x: r.x - left, y: r.y - top }));
-    const signature = JSON.stringify(shape);
+    // Windows stores a hit region in device pixels. Reapply it when dragging
+    // between different scales even if the palette keeps its logical size.
+    const signature = JSON.stringify([display?.scaleFactor, shape]);
     if (signature !== this.lastShape) {
       tools.setShape(shape);
       this.lastShape = signature;

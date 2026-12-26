@@ -43,14 +43,49 @@ test('eight by eight layouts preserve remote corners, pin coordinates and empty 
   assert.equal(normalizePattern({ columns: 9, rows: 8, cells: ['0:0'] }), null);
 });
 
-test('automatic grids grow and shrink with available space and actual feed count', () => {
-  assert.deepEqual(autoPattern(210, 130, 1), rectangle(1, 1));
-  const small = autoPattern(300, 190, 12),
-    large = autoPattern(900, 620, 12);
-  assert.ok(small.cells.length < large.cells.length);
-  assert.ok(large.cells.length >= 12);
-  assert.ok(autoPattern(720, 440, 1).cells.length === 1);
-  assert.ok(autoPattern(1900, 1000, 24).cells.length <= 25);
+test('auto starts with one row of three and uses fewer cells for small calls', () => {
+  assert.deepEqual(autoPattern(620, 125, 12), rectangle(3, 1));
+  assert.deepEqual(autoPattern(620, 125, 2), rectangle(2, 1));
+  assert.deepEqual(autoPattern(620, 125, 1), rectangle(1, 1));
+  assert.deepEqual(autoPattern(620, 125, 0), rectangle(1, 1));
+  assert.deepEqual(autoPattern(218, 350, 12), rectangle(1, 3));
+  assert.deepEqual(autoPattern(218, 120, 12), rectangle(1, 1));
+});
+
+test('auto grows one axis at a time when another 16:9 video fits', () => {
+  assert.deepEqual(autoPattern(767, 215, 12), rectangle(3, 1));
+  assert.deepEqual(autoPattern(768, 215, 12), rectangle(4, 1));
+  assert.deepEqual(autoPattern(768, 216, 12), rectangle(4, 2));
+  assert.deepEqual(autoPattern(767, 216, 12), rectangle(3, 2));
+  assert.deepEqual(autoPattern(575, 215, 12), rectangle(2, 1));
+  assert.deepEqual(autoPattern(900, 620, 12), rectangle(3, 4));
+});
+
+test('auto ignores small resize fluctuations and still reacts to feeds leaving', () => {
+  const expanded = autoPattern(768, 216, 12);
+  assert.deepEqual(autoPattern(757, 205, 12, expanded), expanded);
+  const smaller = autoPattern(755, 203, 12, expanded);
+  assert.deepEqual(smaller, rectangle(3, 1));
+  assert.deepEqual(autoPattern(767, 215, 12, smaller), smaller);
+  assert.deepEqual(autoPattern(768, 216, 12, smaller), expanded);
+  assert.deepEqual(autoPattern(768, 216, 1, expanded), rectangle(1, 1));
+});
+
+test('a one-pixel resize cannot alternate between equally useful auto arrangements', () => {
+  const square = autoPattern(1066, 300, 4);
+  assert.deepEqual(square, rectangle(2, 2));
+  assert.deepEqual(autoPattern(1067, 300, 4, square), square);
+  const row = autoPattern(1100, 300, 4, square);
+  assert.deepEqual(row, rectangle(4, 1));
+  assert.deepEqual(autoPattern(1066, 300, 4, row), row);
+  assert.deepEqual(autoPattern(1030, 300, 4, row), square);
+});
+
+test('auto keeps complete rectangles within its live video budget on large displays', () => {
+  assert.deepEqual(autoPattern(3840, 2160, 24), rectangle(4, 4));
+  assert.deepEqual(autoPattern(1200, 360, 24), rectangle(5, 3));
+  assert.deepEqual(autoPattern(3840, 270, 24), rectangle(8, 2));
+  assert.deepEqual(autoPattern(300, 2160, 24), rectangle(1, 8));
 });
 
 test('irregular native window geometry and snap ignore the unused cell', () => {
@@ -235,6 +270,22 @@ test('resize zones cover every exposed side and both bottom corners, excluding e
           zone.y + zone.height / 2 <= r.y + r.height
       )
     );
+});
+
+test('a resize can reach the full extent of a display above and left of the primary', () => {
+  const displayBounds = { x: -1280, y: -900, width: 1280, height: 900 };
+  const start = {
+    x: -800,
+    y: -400,
+    width: 800,
+    height: 400,
+    displayBounds,
+    workArea: { x: -1220, y: -860, width: 1220, height: 810 },
+  };
+  const minimum = { width: 218, height: 155 };
+  assert.deepEqual(resizeFloatingBounds(start, 'nw', -600, -600, minimum), displayBounds);
+  const top = { ...start, x: -1280, y: -900 };
+  assert.deepEqual(resizeFloatingBounds(top, 'se', 600, 600, minimum), displayBounds);
 });
 
 test('edge and diagonal resizes preserve the opposite edges and honor minimum size', () => {

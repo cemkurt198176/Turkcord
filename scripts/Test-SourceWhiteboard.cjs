@@ -65,13 +65,19 @@ async function capturedInkPixel(win, x = 0.5, y = 0.75, channel = 'G') {
 async function verifyPaletteCapture(win) {
   assert.ok(win.isVisible(), 'native brush window is visible');
   assert.equal(win.isContentProtected(), false, 'brush window allows local screenshots');
-  let sample;
+  // Expanding and attaching the close control can reflow the swatches. Wait
+  // until the DOM hit target and native viewport align on successive polls.
+  let sample, previous;
   await eventually(async () => {
     sample = await win.webContents.executeJavaScript(`(()=>{
     const swatch=document.querySelector('[data-wb-color="#e05255"]'),rect=swatch.getBoundingClientRect();
-    return [(rect.x+rect.width/2)/innerWidth,(rect.y+rect.height/2)/innerHeight];
+    const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+    if(!swatch.contains(document.elementFromPoint(x,y)))return null;
+    return [x/innerWidth,y/innerHeight];
     })()`);
-    return sample.every((v) => v > 0 && v < 1);
+    const stable = sample && previous && sample.every((v, i) => v > 0 && v < 1 && v === previous[i]);
+    previous = sample;
+    return stable;
   }, 'expanded brush swatch lies within the palette window');
   const rgb = await capturedWindowPixel(win, ...sample);
   assert.ok(
@@ -166,6 +172,10 @@ async function run() {
     if (name === 'fixture')
       return new Response('<p id="notice"></p><canvas width="512" height="320"></canvas>', {
         headers: { 'content-type': 'text/html' },
+      });
+    if (/^icons\/[\w-]+\.svg$/.test(name))
+      return new Response(await fs.readFile(path.join(root, 'app', name)), {
+        headers: { 'content-type': 'image/svg+xml' },
       });
     if (name !== 'vendor/perfect-freehand/index.mjs' && !/^[\w.-]+$/.test(name))
       return new Response('', { status: 404 });
@@ -264,6 +274,8 @@ async function run() {
     }
     if (action === 'start') return boards.start(token);
     if (action === 'mode') return boards.mode(token, draw);
+    if (action === 'floating-tools') return boards.setFloatingTools(token, draw);
+    if (action === 'move-floating-tools') return boards.moveFloatingTools(token, draw);
     if (action === 'controls') return boards.setControls(token, draw);
     if (action === 'ink') return boards.setInk(token, draw);
     if (action === 'tools-image') return boards.toolsImage(token);
@@ -378,6 +390,11 @@ async function run() {
   await eventually(
     () => palette("!document.querySelector('.wb-toolbar').classList.contains('wb-collapsed')"),
     'palette did not expand'
+  );
+  assert.equal(
+    await palette("document.querySelector('.wb-close').getClientRects().length"),
+    0,
+    'no close action without a launcher'
   );
   await palette("document.querySelector('[data-wb-tool=pen]').click()");
   await eventually(
@@ -574,12 +591,22 @@ async function run() {
       (await dom(nativePalette, "!document.querySelector('.wb-toolbar').classList.contains('wb-collapsed')")),
     'toolbar click did not expand brushes'
   );
+  await eventually(() => controlCenter(nativePalette, '.wb-close'), 'expanded palette has a return action');
   await verifyPaletteCapture(nativePalette);
   await click(nativePalette, '.wb-collapse');
   await eventually(
     () => !nativePalette.isVisible(),
     'folding the palette failed to return control to the toolbar'
   );
+  await eventually(() => controlCenter(grid(), brushControl), 'folded brushes are back on the toolbar');
+  await click(grid(), brushControl);
+  await eventually(() => controlCenter(nativePalette, '.wb-close'), 'close button with launcher available');
+  await click(nativePalette, '.wb-close');
+  await eventually(
+    async () => !nativePalette.isVisible() && (await controlCenter(grid(), brushControl)),
+    'closing the palette failed to restore the launcher'
+  );
+  assert.ok(boards.ready, 'closing the palette must not end the drawing session');
   async function detachedBrush() {
     for (const [name, win] of floatingWindows) {
       if (
@@ -630,7 +657,7 @@ async function run() {
   );
   await click(grid(), boardControl);
   await eventually(() => !boards.ready, 'toolbar did not stop the desktop whiteboard');
-  await fromHost(`fixtureFeeds=[{key:'peer-test:screen',self:false,lane:'screen',name:'Remote QA',stream:new MediaStream([track])}];
+  await fromHost(`fixtureFeeds=[{key:'peer-test:screen',self:false,lane:'screen',watching:true,name:'Remote QA',stream:new MediaStream([track])}];
     board.receiveWhiteboardAnnouncement('peer-test:screen',{serial:1,epoch:crypto.randomUUID(),revision:0});viewer.update();`);
   await eventually(
     () => controlCenter(grid(), brushControl),

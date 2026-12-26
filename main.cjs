@@ -140,12 +140,14 @@ function reportPreviewCoverage() {
 }
 const floatingRegions = new WeakMap();
 const pendingFloatingRegions = new WeakMap();
+const floatingPlacements = new WeakMap();
+let displayRefresh;
 const {
   isFloatingWindowName,
   MAX_FLOAT_WINDOWS,
   FLOAT_ACTIONS,
-  checkedBounds,
-  constrainFloatingBounds,
+  floatingPlacement,
+  scaledFloatingGrip,
   checkedShape,
   resizeFloatingShape,
 } = require('./app/floating-native-contract.mjs');
@@ -218,35 +220,115 @@ function syncFloatingThrottling() {
         )
     );
 }
-function floatingState(win) {
+function floatingState(win, display) {
   const bounds = win.getBounds();
+  if (!display) {
+    // The OS may have moved a window independently, e.g. Win+Shift+Arrow.
+    const previous = floatingPlacements.get(win);
+    const displays = screen.getAllDisplays();
+    if (previous && displays.length && bounds.width > 0 && bounds.height > 0) {
+      const grip = scaledFloatingGrip(previous.grip, previous.bounds, bounds);
+      display = floatingPlacement(bounds, displays, { grip, displayId: previous.displayId }).display;
+    } else display = screen.getDisplayMatching(bounds);
+  }
   return {
     ...bounds,
-    workArea: screen.getDisplayMatching(bounds).workArea,
+    displayId: display.id,
+    displayBounds: display.bounds,
+    workArea: display.workArea,
     visible: win.isVisible() && !win.isMinimized(),
   };
+}
+function placeFloatingWindow(win, displays, requested, options) {
+  const { bounds, display } = floatingPlacement(requested, displays, options);
+  const previous = win.getBounds();
+  if (
+    previous.x !== bounds.x ||
+    previous.y !== bounds.y ||
+    previous.width !== bounds.width ||
+    previous.height !== bounds.height
+  ) {
+    win.setBounds(bounds);
+  }
+  // Windows can round sizes when crossing differently scaled monitors.
+  const actual = floatingState(win, display);
+  const grip = scaledFloatingGrip(options.grip, requested, actual);
+  floatingPlacements.set(win, { bounds: actual, grip, displayId: display.id });
+  if (previous.width !== actual.width || previous.height !== actual.height) {
+    applyFloatingRegion(win);
+  }
+  return actual;
 }
 function applyFloatingRegion(win) {
   if (win.isDestroyed()) return;
   const region = floatingRegions.get(win);
-  if (region) win.setShape(resizeFloatingShape(region.rects, region.bounds, win.getBounds()));
+  if (!region) return;
+  // A transient native region failure must not tear down the call. A fresh
+  // shape arrives on the next renderer layout, restore or monitor change.
+  try {
+    const bounds = win.getBounds();
+    if (bounds.width < 1 || bounds.height < 1) return;
+    // Windows switches the native window's scale when its body crosses a
+    // monitor, which may be later than the pointer. The shape is in DIPs.
+    const { scaleFactor } = screen.getDisplayMatching(bounds);
+    if (
+      region.scaleFactor === scaleFactor &&
+      region.width === bounds.width &&
+      region.height === bounds.height
+    )
+      return;
+    win.setShape(resizeFloatingShape(region.rects, region.bounds, bounds));
+    region.scaleFactor = scaleFactor;
+    region.width = bounds.width;
+    region.height = bounds.height;
+  } catch (error) {
+    console.warn('Küçük pencere şekli uygulanamadı.', error.message);
+  }
 }
-function restoreFloatingRegion(win) {
-  if (!floatingRegions.has(win) || pendingFloatingRegions.has(win)) return;
+function restoreFloatingRegion(win, reset = false) {
+  const region = floatingRegions.get(win);
+  if (!region) return;
+  if (reset) region.scaleFactor = null;
+  if (pendingFloatingRegions.has(win)) return;
   const timer = setTimeout(() => {
-    pendingFloatingRegions.delete(win);
     if (!win.isDestroyed()) applyFloatingRegion(win);
+    pendingFloatingRegions.delete(win);
   }, 40);
   pendingFloatingRegions.set(win, timer);
 }
-function reportFloatingState(name, win) {
+function reportFloatingState(name, win, bounds) {
   syncFloatingThrottling();
-  if (mainWindow && !mainWindow.isDestroyed() && !win.isDestroyed())
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed() && !win.isDestroyed())
     mainWindow.webContents.send('floating-window-state', {
       name,
       visible: win.isVisible() && !win.isMinimized(),
       minimized: win.isMinimized(),
+      bounds,
     });
+}
+function queueFloatingDisplayRefresh() {
+  // Hotplug and DPI changes often arrive in a burst while Windows is still
+  // moving windows. Reconcile once, without showing hidden tiles or restarting media.
+  clearTimeout(displayRefresh);
+  if (!floatingWindows.size || quitting) return;
+  displayRefresh = setTimeout(() => {
+    if (quitting) return;
+    const displays = screen.getAllDisplays();
+    if (!displays.length) return;
+    for (const [name, win] of floatingWindows) {
+      if (win.isDestroyed()) continue;
+      try {
+        const bounds = win.getBounds();
+        const previous = floatingPlacements.get(win);
+        const grip = scaledFloatingGrip(previous?.grip, previous?.bounds, bounds);
+        const actual = placeFloatingWindow(win, displays, bounds, { grip, displayId: previous?.displayId });
+        restoreFloatingRegion(win, true);
+        reportFloatingState(name, win, actual);
+      } catch (error) {
+        console.warn('Küçük pencere konumu yenilenemedi.', error.message);
+      }
+    }
+  }, 120);
 }
 function floatingWindowAction(input) {
   const { name, action } = input || {};
@@ -260,18 +342,20 @@ function floatingWindowAction(input) {
   switch (action) {
     case 'bounds':
       return floatingState(win);
-    case 'move': {
-      const requested = checkedBounds(input.bounds);
-      const grip = input.grip ? checkedShape([input.grip], requested)[0] : null;
-      const match = grip ? { ...grip, x: requested.x + grip.x, y: requested.y + grip.y } : requested;
-      const area = screen.getDisplayMatching(match).workArea;
-      win.setBounds(constrainFloatingBounds(requested, area, grip));
-      applyFloatingRegion(win);
-      return { ...floatingState(win), workArea: area };
-    }
+    case 'move':
+      return placeFloatingWindow(win, screen.getAllDisplays(), input.bounds, {
+        grip: input.grip,
+        pointer: input.pointer,
+        displayId: input.userResize === true ? floatingPlacements.get(win)?.displayId : undefined,
+      });
     case 'shape': {
       const bounds = win.getBounds(),
         rects = checkedShape(input.rects, bounds);
+      const placement = floatingPlacements.get(win);
+      if (placement && input.grip !== undefined) {
+        placement.grip = input.grip ? checkedShape([input.grip], bounds)[0] : null;
+        placement.bounds = bounds;
+      }
       floatingRegions.set(win, { bounds, rects });
       applyFloatingRegion(win);
       return true;
@@ -284,7 +368,7 @@ function floatingWindowAction(input) {
         win.showInactive();
         if (win.isMinimized()) win.restore();
         applyFloatingRegion(win);
-        restoreFloatingRegion(win);
+        restoreFloatingRegion(win, true);
       }
       syncFloatingThrottling();
       return floatingState(win);
@@ -944,11 +1028,10 @@ async function start() {
       mainWindow.webContents.send('display-removed', String(display.id));
     }
   });
-  screen.on('display-metrics-changed', () => {
-    for (const child of floatingWindows.values()) restoreFloatingRegion(child);
-  });
-  for (const event of ['display-added', 'display-removed', 'display-metrics-changed'])
+  for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
+    screen.on(event, queueFloatingDisplayRefresh);
     screen.on(event, reportPreviewCoverage);
+  }
   const gateFiles = new Set([
     'login.html',
     'login.js',
@@ -1132,12 +1215,13 @@ async function start() {
         clearTimeout(pendingFloatingRegions.get(child));
         pendingFloatingRegions.delete(child);
         floatingRegions.delete(child);
+        floatingPlacements.delete(child);
         syncFloatingThrottling();
       });
       for (const event of ['show', 'hide', 'minimize', 'restore'])
         child.on(event, () => reportFloatingState(name, child));
       for (const event of ['show', 'restore', 'resize', 'move'])
-        child.on(event, () => restoreFloatingRegion(child));
+        child.on(event, () => restoreFloatingRegion(child, event === 'show' || event === 'restore'));
       child.webContents.on('content-bounds-updated', (event) => event.preventDefault());
       if (name === 'turkcord-float-tile-00000000-0000-4000-8000-000000000016')
         sourceBoard.addToolWindow(child);

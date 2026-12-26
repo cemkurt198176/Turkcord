@@ -360,12 +360,27 @@
   background: #553a3e;
 }
 .wb-toolbar.wb-collapsed .wb-grip,
-.wb-toolbar.wb-collapsed .wb-rotate {
+.wb-toolbar.wb-collapsed .wb-rotate,
+.wb-close[hidden] {
   display: none;
+}
+.wb-close:hover,
+.wb-close:focus-visible {
+  background: #ad313c;
+}
+.wb-source-controls .wb-collapsed .wb-collapse::before {
+  content: '';
+  width: 17px;
+  height: 17px;
+  background: currentColor;
+  mask: url('icons/palette.svg') center / contain no-repeat;
 }
 .wb-toolbar[data-orientation='vertical']:not(.wb-collapsed) {
   flex-direction: column;
   width: 104px;
+}
+.wb-toolbar[data-orientation='vertical']:has(.wb-close:not([hidden])) {
+  width: 124px;
 }
 .wb-toolbar .wb-details {
   overflow: auto;

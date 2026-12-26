@@ -447,6 +447,23 @@ def run(exe, report):
         report['passed'].append('A real signed two-peer call with four live camera/screen tracks opens a native floating grid automatically when the main window minimizes.')
         with child(a, grid_name) as grid:
             grid.wait("document.querySelector('#floating-call')?.dataset.mode==='grid'")
+            def tracks():
+                return grid.js("""(() => {
+                    const body = document.querySelector('[data-visible-count]');
+                    return body && [+body.dataset.rows, +body.dataset.columns, +body.dataset.visibleCount];
+                })()""")
+            qa.eventually(lambda: tracks() == [1, 3, 3], 'Auto starts with one row of three live feeds')
+            start = native(a, grid_name, 'bounds')
+            # Grow toward the free space, since the default window opens near the bottom right.
+            north = '.float-resize-handle[data-resize-direction=n]'
+            west = '.float-resize-handle[data-resize-direction=w]'
+            pointer_drag(grid, west, -220, 0, a, grid_name)
+            qa.eventually(lambda: tracks() == [1, 4, 4], 'a wider Auto grid reveals the fourth live feed')
+            pointer_drag(grid, west, native(a, grid_name, 'bounds')['width'] - start['width'], 0, a, grid_name)
+            qa.eventually(lambda: tracks() == [1, 3, 3], 'narrowing Auto restores three columns')
+            pointer_drag(grid, north, 0, -225, a, grid_name)
+            qa.eventually(lambda: tracks() == [2, 2, 4], 'a taller Auto grid adds a second row')
+            report['passed'].append('Auto starts with three cameras or shares across and adapts to both horizontal and vertical mouse resizes.')
             click(grid, '[data-float-action=layout]')
             click(grid, '[data-layout-preset="1x1"]')
             qa.eventually(lambda: len(tiles(grid)) == 1, 'one-cell layout limits displayed feeds')

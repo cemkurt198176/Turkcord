@@ -19,22 +19,36 @@ export function checkedBounds(value) {
   return Object.fromEntries(['x', 'y', 'width', 'height'].map((key) => [key, Math.round(value[key])]));
 }
 
-export function constrainFloatingBounds(value, area, grip = null) {
+export function scaledFloatingGrip(grip, previous, next) {
+  if (!grip) return null;
+  const [original] = checkedShape([grip], previous);
+  const x = Math.min(next.width - 1, Math.round((original.x * next.width) / previous.width));
+  const y = Math.min(next.height - 1, Math.round((original.y * next.height) / previous.height));
+  return {
+    x,
+    y,
+    width: Math.min(next.width - x, Math.max(1, Math.round((original.width * next.width) / previous.width))),
+    height: Math.min(
+      next.height - y,
+      Math.max(1, Math.round((original.height * next.height) / previous.height))
+    ),
+  };
+}
+
+export function constrainFloatingBounds(value, area, grip = null, pointer = null) {
   const b = checkedBounds(value);
   const width = Math.min(area.width, Math.max(28, b.width)),
     height = Math.min(area.height, Math.max(28, b.height));
+  // When entering a smaller monitor forces a resize, keep the same part
+  // of the window under the user's pointer.
+  if (pointer && (width !== b.width || height !== b.height)) {
+    b.x = Math.round(pointer.x - ((pointer.x - b.x) * width) / b.width);
+    b.y = Math.round(pointer.y - ((pointer.y - b.y) * height) / b.height);
+  }
   if (grip) {
     // An expanded viewer may overlap a display edge. Retain a usable part of
     // its actual drag surface, even when the rest of the shaped window is offscreen.
-    const [original] = checkedShape([grip], b);
-    const x = Math.min(width - 1, Math.round((original.x * width) / b.width));
-    const y = Math.min(height - 1, Math.round((original.y * height) / b.height));
-    const anchor = {
-      x,
-      y,
-      width: Math.max(1, Math.round((original.width * width) / b.width)),
-      height: Math.max(1, Math.round((original.height * height) / b.height)),
-    };
+    const anchor = scaledFloatingGrip(grip, b, { width, height });
     const visibleWidth = Math.min(64, anchor.width, width),
       visibleHeight = Math.min(32, anchor.height, height);
     return {
@@ -56,6 +70,68 @@ export function constrainFloatingBounds(value, area, grip = null) {
     width,
     height,
   };
+}
+
+function overlap(a, b) {
+  const width = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
+  const height = Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+  return width * height;
+}
+
+function distanceSquared(point, area) {
+  const dx = Math.max(0, area.x - point.x, point.x - (area.x + area.width - 1));
+  const dy = Math.max(0, area.y - point.y, point.y - (area.y + area.height - 1));
+  return dx * dx + dy * dy;
+}
+
+// Electron reports the desktop in DIPs, including negative origins. Do not
+// multiply coordinates by the scale factor of the monitor being left.
+export function floatingPlacement(value, displays, { grip, pointer, displayId } = {}) {
+  const bounds = checkedBounds(value);
+  const local = grip ? checkedShape([grip], bounds)[0] : null;
+  const handle = local ? { ...local, x: bounds.x + local.x, y: bounds.y + local.y } : bounds;
+  const point = pointer
+    ? checkedBounds({ x: pointer.x, y: pointer.y, width: 1, height: 1 })
+    : { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
+  if (!displays.length) throw Error('Ekran bulunamadı.');
+
+  // Follow the pointer on a drag, even when most of the video is still on
+  // another monitor. During a resize, keep the same monitor while reachable.
+  let display,
+    bestArea = -1,
+    bestDistance = Infinity,
+    covered = 0;
+  for (const candidate of displays) {
+    const area = overlap(handle, candidate.bounds);
+    covered += area;
+    const score = pointer ? 0 : area;
+    const distance = distanceSquared(point, candidate.bounds);
+    if (score > bestArea || (score === bestArea && distance < bestDistance)) {
+      display = candidate;
+      bestArea = score;
+      bestDistance = distance;
+    }
+  }
+  const prior = displays.find((candidate) => candidate.id === displayId);
+  if (!pointer && prior && overlap(handle, prior.bounds)) display = prior;
+
+  // Rehome the whole window after an unplug or a stale saved placement.
+  // Normal moves can reach every physical edge, including the taskbar side.
+  if (!pointer && (!covered || (displayId != null && !prior))) {
+    return { display, bounds: constrainFloatingBounds(bounds, display.workArea) };
+  }
+  const next = constrainFloatingBounds(bounds, display.bounds, local, pointer && point);
+  // A handle spanning a seam is already reachable. Clamping it to one
+  // monitor would make the window jump when the cursor crosses that seam.
+  if (
+    covered >= handle.width * handle.height &&
+    overlap(handle, display.bounds) &&
+    next.width === bounds.width &&
+    next.height === bounds.height
+  ) {
+    return { display, bounds };
+  }
+  return { display, bounds: next };
 }
 
 export function checkedShape(input, bounds) {

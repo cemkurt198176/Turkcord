@@ -74,10 +74,10 @@ export class DesktopWhiteboard {
     if (state.started) state.layout(true);
     else state.pendingPresent = true;
   }
-  moveTools(x, y) {
+  moveTools(x, y, pointer) {
     const state = this.current;
     if (!state?.floating) return false;
-    void window.desktop.sourceBoard('move-floating-tools', state.lease, { x, y }).catch(() => {});
+    void window.desktop.sourceBoard('move-floating-tools', state.lease, { x, y, pointer }).catch(() => {});
     return true;
   }
   close() {

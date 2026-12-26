@@ -81,6 +81,12 @@ body {
   opacity: var(--bar-opacity, 1);
   transition-duration: 1s;
 }
+#floating-call[data-brush-drop][data-mode='dock'],
+#floating-call[data-brush-drop] > .float-bar {
+  outline: 2px solid #f88887;
+  outline-offset: -2px;
+  background: #593338;
+}
 .float-root .float-button[data-float-action='transparency'] {
   font-size: 17px;
   line-height: 1;
@@ -772,9 +778,20 @@ body {
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 1px;
   background: linear-gradient(180deg, #30272c, #241f23);
   border: 1px solid var(--float-line);
+}
+.float-brush-detached .float-button[data-float-action='reattach'] {
+  width: 20px;
+  height: 24px;
+}
+.float-brush-detached [data-float-action='reattach'] .float-icon {
+  width: 13px;
+  height: 13px;
+}
+.float-brush-detached [data-float-action='reattach']:hover {
+  background: #ad313c;
 }
 .float-bar[data-toolbar-density='tiny']:is([data-board='true'], [data-brush='true']) > .float-button {
   width: min(16px, 24%);

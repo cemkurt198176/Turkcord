@@ -1,5 +1,8 @@
 export const MAX_DIMENSION = 8;
 const MAX_AUTO_TILES = 16;
+const AUTO_TILE_WIDTH = 192;
+const AUTO_TILE_HEIGHT = 108;
+const AUTO_RESIZE_MARGIN = 12;
 const round = (value) => Math.round(value);
 const clamp = (value, lo, hi) => Math.min(Math.max(value, lo), hi);
 const integer = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
@@ -61,21 +64,35 @@ export function occupiedBounds(bounds, header, pattern) {
   return visible;
 }
 
-export function autoPattern(width, height, count) {
+// Add a row or column as soon as its videos fit. Allow a little slack before
+// removing it so a small pointer wobble or DPI rounding won't shuffle feeds.
+function fitTracks(size, minimum, previous) {
+  const fit = clamp(Math.floor(size / minimum), 1, MAX_DIMENSION);
+  return previous === fit + 1 && size >= previous * minimum - AUTO_RESIZE_MARGIN ? previous : fit;
+}
+
+export function autoPattern(width, height, count, previous = null) {
   const available = Math.max(1, Math.min(MAX_AUTO_TILES, Math.trunc(count) || 1));
-  const maxColumns = clamp(Math.floor(width / 148), 1, MAX_DIMENSION);
-  const maxRows = clamp(Math.floor(height / 100), 1, MAX_DIMENSION);
-  const capacity = Math.min(available, maxColumns * maxRows);
+  const maxColumns = fitTracks(width, AUTO_TILE_WIDTH, previous?.columns);
+  const maxRows = fitTracks(height, AUTO_TILE_HEIGHT, previous?.rows);
   let best = null,
+    visible = 0,
     score = -Infinity;
-  for (let columns = 1; columns <= Math.min(maxColumns, capacity); columns++) {
-    const rows = Math.ceil(capacity / columns);
-    if (rows > maxRows) continue;
+  for (let columns = 1; columns <= Math.min(maxColumns, available); columns++) {
+    // The automatic layout uses whole rectangles. Limit their actual slot
+    // count so rounding up the last row cannot exceed the live video budget.
+    const rows = Math.min(maxRows, Math.ceil(available / columns), Math.floor(MAX_AUTO_TILES / columns));
+    const capacity = Math.min(available, columns * rows);
+    if (capacity < visible) continue;
     const tileWidth = width / columns,
       tileHeight = height / rows;
     const pixels = Math.min(tileWidth, (tileHeight * 16) / 9) * Math.min(tileHeight, (tileWidth * 9) / 16);
-    const value = pixels * (capacity / (columns * rows));
-    if (value > score) {
+    // At equal feed counts, prefer the existing arrangement until another
+    // improves the usable video area by more than two percent.
+    const sameShape = previous?.columns === columns && previous.rows === rows;
+    const value = pixels * (capacity / (columns * rows)) * (sameShape ? 1.02 : 1);
+    if (capacity > visible || value > score) {
+      visible = capacity;
       score = value;
       best = { columns, rows };
     }
@@ -308,8 +325,11 @@ export function resizeFloatingBounds(bounds, direction, dx, dy, minimum) {
     east = direction.includes('e');
   const north = direction.includes('n'),
     south = direction.includes('s');
-  const maxWidth = bounds.workArea?.width || Infinity,
-    maxHeight = bounds.workArea?.height || Infinity;
+  // An intentional resize can use the strip reserved by a taskbar or dock.
+  // Geometry is already in desktop logical pixels, even on a scaled display.
+  const area = bounds.displayBounds || bounds.workArea;
+  const maxWidth = area?.width || Infinity,
+    maxHeight = area?.height || Infinity;
   const width =
     west || east
       ? clamp(bounds.width + (west ? -dx : dx), Math.min(bounds.width, minimum.width, maxWidth), maxWidth)

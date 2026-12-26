@@ -15,6 +15,9 @@ v1.01 ve sonrasında Turkcord açıldığında güncellemeleri denetler. **Daha 
 - **Sunucuya Davet Et** ekranında arkadaşınızı adıyla arayın. Zaten erişimi olan veya davet bekleyen arkadaşlar listede görünmez. Davet özel mesajla gider. Gönderim başarısız olursa mesajı yeniden gönderebilir veya bağlantıyı kopyalayabilirsiniz.
 - Ses kanalında veya kayan pencerede **Yayını izle** düğmesine basın. İzlemeyi durdurmak için yayına sağ tıklayıp **Yayını izlemeyi bırak** seçeneğini kullanın. Bu seçim yalnızca sizi etkiler.
 - **Kullanıcı Ayarları → Ses ve Görüntü → Kayan pencere kısayolu** seçeneğini açın. Görüşme sırasında F8 ile kendi pencerenizi açıp kapatabilirsiniz. Tuşu değiştirmek için F8 düğmesine basıp yeni kısayolu girin.
+- **Izgara Düzeni → Otomatik** ilk açılışta yan yana en fazla üç görüntü gösterir. Pencereyi kenarından veya köşesinden büyüttükçe yeni görüntülere yer açılır. Küçülttüğünüzde daha az görüntü gösterilir. Sabit ve özel düzenler şeklini korur.
+- Kayan pencereyi, ayrı görüntüleri ve fırçaları monitörler arasında sürükleyebilirsiniz. Pencereyi taşıyamıyor veya boyutunu değiştiremiyorsanız üst çubuktaki kilidi kontrol edin.
+- Palet simgesini üst çubuktan sürükleyip ayırın. Açık fırçaları taşıyıp küçültürseniz simge bıraktığınız yerde kalır. Simgeyi normal veya küçültülmüş çubuğa sürükleyin ya da fırça penceresindeki **×** düğmesine basın. Simge çubuğa döner ve çizimleriniz korunur.
 - Ekranınızı paylaşırken kayan pencereyi kapatırsanız o ekranın beyaz tahtası herkes için kapanır. Çizime devam etmek için pencereyi küçültün. Her iki durumda da yayın devam eder.
 - **Kullanıcı Ayarları → Bildirimler → Düğme sesleri** bölümünde tıklama sesini dinleyebilir ve düzeyini ayarlayabilirsiniz. Varsayılan düzey %18'dir. Sesi tamamen kapatmak için %0'ı seçin.
 
@@ -31,6 +34,9 @@ The [Releases page](https://github.com/cemkurt198176/Turkcord/releases) lists th
 - Select **Yayını izle** to watch a stream. Right-click it and select **Yayını izlemeyi bırak** to stop its video and audio in all your views. Each new broadcast needs a fresh click. Both sides need v1.04 or later for on-demand delivery.
 - In **Ses ve Görüntü**, enable **Kayan pencere kısayolu** and choose a function key or a combination with Ctrl or Alt. The shortcut works during calls while Turkcord is minimized. Closing the main floating window ends any whiteboard you are hosting.
 - Right-click a camera or share in the floating viewer to hide it locally. Right-click a free part of the viewer and choose **Geri getir** for the feed to restore.
+- **Izgara Düzeni → Otomatik** starts with up to three feeds in one row. Drag an edge or corner to fit more or fewer feeds. Auto allows about 192 × 108 logical pixels per video and shows up to 16. Your last size is saved. Fixed and custom layouts keep their selected cells when resized.
+- Move the viewer, detached videos and palette between monitors by dragging their handles. If the viewer will not move or resize, check its position lock. If you unplug a monitor, Turkcord brings the controls back to a connected display.
+- Drag the palette icon off the toolbar to use it separately. Moving the open palette and folding it leaves the icon at that spot. Drag it onto the highlighted toolbar, even when collapsed, or click **×** on the palette to return it without ending the board.
 - Open **Izgara Düzeni** and select or drag over cells in the 8 × 8 editor. Disconnected cells are allowed. **Çubuk saydamlığı** controls the idle bar in either layout. It defaults to 0%. After 4.5 seconds away from the bar, it fades for one second. Hover over the same position to reveal it at 100%.
 - While sharing, open **Beyaz Tahtayı Aç**. Right-click the brush or press Shift+F10 for presets. Select the text tool and click the canvas to type. Enter or clicking outside commits, Shift+Enter adds a line, and Escape cancels.
 
@@ -118,7 +124,7 @@ If a display disappears during capture, select the desired display again. The lo
 
 ## Publish a release
 
-The same repository holds the source and the Windows release. For each release, update `package.json` and `package-lock.json` together, add a dated entry to [CHANGELOG.md](CHANGELOG.md), run the tests, build and check the ZIP, then commit the reviewed changes. Package version `1.0.4` appears as **Turkcord v1.04** on GitHub.
+The same repository holds the source and the Windows release. For each release, update `package.json` and `package-lock.json` together, add a dated entry to [CHANGELOG.md](CHANGELOG.md), run the tests, build and check the ZIP, then commit the reviewed changes. Package version `1.0.5` appears as **Turkcord v1.05** on GitHub.
 
 The maintainer runs these commands from a clean `main` branch on the signing computer. The first validates and signs locally. The second pushes the commit and annotated tag, uploads the Windows ZIP and signed `update.json` to a draft, then publishes it after GitHub confirms the file sizes and checksums.
 

@@ -28,7 +28,7 @@ window.desktop?.onSourceBoardInk?.((lease, on) => {
 let localTrack = null,
   brushDockVisible = false,
   sourceExpanded = false;
-export const sourceBrushesExpanded = () => sourceExpanded;
+export const sourceBrushesExpanded = () => sourceExpanded && !desktopBoard.needsWindow();
 export function setBrushDockVisible(visible) {
   if (brushDockVisible === visible) return;
   brushDockVisible = visible;
@@ -446,10 +446,19 @@ class WhiteboardOverlay {
       this.details.append(copy);
     }
     const collapse = button(this.doc, 'Çizim araçlarını gizle', 'icon:collapse', () => {
+      // Capture the bar before folding hides the native tools window. Only a
+      // manually moved palette should leave a floating icon in its place.
+      let foldedAt;
+      if (item.sourceSurface && this.brushesExpanded && this.sourceMoved && brushDockVisible) {
+        const win = this.toolbar.ownerDocument.defaultView,
+          rect = this.toolbar.getBoundingClientRect();
+        foldedAt = { x: win.screenX + rect.left, y: win.screenY + rect.top };
+      }
       this.hidePresets();
       this.placement.folded = !this.toolbar.classList.contains('wb-collapsed');
       this.setCollapsed(this.placement.folded);
       this.placement.save();
+      if (foldedAt) window.dispatchEvent(new CustomEvent('whiteboard-brush-fold', { detail: foldedAt }));
       if (this.item.sourceSurface && !this.placement.folded) desktopBoard.presentTools();
     });
     collapse.classList.add('wb-collapse');
@@ -464,6 +473,19 @@ class WhiteboardOverlay {
     rotate.classList.add('wb-rotate');
     const handles = node(this.doc, 'div', 'wb-handles');
     handles.append(grip, rotate, collapse);
+    if (item.sourceSurface) {
+      this.closeButton = button(this.doc, 'Fırçaları kapat ve üst çubuğa döndür', 'icon:close', () => {
+        if (!brushDockVisible || !this.brushesExpanded) return;
+        this.hidePresets();
+        this.placement.folded = true;
+        this.setCollapsed(true);
+        this.placement.save();
+        window.dispatchEvent(new Event('whiteboard-brush-close'));
+      });
+      this.closeButton.classList.add('wb-close');
+      this.closeButton.hidden = true;
+      handles.append(this.closeButton);
+    }
     this.toolbar.append(handles, this.details);
     this.overlay.append(this.canvas, this.eraserCursor, this.status);
     container.append(this.overlay);
@@ -487,7 +509,11 @@ class WhiteboardOverlay {
     );
     if (item.sourceSurface) {
       this.placement.folded = !sourceExpanded;
-      this.placement.moveOnDesktop = (x, y) => desktopBoard.moveTools(x, y);
+      this.placement.moveOnDesktop = (x, y, pointer) => desktopBoard.moveTools(x, y, pointer);
+      this.placement.onDesktopDrag = (pointer) => {
+        if (this.brushesExpanded) this.sourceMoved = true;
+        else if (pointer) window.dispatchEvent(new CustomEvent('whiteboard-brush-drop', { detail: pointer }));
+      };
     }
     this.placement.onLayout = () => {
       this.positionPresets();
@@ -838,18 +864,22 @@ class WhiteboardOverlay {
     this.setCollapsed(this.placement.folded);
   }
   updateDockVisibility() {
+    if (this.closeButton) this.closeButton.hidden = !brushDockVisible || !this.brushesExpanded;
     this.toolbar.hidden =
       this.sourcePreview ||
       (Boolean(this.item.sourceSurface ? brushDockVisible : this.viewerDock) && !this.brushesExpanded);
     this.item.onControlsLayout?.();
   }
   setCollapsed(collapsed) {
+    if (this.item.sourceSurface && !collapsed && !this.brushesExpanded) this.sourceMoved = false;
     this.toolbar.classList.toggle('wb-collapsed', collapsed);
     const style = brushes[this.presets[this.tool]];
-    setWhiteboardIcon(
-      this.collapseButton,
-      collapsed ? (style ? 'icon:' + style.icon : marks[this.tool]) : 'icon:collapse'
-    );
+    if (collapsed && this.item.sourceSurface) this.collapseButton.replaceChildren();
+    else
+      setWhiteboardIcon(
+        this.collapseButton,
+        collapsed ? (style ? 'icon:' + style.icon : marks[this.tool]) : 'icon:collapse'
+      );
     const label = collapsed ? 'Araç çubuğunu genişlet' : 'Araç çubuğunu küçült';
     this.collapseButton.title = label;
     this.collapseButton.setAttribute('aria-label', label);

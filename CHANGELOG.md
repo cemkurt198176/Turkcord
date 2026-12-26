@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.05 — 2026-12-26
+
+- Drag the floating viewer, detached feeds and drawing tools between monitors and to the top or bottom edge. Turkcord follows the pointer across displays with different scaling and brings controls back into reach when a display disconnects.
+- Start **Otomatik** with up to three feeds across. Resize the window to show more or fewer feeds. A small margin keeps the grid steady near each size change. Fixed and custom layouts keep their selected cells.
+- Drag the palette icon off the bar or fold a moved palette to leave its icon nearby. Drop it back on the highlighted bar, including the collapsed bar, or use **×** on the palette. Closing the palette keeps the shared board active. Closing the main viewer still ends your board.
+- Pause hidden video elements when the grid gets smaller and avoid redundant window updates during a drag.
+
 ## v1.04 — 2026-12-26
 
 - Choose **Yayını izle** in a voice channel, call or floating window to start a shared screen and its audio. Right-click the stream and select **Yayını izlemeyi bırak** to stop watching. Your microphone, camera and call stay connected. Update both ends to use on-demand delivery.

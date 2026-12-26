@@ -203,7 +203,7 @@ async function run() {
     configureWhiteboardTransport({peers:()=>['fixture-peer'],send:()=>{}});setWhiteboardCall('fixture-call');
     const key='fixture-peer:screen';receiveWhiteboardAnnouncement(key,{serial:1,revision:0,epoch:crypto.randomUUID()});
     const {createFloatingViewer}=await import('./floating-viewer.js');const {syncFeed}=await import('./call-view.js');
-    window.fixtureSources=[{key,self:false,lane:'screen',name:'Test screen',stream}];
+    window.fixtureSources=[{key,self:false,lane:'screen',name:'Test screen',watching:true,stream}];
     window.fixtureViewer=createFloatingViewer({sources:()=>fixtureSources,syncFeed,
       isActive:()=>true,onReturn:()=>window.desktop.windowAction('restore')});fixtureViewer.update();
   })()`
@@ -537,6 +537,73 @@ async function run() {
       check('a stationary long click on the expanded palette folds it', !visible(tools));
       if (visible(tools)) await click(tools, '.wb-collapse');
       await until(() => !visible(tools), 'fold native brushes while the source is covered');
+      await until(
+        async () => visible(pill()) && (await center(pill(), action('brushes'))),
+        'a moved palette folds to a standalone button'
+      );
+      check(
+        'the moved palette folds in place and has a single launcher',
+        Math.abs(pill().getBounds().x - after.x) < 6 &&
+          Math.abs(pill().getBounds().y - after.y) < 6 &&
+          !(await center(grid(), action('brushes')))
+      );
+      await click(pill(), action('brushes'));
+      await until(
+        async () => !visible(pill()) && visible(tools) && (await center(tools, '.wb-close')),
+        'the detached icon reopens the palette without a duplicate button'
+      );
+      await click(tools, '.wb-collapse');
+      await until(() => visible(pill()) && !visible(tools), 'fold onto the same detached button');
+      const start = await center(pill(), action('brushes'));
+      const drop = await center(grid(), '.float-window-grip');
+      const bar = grid().getBounds();
+      const target = { x: bar.x + drop.x, y: bar.y + drop.y };
+      await mouse(pill(), 'mousePressed', start);
+      await sendAtScreen(pill(), 'mouseMoved', target);
+      await until(
+        () => dom(grid(), "!!document.querySelector('[data-brush-drop]')"),
+        'the receiving bar highlights under the cursor'
+      );
+      await sendAtScreen(pill(), 'mouseReleased', target);
+      await until(
+        async () => !pill() && (await center(grid(), action('brushes'))),
+        'a folded palette dropped on the bar reattaches'
+      );
+      check('the brush icon docks without stopping the board', sourceBoard.ready);
+      await click(grid(), action('collapse'));
+      await until(
+        () => dom(grid(), "!!document.querySelector('.float-dock-grip')"),
+        'collapse the receiving bar'
+      );
+      const dock = grid().getBounds(),
+        grip = await center(grid(), '.float-dock-grip');
+      const railIcon = await center(grid(), '.float-dock-controls ' + action('brushes'));
+      await mouse(grid(), 'mousePressed', railIcon);
+      const away = { x: dock.x - 100, y: dock.y - 85 };
+      await sendAtScreen(grid(), 'mouseMoved', away);
+      await until(
+        async () => visible(pill()) && (await center(pill(), action('brushes'))),
+        'drag the icon off the collapsed bar'
+      );
+      await sendAtScreen(pill(), 'mouseReleased', away);
+      await until(
+        async () => !(await center(grid(), '.float-dock-controls ' + action('brushes'))),
+        'the collapsed bar releases its launcher'
+      );
+      const back = { x: dock.x + grip.x, y: dock.y + grip.y };
+      await mouse(pill(), 'mousePressed', await center(pill(), action('brushes')));
+      await sendAtScreen(pill(), 'mouseMoved', back);
+      await sendAtScreen(pill(), 'mouseReleased', back);
+      await until(
+        async () => !pill() && (await center(grid(), '.float-dock-controls ' + action('brushes'))),
+        'drop the icon back on the collapsed bar'
+      );
+      check('the collapsed bar accepts the same brush icon', sourceBoard.ready);
+      await click(grid(), action('expand'));
+      await until(
+        async () => await center(grid(), '.float-bar ' + action('brushes')),
+        'restore the expanded bar'
+      );
       await ownerHandoff();
       // After a native toolbar folds away a follow-up click may be routed to
       // the underlying call window instead of the popup that just disappeared.
@@ -573,6 +640,7 @@ async function run() {
         );
         tools.destroy();
         await until(() => !sourceBoard.ready && ink.isDestroyed(), 'test closes the native controls');
+        await dom(host, 'fixtureViewer.update()');
         await click(grid(), action('brushes'));
         await until(
           () => sourceBoard.ready && visible(sourceBoard.windows.get('turkcord-board-switch')),
@@ -594,23 +662,17 @@ async function run() {
         );
         await click(grid(), action('close'));
         await until(() => !grid(), 'explicitly close the launcher');
-        await click(tools, '.wb-collapse');
         await until(
-          async () => visible(tools) && (await center(tools, '.wb-collapsed .wb-collapse')),
-          'compact native fallback when no grid is available'
+          () => !sourceBoard.ready && !visible(ink) && !visible(tools),
+          'closing the main floating window ends the shared board'
         );
-        await click(tools, '.wb-collapse');
-        check(
-          'palette can reopen from its own folded button when the shared app is covered and the grid was closed',
-          visible(tools) &&
-            (await dom(tools, "!!document.querySelector('.wb-toolbar:not(.wb-collapsed):not([hidden])')"))
-        );
+        check('closing the grid also removes detached drawing controls', !pill());
       }
     }
   } finally {
     cover.destroy();
   }
-  await until(() => visible(ink), 'uncovering the source restores the ink layer');
+  check('uncovering the source after closing the grid cannot revive old ink', !visible(ink));
   await dom(host, "import('./whiteboard.js').then(b=>b.setWhiteboardScreen(null))");
   sharedApp.destroy();
   await dom(host, 'fixtureViewer.close()');
