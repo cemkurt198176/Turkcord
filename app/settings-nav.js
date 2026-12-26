@@ -34,7 +34,7 @@ export const settingsGroups = [
     ],
   ],
   [
-    'Deneyimler',
+    'Uygulama',
     [
       [
         'media',
@@ -46,6 +46,7 @@ export const settingsGroups = [
             'Ses',
             'Mikrofon Hoparlör Mikrofon Testi Ses İzolasyonu Bas-Konuş Gürültü Bastırma Giriş Profili',
           ],
+          ['floating-shortcut', 'Kayan pencere kısayolu', 'Tuş atama F8 arka plan görüşme aç kapat'],
           ['camera', 'Kamera', 'Kamera Önizlemesi'],
           ['streaming', 'Yayın', 'Ekran Paylaşma Çözünürlük'],
           ['sounds', 'Sesler'],
@@ -79,7 +80,7 @@ export const settingsGroups = [
 settingsGroups[1][1].splice(3, 0, [
   'system',
   'Sistem',
-  'access',
+  'monitor',
   [
     ['general', 'Genel'],
     ['binds', 'Özel Tuş Atamaları'],
@@ -92,7 +93,7 @@ settingsGroups[1][1].push(
   [
     'games',
     'Kayıtlı Oyunlar',
-    'gem',
+    'game',
     [
       ['registered', 'Güncel Oyun'],
       ['game-list', 'Eklenmiş Oyunlar'],
@@ -111,7 +112,7 @@ settingsGroups[1][1].push(
   [
     'overlay',
     'Oyun Arayüzü',
-    'palette',
+    'layers',
     [
       ['overlay-main', 'Genel Görünüm'],
       ['widgets', "Widget'lar"],
@@ -119,7 +120,7 @@ settingsGroups[1][1].push(
       ['overlay-notices', 'Bildirimler'],
     ],
   ],
-  ['developer', 'Geliştirici', 'access', [['dev-mode', 'Geliştirici modu']]]
+  ['developer', 'Geliştirici', 'code', [['dev-mode', 'Geliştirici modu']]]
 );
 for (const [, items] of settingsGroups)
   for (const entry of items) {
@@ -166,4 +167,18 @@ export function searchSettings(query) {
       })
       .map(([id, title]) => ({ page, id, label, title }))
   );
+}
+
+// Keep native keyboard and picker behavior when the system locale differs.
+export function settingsFilePicker(input) {
+  const field = document.createElement('span'),
+    name = document.createElement('span');
+  field.className = 'st-file-picker';
+  name.setAttribute('aria-hidden', 'true');
+  name.textContent = 'Dosya seçilmedi';
+  input.addEventListener('change', () => {
+    name.textContent = input.files[0]?.name || 'Dosya seçilmedi';
+  });
+  field.append(input, name);
+  return field;
 }

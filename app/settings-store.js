@@ -26,6 +26,7 @@ export const defaults = Object.freeze({
   taskbarFlash: true,
   messageSound: true,
   ringSound: true,
+  buttonSoundVolume: 18,
   unreadBadge: true,
   sendButton: true,
   embeds: true,
@@ -41,16 +42,24 @@ export const defaults = Object.freeze({
   overlayNotifications: true,
 });
 
+function normalizePreferences(values) {
+  const volume = values.buttonSoundVolume;
+  values.buttonSoundVolume = Number.isFinite(volume)
+    ? Math.max(0, Math.min(100, Math.round(volume)))
+    : defaults.buttonSoundVolume;
+  return values;
+}
+
 export function getPreferences(storage = localStorage) {
   let stored = {};
   try {
     stored = JSON.parse(storage.getItem(STORAGE_KEY) || '{}') || {};
   } catch {}
-  return { ...defaults, ...stored };
+  return normalizePreferences({ ...defaults, ...stored });
 }
 
 export function savePreferences(patch, storage = localStorage) {
-  const values = { ...getPreferences(storage), ...patch };
+  const values = normalizePreferences({ ...getPreferences(storage), ...patch });
   if (patch.friendEveryone === true) {
     values.friendMutual = true;
     values.friendServer = true;
@@ -101,6 +110,19 @@ export function applyPreferences(prefs = getPreferences()) {
     root.style.setProperty('--message-group-gap', Math.max(0, Math.min(24, prefs.messageGroupGap)) + 'px');
   else root.style.removeProperty('--message-group-gap');
   root.style.zoom = prefs.zoom / 100;
+}
+
+// Detached tools use their own document, but the motion setting belongs to
+// the active profile. Keep the two in sync only while the child is alive.
+export function followWindowMotion(doc) {
+  const root = document.documentElement;
+  const apply = () => {
+    doc.documentElement.dataset.reducedMotion = root.dataset.reducedMotion || 'false';
+  };
+  apply();
+  const observer = new MutationObserver(apply);
+  observer.observe(root, { attributes: true, attributeFilter: ['data-reduced-motion'] });
+  doc.defaultView.addEventListener('pagehide', () => observer.disconnect(), { once: true });
 }
 
 export function incomingRoute(

@@ -1,5 +1,6 @@
 import { modal, el, textButton } from './ui.js';
 import { peerState, runPeer } from './embedded-peers.js';
+import { incomingInvitations } from './invite-roster.mjs';
 export async function showPeerSettings() {
   const m = modal('Eş ağı ve kimlik'),
     box = m.body;
@@ -240,18 +241,5 @@ export async function copyFriendCode(withAddress = false) {
   await navigator.clipboard.writeText(code);
 }
 export function invitations(previous = false) {
-  const s = peerState();
-  return [
-    ...new Map(
-      (s?.rooms || [])
-        .filter(
-          (r) =>
-            r.owner !== s.id &&
-            !r.accepted &&
-            r.members.some(([id]) => id === s.id) &&
-            previous === (r.choice === 'declined' || r.choice === 'left')
-        )
-        .map((r) => [r.id, r])
-    ).values(),
-  ];
+  return incomingInvitations(peerState(), previous);
 }

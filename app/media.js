@@ -12,7 +12,8 @@ import {
 } from './media-engine.js';
 import { mediaEvents, soundKey } from './media-events.js';
 import { listServers } from './state.js';
-import { keyChord, chordLabel } from './desktop-shortcuts.mjs';
+import { getPreferences } from './settings-store.js';
+import { keyChord, chordLabel, floatingShortcutConflict } from './desktop-shortcuts.mjs';
 
 const sectionTitles = {
   voice: 'Ses',
@@ -171,7 +172,7 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     renderSettings.push(render);
     return field;
   }
-  function toggle(parent, label, key, changed) {
+  function toggle(parent, label, key, changed, validate) {
     const row = element('label', 'mv-toggle');
     const input = element('input');
     input.type = 'checkbox';
@@ -180,6 +181,7 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
       input.checked = prefs[key];
     };
     input.onchange = () => {
+      if (validate && !validate(input.checked)) return render();
       save(key, input.checked);
       changed?.();
     };
@@ -213,6 +215,7 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
   range(controls, 'Hoparlör Ses Seviyesi', 'outputVolume', 0, 200);
   const test = element('div', 'mv-test'),
     micButton = button('Mikrofon Testi', 'mv-primary');
+  micButton.dataset.noButtonSound = '';
   const meter = element('div', 'mv-meter'),
     fill = element('div');
   meter.setAttribute('role', 'meter');
@@ -389,47 +392,110 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
   toggle(processing, 'Gürültü Bastırma', 'noiseSuppression');
   toggle(processing, 'Yankı Engelleme', 'echoCancellation');
   toggle(processing, 'Otomatik Kazanç Kontrolü', 'autoGainControl');
-  toggle(voice, 'Bas-Konuş', 'pushToTalk');
-  const binding = element('div', 'mv-bind');
-  voice.append(binding);
-  const keyButton = button('');
-  binding.append(element('span', '', 'Kısayol'), keyButton);
-  let keyPending = false,
-    modifierCandidate = '';
-  keyButton.onclick = () => {
-    keyPending = true;
-    modifierCandidate = '';
-    keyButton.textContent = 'Bir tuşa bas…';
-  };
-  keyButton.onblur = () => {
-    keyPending = false;
-    keyButton.textContent = chordLabel(prefs.shortcut);
-  };
-  keyButton.onkeydown = (event) => {
-    if (!keyPending) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.code === 'Escape') {
-      keyPending = false;
-      keyButton.textContent = chordLabel(prefs.shortcut);
-      return;
+  function shortcutRow(label, key, enabled, buttonLabel, help) {
+    const floating = key === 'floatingShortcut';
+    const panel = element('div', 'mv-shortcut');
+    if (floating) {
+      // Link directly to the control without separating it from push-to-talk.
+      panel.dataset.mediaSection = 'floating-shortcut';
+      sections['floating-shortcut'] = panel;
     }
-    const chord = keyChord(event);
-    if (!chord) return;
-    if (['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) {
-      modifierCandidate = chord;
-      return;
+    const setting = toggle(panel, label, enabled, null, (checked) => {
+      message.textContent = checked ? conflict(prefs[key]) : '';
+      return !message.textContent;
+    });
+    const input = setting.querySelector('input');
+    input.dataset.mediaKey = enabled;
+    const binding = element('div', 'mv-bind'),
+      caption = element('span', '', 'Kısayol'),
+      capture = button('', 'mv-record'),
+      assigned = element('span'),
+      hint = element('p', 'mv-subtext', help),
+      message = element('div', 'mv-status');
+    capture.dataset.mediaKey = key;
+    capture.setAttribute('aria-label', buttonLabel);
+    hint.id = 'mv-help-' + key;
+    assigned.hidden = true;
+    assigned.id = 'mv-assigned-' + key;
+    message.id = 'mv-status-' + key;
+    message.setAttribute('role', 'status');
+    for (const control of [input, capture]) {
+      const description = [assigned.id, help && hint.id, message.id].filter(Boolean);
+      control.setAttribute('aria-describedby', description.join(' '));
     }
-    keyPending = false;
-    save('shortcut', chord);
-  };
-  keyButton.onkeyup = (event) => {
-    if (!keyPending || !modifierCandidate || event.code !== modifierCandidate.split('+').at(-1)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    keyPending = false;
-    save('shortcut', modifierCandidate);
-  };
+    binding.append(caption, capture, assigned);
+    if (help) panel.append(hint);
+    panel.append(binding, message);
+    voice.append(panel);
+    let pending = false,
+      modifier = '';
+    function conflict(chord) {
+      if (floating) return floatingShortcutConflict(chord, prefs, getPreferences());
+      return prefs.floatingShortcutEnabled && prefs.floatingShortcut === chord
+        ? 'Bu tuş kayan pencereye atanmış. Başka bir tuş seç.'
+        : '';
+    }
+    function render() {
+      // A conflicting saved key must be editable before the switch can be enabled.
+      binding.hidden = !floating && !prefs[enabled] && !conflict(prefs[key]);
+      capture.dataset.recording = String(pending);
+      capture.setAttribute('aria-pressed', String(pending));
+      capture.textContent = pending ? 'Bir tuşa bas…' : chordLabel(prefs[key]);
+      assigned.textContent = 'Atanan tuş ' + chordLabel(prefs[key]);
+      caption.textContent = pending ? 'Tuş bekleniyor' : 'Kısayol';
+      capture.title = pending ? 'Esc ile vazgeç' : buttonLabel;
+    }
+    function end(chord) {
+      pending = false;
+      modifier = '';
+      message.textContent = chord === undefined ? '' : conflict(chord);
+      if (chord && !message.textContent) {
+        save(key, chord);
+        message.textContent = chordLabel(chord) + ' kaydedildi.';
+      } else render();
+    }
+    capture.onclick = () => {
+      if (pending) return end();
+      capture.focus();
+      pending = true;
+      message.textContent = floating
+        ? 'F1–F12 veya Ctrl ya da Alt ile bir harf, rakam ya da işlev tuşu seç. Esc ile vazgeç.'
+        : 'Bir tuşa veya tuş birleşimine bas. Esc ile vazgeç.';
+      render();
+    };
+    capture.onblur = () => {
+      if (pending) end();
+    };
+    capture.onkeydown = (event) => {
+      if (!pending || event.key === 'Tab') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat || event.isComposing) return;
+      if (event.key === 'Escape') return end();
+      const chord = keyChord(event);
+      if (['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) {
+        if (!floating) modifier = chord;
+        return;
+      }
+      if (chord || floating) end(chord);
+    };
+    capture.onkeyup = (event) => {
+      if (!pending || !modifier || event.code !== modifier.split('+').at(-1)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      end(modifier);
+    };
+    renderSettings.push(render);
+    render();
+  }
+  shortcutRow('Bas-Konuş', 'shortcut', 'pushToTalk', 'Bas-Konuş kısayolunu değiştir');
+  shortcutRow(
+    'Kayan pencere kısayolu',
+    'floatingShortcut',
+    'floatingShortcutEnabled',
+    'Kayan pencere kısayolunu değiştir',
+    'Arama sırasında bu kısayol yalnızca senin kayan pencereni açıp kapatır. Turkcord arka plandayken de çalışır. Ekranını paylaşıyorsan pencereyi kapatınca çizimin sona erer.'
+  );
   const more = element('div', 'mv-more');
   const caption = element('div');
   const moreTitle = element('strong');
@@ -453,8 +519,6 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
   extra.append(sensitivityMessage);
   function renderConditions() {
     processing.hidden = prefs.profile !== 'custom';
-    binding.hidden = !prefs.pushToTalk;
-    if (!keyPending) keyButton.textContent = chordLabel(prefs.shortcut);
     extra.hidden = !prefs.advancedVoice;
     expand.setAttribute('aria-expanded', String(!extra.hidden));
     moreTitle.textContent = 'Gelişmiş Ses Ayarlarını ' + (extra.hidden ? 'göster' : 'gizle');
@@ -598,6 +662,7 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
   const sounds = makeSection('sounds');
   function soundButton(parent, label, id, info) {
     const control = button(label);
+    control.dataset.noButtonSound = '';
     control.onclick = async () => {
       info.textContent = '';
       try {
@@ -639,6 +704,7 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
   const soundField = element('label', 'mv-field'),
     soundWrapper = element('span', 'mv-select'),
     soundSelect = element('select');
+  soundSelect.dataset.noButtonSound = '';
   serverWrapper.append(serverSelect);
   soundWrapper.append(soundSelect);
   serverField.append(element('span', '', 'Bir Sunucu seç'), serverWrapper);
@@ -768,6 +834,7 @@ export function mountMediaSettings(container, { section = 'voice', onSectionChan
     stopTest();
     Object.values(previewControls).forEach((p) => p.reset());
     prefs = updateMediaPreferences(defaultMediaPreferences);
+    for (const label of root.querySelectorAll('.mv-shortcut .mv-status')) label.textContent = '';
     renderSettings.forEach((fn) => fn());
     confirmation.hidden = true;
     reset.focus();

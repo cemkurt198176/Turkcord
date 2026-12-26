@@ -6,6 +6,7 @@ const {
   BrowserWindow,
   desktopCapturer,
   dialog,
+  globalShortcut,
   ipcMain,
   protocol,
   session,
@@ -148,7 +149,38 @@ const {
   checkedShape,
   resizeFloatingShape,
 } = require('./app/floating-native-contract.mjs');
+const { floatingAccelerator } = require('./app/desktop-shortcuts.mjs');
+let registeredToggle = '';
+function clearFloatingShortcut() {
+  if (registeredToggle) globalShortcut.unregister(registeredToggle);
+  registeredToggle = '';
+}
+function setFloatingShortcut(chord) {
+  const accelerator = callRendering && !quitting && floatingAccelerator(chord);
+  if (accelerator && accelerator === registeredToggle) return true;
+  clearFloatingShortcut();
+  if (!accelerator) return false;
+  const epoch = sessionEpoch;
+  try {
+    const success = globalShortcut.register(accelerator, () => {
+      if (
+        epoch !== sessionEpoch ||
+        !callRendering ||
+        registeredToggle !== accelerator ||
+        !mainWindow ||
+        mainWindow.isDestroyed()
+      )
+        return;
+      mainWindow.webContents.send('floating-shortcut-pressed', chord);
+    });
+    if (success) registeredToggle = accelerator;
+    return success;
+  } catch {
+    return false;
+  }
+}
 let visibilityRevision = 0,
+  minimizeRevision = 0,
   visibilityTimer,
   callRendering = false;
 function windowVisibility() {
@@ -160,6 +192,7 @@ function windowVisibility() {
   );
   return {
     revision: visibilityRevision,
+    minimizeRevision,
     visible: Boolean(available && mainWindow.isVisible() && !mainWindow.isMinimized()),
     focused: Boolean(available && mainWindow.isFocused()),
     auxiliaryFocused,
@@ -315,6 +348,7 @@ function installTray() {
 
 app.on('before-quit', () => {
   quitting = true;
+  clearFloatingShortcut();
 });
 function navigationReplaced(error) {
   return (
@@ -437,6 +471,7 @@ function stopNetwork() {
 app.on('before-quit', stopNetwork);
 let protectCapture = false;
 function loadSession() {
+  clearFloatingShortcut();
   sourceBoard?.reset();
   capturedSources.clear();
   trackDisplayCoverage = false;
@@ -551,6 +586,8 @@ function registerDesktop() {
     }),
     'any'
   );
+  // Only the effective click level is needed before a profile is unlocked.
+  ipc('login-button-volume', () => desktopPrefs.buttonSoundVolume ?? 18, 'locked');
   ipc('remember-set', (enabled) => accounts.remember(enabled === true));
   const traceFile = () => path.join(dataDir, 'diagnostics', accounts.active.id, 'performance.pftrace');
   ipc('performance-trace', async () => {
@@ -649,10 +686,17 @@ function registerDesktop() {
     }
     const appIcon = Object.hasOwn(iconFiles, p.appIcon) ? p.appIcon : 'Varsayılan';
     const hardwareAcceleration = p.hardwareAcceleration !== false;
-    if (desktopPrefs.hardwareAcceleration === hardwareAcceleration && desktopPrefs.appIcon === appIcon)
+    const buttonSoundVolume = Number.isFinite(p.buttonSoundVolume)
+      ? Math.max(0, Math.min(100, p.buttonSoundVolume))
+      : 18;
+    if (
+      desktopPrefs.hardwareAcceleration === hardwareAcceleration &&
+      desktopPrefs.appIcon === appIcon &&
+      desktopPrefs.buttonSoundVolume === buttonSoundVolume
+    )
       return;
     const iconChanged = desktopPrefs.appIcon !== appIcon;
-    writeDesktopPrefs({ hardwareAcceleration, appIcon });
+    writeDesktopPrefs({ hardwareAcceleration, appIcon, buttonSoundVolume });
     if (iconChanged) {
       mainWindow.setIcon(iconPath());
       tray?.setImage(iconPath());
@@ -672,10 +716,12 @@ function registerDesktop() {
       notification.show();
     }
   });
+  ipc('floating-shortcut', setFloatingShortcut);
   ipc('call-rendering', (active) => {
     callRendering = active === true;
     syncFloatingThrottling();
     if (!callRendering) {
+      clearFloatingShortcut();
       trackDisplayCoverage = false;
       lastPreviewCoverage = '';
     }
@@ -907,6 +953,9 @@ async function start() {
     'login.html',
     'login.js',
     'login.css',
+    'interactions.css',
+    'button-sounds.js',
+    'assets/wood-click.wav',
     'update-ui.js',
     'update.css',
     'assets/brand/mark.svg',
@@ -1131,6 +1180,7 @@ async function start() {
   // navigation is required, including to a different local app document.
   mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    clearFloatingShortcut();
     if (details.reason !== 'clean-exit') recordStability('renderer', details);
     sourceBoard.reset();
     capturedSources.clear();
@@ -1146,6 +1196,9 @@ async function start() {
   mainWindow.on('focus', () => mainWindow?.flashFrame(false));
   for (const event of ['move', 'resize', 'show']) mainWindow.on(event, reportPreviewCoverage);
   installTray();
+  // Keep the minimize edge even if a quick restore and minimize occur
+  // within the same debounced focus notification.
+  mainWindow.on('minimize', () => minimizeRevision++);
   for (const name of ['show', 'hide', 'restore', 'minimize', 'focus', 'blur'])
     mainWindow.on(name, queueWindowVisibility);
   mainWindow.on('close', (event) => {
@@ -1170,6 +1223,7 @@ async function start() {
     if (!showOnReady && desktopBehavior().startMinimized) mainWindow.minimize();
   });
   mainWindow.on('closed', () => {
+    clearFloatingShortcut();
     sourceBoard.reset();
     capturedSources.clear();
     offeredSources.clear();

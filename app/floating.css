@@ -330,6 +330,42 @@ body {
   object-fit: contain;
   pointer-events: none;
 }
+.floating-tile-content > :is(.stream-watch, .stream-loading) {
+  font-weight: 600;
+  line-height: 1.25;
+  min-height: 24px;
+  font-size: clamp(11px, 5cqw, 14px);
+}
+.floating-tile-content > .stream-watch {
+  touch-action: manipulation;
+  -webkit-app-region: no-drag;
+}
+/* Leave the pin and detach controls at the top edge of short tiles. */
+@container (height < 78px) {
+  .floating-tile-content > :is(.stream-watch, .stream-loading) {
+    top: auto;
+    bottom: 8%;
+    translate: -50% 0;
+  }
+}
+@container (width < 82px) {
+  .floating-tile-content > .stream-watch {
+    width: 26px;
+    height: 26px;
+    font-size: 0;
+    padding: 0;
+    gap: 0;
+  }
+  .floating-tile-content > .stream-watch::before {
+    display: block;
+    margin-left: 2px;
+  }
+  .floating-tile-content > .stream-loading {
+    overflow: hidden;
+    font-size: 10px;
+    padding-inline: 3px;
+  }
+}
 .floating-tile-content .sg-avatar {
   display: grid;
   place-items: center;
@@ -434,10 +470,10 @@ body {
   max-width: min(294px, calc(100vw - 4px));
   max-height: calc(100vh - 4px);
   overflow: auto;
-  border: 1px solid #5b444c;
-  background: #251f23;
-  color: #f5efef;
-  border-radius: 7px;
+  border: 1px solid var(--tc-control-edge);
+  background: var(--tc-panel);
+  color: var(--tc-text);
+  border-radius: 10px;
   font:
     500 12px/1.35 'Segoe UI',
     sans-serif;
@@ -450,8 +486,12 @@ body {
   white-space: normal;
 }
 .float-feed-menu button:is(:hover, :focus-visible) {
-  background: #6c3639;
-  outline: none;
+  background: var(--tc-tint);
+  color: var(--tc-tint-text);
+}
+.float-feed-menu button:focus-visible {
+  outline: 2px solid var(--tc-focus);
+  outline-offset: -2px;
 }
 .float-single-frame .floating-tile {
   position: absolute;

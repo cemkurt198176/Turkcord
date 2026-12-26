@@ -180,9 +180,16 @@ def run(exe, report, baseline, username_mode):
         assert voice_a['type'] == 'voice'
         report['passed'].append('Owner creates a new space and a voice channel through normal setup and channel forms.')
         ui.click(a, '.sh-server-head [data-social=invite]')
-        ui.set_and_submit(a, 'form[data-form=share-space]', 'member', b_actor)
+        ui.invite_friend(a, b_actor)
         voice_b = qa.eventually(lambda: room(b, voice_name), 'peer receives signed space grant with voice channel')
         assert not voice_b['accepted']
+        a.wait("!!document.querySelector('.tc-invite-link [data-social=copy-room-invite]')")
+        ui.click(a, '.tc-invite-link [aria-label=Kapat]')
+        ui.click(a, '.sh-server-head [data-social=invite]')
+        check(report, 'A pending invitation immediately removes its recipient from the picker.',
+              lambda: visible(a, '.tc-invite-picker .tc-invite-empty:not([hidden])')
+              and not visible(a, '.tc-invite-picker [data-invite-member]'), absence)
+        ui.click(a, '.tc-invite-picker [aria-label=Kapat]')
         space_card = '[data-space-invite] [data-social=join-space-invite]'
         received_card = check(report, 'Recipient sees a clickable space invitation in their existing DM.',
                               lambda: visible(b, space_card), absence)
@@ -255,7 +262,11 @@ def run(exe, report, baseline, username_mode):
         actor = qa.contact(a,third)['actor']
         a.wait("import('./embedded-peers.js').then(m=>m.peerState().contacts.filter(x=>x.state==='friend').length===2)")
         ui.click(a, '.sh-server-head [data-social=invite]')
-        ui.set_and_submit(a, 'form[data-form=share-space]', 'member', actor)
+        a.wait("!!document.querySelector('.tc-invite-picker input[type=search]')")
+        assert a.js("""[...document.querySelectorAll('.tc-invite-picker [data-invite-member]')]
+                    .map(b => b.dataset.inviteMember)""") == [actor]
+        report['passed'].append('The searchable picker excludes the joined guest and offers only the new friend.')
+        ui.invite_friend(a, actor)
         qa.eventually(lambda:room(c,voice_name), 'third person receives room invitation')
         ui.click(c, '[data-social=tab][data-key=pending]')
         ui.click(c, '[data-social=join-peer-room]')
@@ -301,6 +312,12 @@ def run(exe, report, baseline, username_mode):
           localCall(SCOPE,{voice:call.mic?.stream.getAudioTracks()[0],camera:call.camera?.getVideoTracks()[0],screen:stream.getVideoTracks()[0]});
           window.dispatchEvent(new Event('call-change'));return true;
         })()'''.replace('SCOPE', json.dumps(voice_b['local'])))
+        watch = '.call-tile[data-feed$=":screen"] .stream-watch'
+        a.wait("!!document.querySelector(" + json.dumps(watch) + ")")
+        time.sleep(1)
+        assert not media_track(a, 2), 'screen frames were delivered before this viewer opted in'
+        assert media_track(a, 1) and media_track(a, 0), 'camera and voice should remain connected'
+        ui.click(a, watch)
         report['screen'] = qa.eventually(lambda: media_track(a, 2), 'owner decodes independent generated shared screen frames', 35)
         first = report['screen']['frames']
         time.sleep(2)

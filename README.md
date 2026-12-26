@@ -10,6 +10,14 @@ Turkcord is a portable Windows x64 chat and calling app with a Turkish interface
 
 v1.01 ve sonrasında Turkcord açıldığında güncellemeleri denetler. **Daha sonra** seçeneğini kullanırsanız **Şimdi güncelle** düğmesi pencerenin üstünde kalır. Görüşmeyi bitirdikten sonra bu düğmeye basabilirsiniz. v1.0 veya daha eski bir sürüm kullanıyorsanız sistem tepsisinden uygulamayı kapatın, klasörünüzün yedeğini alın ve indirdiğiniz dosyaları mevcut klasöre kopyalayın. `data` klasörünü koruyun.
 
+## Davetler, yayınlar ve kısayollar
+
+- **Sunucuya Davet Et** ekranında arkadaşınızı adıyla arayın. Zaten erişimi olan veya davet bekleyen arkadaşlar listede görünmez. Davet özel mesajla gider. Gönderim başarısız olursa mesajı yeniden gönderebilir veya bağlantıyı kopyalayabilirsiniz.
+- Ses kanalında veya kayan pencerede **Yayını izle** düğmesine basın. İzlemeyi durdurmak için yayına sağ tıklayıp **Yayını izlemeyi bırak** seçeneğini kullanın. Bu seçim yalnızca sizi etkiler.
+- **Kullanıcı Ayarları → Ses ve Görüntü → Kayan pencere kısayolu** seçeneğini açın. Görüşme sırasında F8 ile kendi pencerenizi açıp kapatabilirsiniz. Tuşu değiştirmek için F8 düğmesine basıp yeni kısayolu girin.
+- Ekranınızı paylaşırken kayan pencereyi kapatırsanız o ekranın beyaz tahtası herkes için kapanır. Çizime devam etmek için pencereyi küçültün. Her iki durumda da yayın devam eder.
+- **Kullanıcı Ayarları → Bildirimler → Düğme sesleri** bölümünde tıklama sesini dinleyebilir ve düzeyini ayarlayabilirsiniz. Varsayılan düzey %18'dir. Sesi tamamen kapatmak için %0'ı seçin.
+
 ## Install on Windows
 
 Extract the Windows ZIP into a writable folder and run `Turkcord.exe`. Keep the files together. GitHub's **Code → Download ZIP** contains the source tree. The **Download Turkcord** link above gives you the ready-to-run app.
@@ -20,6 +28,8 @@ The [Releases page](https://github.com/cemkurt198176/Turkcord/releases) lists th
 
 - For a group without a space, open **Arkadaşlar → Yeni Grup Mesajı** or the **+** beside **Direkt Mesajlar**. Select at least two friends. Invitees accept under **Arkadaşlar → Bekleyen**. Start a voice or video call from the conversation header.
 - In a space, join a voice channel. A green name indicates microphone activity. A shared video's audio lights its own tile independently.
+- Select **Yayını izle** to watch a stream. Right-click it and select **Yayını izlemeyi bırak** to stop its video and audio in all your views. Each new broadcast needs a fresh click. Both sides need v1.04 or later for on-demand delivery.
+- In **Ses ve Görüntü**, enable **Kayan pencere kısayolu** and choose a function key or a combination with Ctrl or Alt. The shortcut works during calls while Turkcord is minimized. Closing the main floating window ends any whiteboard you are hosting.
 - Right-click a camera or share in the floating viewer to hide it locally. Right-click a free part of the viewer and choose **Geri getir** for the feed to restore.
 - Open **Izgara Düzeni** and select or drag over cells in the 8 × 8 editor. Disconnected cells are allowed. **Çubuk saydamlığı** controls the idle bar in either layout. It defaults to 0%. After 4.5 seconds away from the bar, it fades for one second. Hover over the same position to reveal it at 100%.
 - While sharing, open **Beyaz Tahtayı Aç**. Right-click the brush or press Shift+F10 for presets. Select the text tool and click the canvas to type. Enter or clicking outside commits, Shift+Enter adds a line, and Escape cancels.
@@ -108,7 +118,7 @@ If a display disappears during capture, select the desired display again. The lo
 
 ## Publish a release
 
-The same repository holds the source and the Windows release. For each release, update `package.json` and `package-lock.json` together, add a dated entry to [CHANGELOG.md](CHANGELOG.md), run the tests, build and check the ZIP, then commit the reviewed changes. Package version `1.0.3` appears as **Turkcord v1.03** on GitHub.
+The same repository holds the source and the Windows release. For each release, update `package.json` and `package-lock.json` together, add a dated entry to [CHANGELOG.md](CHANGELOG.md), run the tests, build and check the ZIP, then commit the reviewed changes. Package version `1.0.4` appears as **Turkcord v1.04** on GitHub.
 
 The maintainer runs these commands from a clean `main` branch on the signing computer. The first validates and signs locally. The second pushes the commit and annotated tag, uploads the Windows ZIP and signed `update.json` to a draft, then publishes it after GitHub confirms the file sizes and checksums.
 

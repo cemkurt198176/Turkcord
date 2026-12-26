@@ -1,7 +1,12 @@
 // Routes authenticated call presence and signaling to the WebRTC sessions.
 // A conversation may stay open in the sidebar without an active media link.
 
-import { installConnectionProvider, refreshPeerMedia } from './peer-runtime.js';
+import {
+  forgetPeerScreen,
+  installConnectionProvider,
+  peerScreenWatching,
+  refreshPeerMedia,
+} from './peer-runtime.js';
 import { attachFileChannel } from './attachment-channel.js';
 import { loadAttachment } from './social-service.mjs';
 import { modal, el, textButton } from './ui.js';
@@ -131,6 +136,7 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
   function stopPeer(id) {
     const entry = calls.get(id);
     calls.delete(id);
+    if (entry) forgetPeerScreen(entry.actor);
     entry?.link?.life.abort();
     dropWhiteboardPeer(boardKey(id));
   }
@@ -143,13 +149,20 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
     pulsePending.add(key);
     // A skipped pulse is still due as soon as the previous send finishes.
     snapshot.sent.set(id, Date.now());
-    const sentPresence = snapshot.presence;
+    const remote = calls.get(id),
+      actor = remote?.actor || person(id)?.actor || id,
+      watching = peerScreenWatching(actor),
+      watchSession = watching ? remote?.screenSession || null : null,
+      sentPresence = snapshot.presence,
+      sentSession = snapshot.screenSession;
     try {
       await transmit(id, snapshot.scope, {
         kind: 'call',
         session: snapshot.nonce,
-        ack: calls.get(id)?.nonce || null,
-        watchScreen: !snapshot.paused.has(id),
+        ack: remote?.nonce || null,
+        screenSession: sentSession,
+        watchScreen: watching,
+        watchSession,
         started: snapshot.started,
         sequence: ++snapshot.sequence,
         presence: snapshot.presence,
@@ -159,7 +172,14 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
     } catch {
     } finally {
       pulsePending.delete(key);
-      if (active === snapshot && snapshot.presence !== sentPresence) void pulse(id, reply);
+      if (
+        active === snapshot &&
+        (snapshot.presence !== sentPresence ||
+          snapshot.screenSession !== sentSession ||
+          watching !== peerScreenWatching(actor) ||
+          (watching && watchSession !== (calls.get(id)?.screenSession || null)))
+      )
+        void pulse(id, reply);
     }
   }
   function end() {
@@ -219,7 +239,6 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
     void (async () => {
       const prefs = await run('preferences');
       if (!authorize({ action: 'media', scope }) || !listener) return finish();
-      const friend = person(id);
       // The endpoint key is stable for room members who are not personal contacts.
       const displayName = peerName(id);
       const offerer = getStatus().id < id;
@@ -228,7 +247,7 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
         scope,
         purpose: 'call',
         offerer,
-        remoteId: friend?.actor || id,
+        remoteId: remote.actor,
         displayName,
         get expiresAt() {
           return remote.last + MEDIA_HEARTBEAT_MS;
@@ -258,7 +277,7 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
           const [source, target] = side === 'send' ? [self, id] : [id, self];
           return permitsLane(grants.get(source), lane) && permitsReceive(grants.get(target), lane);
         },
-        wantsLane: (lane) => !['screen', 'system'].includes(lane) || remote.watchScreen !== false,
+        wantsLane: (lane) => !['screen', 'system'].includes(lane) || remote.watchScreen === true,
         stageSpeaker: () =>
           getStatus()?.rooms.find((r) => r.local === scope)?.type === 'stage'
             ? Boolean(remote.stageSpeaker && permits(members(scope).get(id), 'speak'))
@@ -496,26 +515,46 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
       if (changed) {
         stopPeer(id);
         r = {
+          actor: person(id)?.actor || id,
           nonce: data.session,
           last: Date.now(),
           acked: false,
           grant,
           link: null,
-          watchScreen: true,
+          watchScreen: false,
           stageSpeaker: false,
         };
         calls.set(id, r);
       }
       const speaker = data.stageSpeaker === true && permits(access.grants.get(id), 'speak');
-      const resumed = r.watchScreen !== (data.watchScreen !== false) || r.stageSpeaker !== speaker;
-      r.watchScreen = data.watchScreen !== false;
+      // An omitted presence field is not a stop. A fresh share ID revokes the
+      // previous choice even when a short stop/start skipped a heartbeat.
+      const screenSession = token(data.screenSession) ? data.screenSession : null;
+      const newShare = screenSession !== null && screenSession !== r.screenSession;
+      const announced = data.presence?.screen;
+      const screenChanged = typeof announced === 'boolean' && announced !== r.screen;
+      if (newShare || announced === false) {
+        forgetPeerScreen(r.actor);
+        r.screenSession = screenSession;
+      }
+      if (screenChanged) r.screen = announced;
+      // Older viewers only sent watchScreen. Once a client uses the new
+      // fields, never apply a stale request to a different share or call.
+      r.sessionAware ||= 'watchSession' in data || 'screenSession' in data;
+      const currentRequest =
+        active.screenSession && data.watchSession === active.screenSession && data.ack === active.nonce;
+      const requested = data.watchScreen === undefined
+        ? r.watchScreen
+        : data.watchScreen === true && (!r.sessionAware || Boolean(currentRequest));
+      const resumed = r.watchScreen !== requested || r.stageSpeaker !== speaker;
+      r.watchScreen = requested;
       r.stageSpeaker = speaker;
       r.last = Date.now();
       r.acked ||= data.ack === active.nonce;
       if (permitsLane(access.grants.get(id), 'screen'))
         receiveWhiteboardAnnouncement(boardKey(id), data.board);
       else dropWhiteboardPeer(boardKey(id));
-      if (resumed || observed.changed) refreshPeerMedia();
+      if (resumed || observed.changed || newShare || screenChanged) refreshPeerMedia();
       if (changed) void pulse(id, true);
       update();
       return;
@@ -576,19 +615,22 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
         )
         .map((entry) => {
           const peer = person(entry.id),
-            rights = grants.get(entry.id);
+            rights = grants.get(entry.id),
+            remote = scope === active?.scope ? calls.get(entry.id) : null;
           return {
-            id: peer?.actor || entry.id,
+            id: remote?.actor || peer?.actor || entry.id,
             name: peerName(entry.id),
             muted: entry.state.muted || !permitsLane(rights, 'voice'),
             deaf: entry.state.deaf || !permitsReceive(rights, 'voice'),
             camera: permitsLane(rights, 'camera') && (entry.mediaPresence ? entry.state.camera : undefined),
-            screen: permitsLane(rights, 'screen') && (entry.mediaPresence ? entry.state.screen : undefined),
+            screen:
+              permitsLane(rights, 'screen') &&
+              (remote?.screen ?? (entry.mediaPresence ? entry.state.screen : undefined)),
             stageSpeaker: stage ? entry.speaker && permits(rights, 'speak') : undefined,
           };
         });
     },
-    setCall(scope, { ring = true, stageSpeaker = false, presence = {} } = {}) {
+    setCall(scope, { ring = true, stageSpeaker = false, presence = {}, screenSession = null } = {}) {
       if (scope === active?.scope) return;
       end();
       if (!scope) return;
@@ -605,7 +647,7 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
         presence: voiceState(presence),
         sent: new Map(),
         recipients: new Set(),
-        paused: new Set(),
+        screenSession,
         stageSpeaker: Boolean(stageSpeaker),
       };
       setWhiteboardCall(active.nonce);
@@ -651,10 +693,14 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
           void pulse(id, true);
         }
     },
-    setPresence(scope, presence) {
+    setPresence(scope, presence, screenSession) {
       if (!active || active.scope !== scope) return;
       const next = voiceState(presence);
-      if (!voiceStateChanged(active.presence, next)) return;
+      if (!voiceStateChanged(active.presence, next) && active.screenSession === screenSession) return;
+      if (active.screenSession !== screenSession) {
+        active.screenSession = screenSession;
+        for (const remote of calls.values()) if (remote.sessionAware) remote.watchScreen = false;
+      }
       active.presence = next;
       for (const [id] of members(scope))
         if (allowed(scope, id, 'media')) {
@@ -662,16 +708,14 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
           void pulse(id, true);
         }
     },
-    setWatching(scope, actor, watching) {
+    setWatching(scope, actor) {
       if (!active || active.scope !== scope) return;
-      const member =
-        getStatus()?.people?.find((p) => p.id === actor || p.actor === actor) ||
-        getStatus()?.contacts.find((c) => c.id === actor || c.actor === actor);
-      if (!member || !allowed(scope, member.id, 'media')) return;
-      if (watching) active.paused.delete(member.id);
-      else active.paused.add(member.id);
-      active.sent.delete(member.id);
-      void pulse(member.id, true);
+      const id = [...members(scope).keys()].find(
+        (key) => key === actor || (calls.get(key)?.actor || person(key)?.actor) === actor
+      );
+      if (!id || !allowed(scope, id, 'media')) return;
+      active.sent.delete(id);
+      void pulse(id, true);
     },
     fileLinks(scope, author) {
       const ids = [...members(scope).keys()].filter((id) => id !== getStatus().id);

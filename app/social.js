@@ -12,7 +12,7 @@ import {
 } from './embedded-peers.js';
 import { copyFriendCode, invitations } from './peer-settings.js';
 import { confirmAction } from './action-feedback.js';
-import { notify } from './ui.js';
+import { cycleDialogFocus, notify, placeOverlay } from './ui.js';
 import { isFriendLink, isSpaceLink, SPACE_LINK_PREFIX, spaceIdentity } from './peer-links.mjs';
 import { exactUsernameMatch, normalizeFriendQuery } from './friend-lookup.mjs';
 import { mountGifPlayback } from './gif-playback.js';
@@ -20,7 +20,8 @@ import { createThreadPanel } from './thread-panel.js';
 import { categoryOf, categoriesOf, updateCategory } from './space-categories.js';
 import { spaceCommands, canManageSpace, visibleChannels, markSpacesRead } from './space-commands.js';
 import { memberRoles, assignRole, recordAudit, moderateMember } from './server-policy.js';
-import { sharePersonalInvite } from './space-invite.js';
+import { openFriendInvitePicker, openSpaceInvitePicker, showLocalInvite } from './space-invite.js';
+import { eligibleInviteSpaces, invitePermission } from './invite-roster.mjs';
 
 import {
   canActOnMessage,
@@ -144,6 +145,7 @@ export function mountSocial({
   let tab = Object.hasOwn(tabNames, route.tab) ? route.tab : 'add',
     replyId = '',
     popup = null,
+    popupOrigin = null,
     menu = null,
     search = '',
     aside = '',
@@ -288,11 +290,16 @@ export function mountSocial({
     if (!popup) return;
     const p = popup;
     popup = null;
+    const restore = p.contains(document.activeElement) || document.activeElement === document.body;
     p.remove();
+    if (restore) popupOrigin?.focus?.({ preventScroll: true });
+    popupOrigin = null;
   }
   function modal(title, body, wide = false) {
+    const fromMenu = menu && menu.contains(document.activeElement);
     dismissMenu();
     dismissPopup();
+    popupOrigin = fromMenu ? menuOrigin : document.activeElement;
     popup = document.createElement('div');
     popup.className = 'sh-social-dialog';
     popup.innerHTML = `<section role="dialog" aria-modal="true" aria-label="${x(title)}" class="${wide ? 'wide' : ''}"><header><h2>${x(title)}</h2>${ib('dismiss', 'Kapat', 'close')}</header>${body}</section>`;
@@ -303,7 +310,10 @@ export function mountSocial({
       else handle(e);
     });
     popup.addEventListener('submit', submit);
-    popup.querySelector('input:not([type=checkbox]),textarea,button')?.focus();
+    const field = [
+      ...popup.querySelectorAll('input:enabled:not([type=checkbox]),textarea:enabled,select:enabled'),
+    ].find((item) => item.getClientRects().length);
+    (field || popup.querySelector('button'))?.focus({ preventScroll: true });
     return popup;
   }
   function context(items, left, top) {
@@ -313,12 +323,11 @@ export function mountSocial({
     menu.setAttribute('role', 'menu');
     menu.innerHTML = items;
     document.body.append(menu);
-    menu.style.left = Math.max(4, Math.min(left, innerWidth - menu.offsetWidth - 5)) + 'px';
-    menu.style.top = Math.max(4, Math.min(top, innerHeight - menu.offsetHeight - 5)) + 'px';
+    placeOverlay(menu, left, top);
     menu.addEventListener('click', handle);
     menu.addEventListener('keydown', (e) => navigateMenu(e, menu));
     menuOrigin = document.activeElement;
-    menu.querySelector('button')?.focus();
+    menu.querySelector('button:enabled')?.focus({ preventScroll: true });
   }
   const actionItem = (a, label, data = '', cls = '') =>
     `<button class="${cls}" role="menuitem" ${click(a, data)}>${label}</button>`;
@@ -486,7 +495,7 @@ export function mountSocial({
         ? invitations()
             .map(
               (r) =>
-                `<div class="sh-friend-row"><span><b>${x(r.title)}</b><small>Alan veya grup daveti</small></span>${btn('join-peer-room', 'Katıl', keyAttr(r.id))}${btn('decline-peer-room', 'Reddet', keyAttr(r.id))}</div>`
+                `<div class="sh-friend-row tc-invite-pending"><span class="tc-invite-mark">${icon(r.type === 'group' ? 'friends' : 'compass', 21)}</span><span class="tc-invite-identity"><b>${x(r.title)}</b><small>${r.type === 'group' ? 'Grup daveti' : 'Sunucu daveti'}</small></span><div class="sh-invite-actions">${btn('join-peer-room', icon('check', 16) + ' Katıl', keyAttr(r.id), 'sh-primary')}${btn('decline-peer-room', 'Reddet', keyAttr(r.id))}</div></div>`
             )
             .join('')
         : '';
@@ -505,10 +514,10 @@ export function mountSocial({
   function friends(s) {
     return `<div class="sh-friends"><main>${
       tab === 'add'
-        ? `<section class="sh-add-section"><h2>Arkadaş Ekle</h2><p>Arkadaşının Turkcord kullanıcı adını gir. İsteğini Bekleyen sekmesinden takip edebilirsin.</p>
+        ? `<section class="sh-add-section"><h2>Arkadaş Ekle</h2><p>Arkadaşının kullanıcı adını gir veya davet bağlantısını yapıştır.</p>
     <form data-form="request" class="sh-request" aria-busy="${requestBusy}"><img class="sh-friend-robot" src="./assets/friend-robot.png" alt="" draggable="false"><div><input name="username" aria-label="Kullanıcı adı" placeholder="Kullanıcı adı" value="${x(requestQuery)}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="8192" ${requestBusy ? 'readonly' : ''}><button class="sh-primary" ${requestBusy || !requestQuery.trim() ? 'disabled' : ''}>${requestBusy ? 'Gönderiliyor…' : 'Arkadaşlık İsteği Gönder'}</button></div></form>
     <small role="status" class="sh-request-status">${x(flash)}</small>${foundFriends.length ? `<div class="sh-friend-list sh-directory-results"><h4>Eşleşen kişiler</h4>${foundFriends.map((person) => `<div class="sh-friend-row"><span><b>${x(person.name || person.username)}</b>${person.username ? `<small>@${x(person.username)}</small>` : ''}</span><span class="sh-grow"></span>${btn('request-found-friend', person.friend ? 'Sohbeti Aç' : 'İstek Gönder', keyAttr(person.id), 'sh-primary')}</div>`).join('')}</div>` : ''}
-    <footer>${btn('copy-peer-code', icon('copy', 16) + ' Davet bağlantımı kopyala')}</footer></section>`
+    <footer>${btn('copy-peer-code', icon('copy', 16) + ' Davet bağlantımı kopyala')}<small>Gönderdiğin istekleri Bekleyen sekmesinde görebilirsin.</small></footer></section>`
         : `<section class="sh-list"><input class="sh-filter" aria-label="Arkadaş ara" placeholder="Ara" value="${x(relationSearch)}"><div class="sh-friend-list">${peopleRows(s)}</div></section>`
     }</main><aside class="sh-active"><h2>Şimdi Aktif</h2>${activity(s)}</aside></div>`;
   }
@@ -689,14 +698,14 @@ export function mountSocial({
     const ownSpace = outgoing ? rows[0]?.source : null;
     const action = outgoing
       ? ownSpace
-        ? btn('open-server', 'Sunucuya Git', keyAttr(ownSpace), 'sh-primary')
+        ? btn('open-server', 'Sunucuya Git ' + icon('right', 16), keyAttr(ownSpace), 'sh-primary')
         : ''
       : joined
-        ? btn('open-server', 'Sunucuya Git', keyAttr(invite.id), 'sh-primary')
+        ? btn('open-server', 'Sunucuya Git ' + icon('right', 16), keyAttr(invite.id), 'sh-primary')
         : usable
-          ? btn('join-space-invite', 'Katıl', keyAttr(invite.link), 'sh-primary')
+          ? btn('join-space-invite', icon('check', 16) + ' Katıl', keyAttr(invite.link), 'sh-primary')
           : '';
-    return `<div data-space-invite="${x(invite.id)}" class="sh-invite-card"><strong>${icon('compass', 22)} ${x(title)}</strong><p>${x(description)}</p>${action ? `<div class="sh-invite-actions">${action}</div>` : ''}</div>`;
+    return `<div data-space-invite="${x(invite.id)}" class="sh-invite-card"><span class="tc-invite-mark">${icon(joined ? 'check' : 'compass', 22)}</span><div><strong>${x(title)}</strong><p>${x(description)}</p></div>${action ? `<div class="sh-invite-actions">${action}</div>` : ''}</div>`;
   }
   function message(s, m, compact = false) {
     const p = getPerson(s, m.author),
@@ -1079,11 +1088,6 @@ export function mountSocial({
   function canMessagePerson(s, id) {
     return s.relations[id] !== 'blocked' && (!s.people[id]?.endpoint || s.relations[id] === 'friend');
   }
-  function ownedInviteSpaces(s) {
-    return listServers().filter(
-      (room) => canManageSpace(s.serverInfo[room.id]) && !s.serverInfo[room.id]?.invitesPaused
-    );
-  }
   function personItems(s, id) {
     const attrs = keyAttr(id),
       mine = id === 'me',
@@ -1101,7 +1105,11 @@ export function mountSocial({
         );
       if (relation !== 'blocked' && content.querySelector('[name=body]'))
         items.push(actionItem('mention-person', 'Bahset', attrs));
-      if (relation === 'friend' && person.endpoint && ownedInviteSpaces(s).length)
+      if (
+        relation === 'friend' &&
+        person.endpoint &&
+        eligibleInviteSpaces(s, peerState(), listServers(), id, person.endpoint).length
+      )
         items.push(actionItem('invite-person', 'Sunucuya Davet Et', attrs));
       if (person.endpoint && (!relation || relation === 'none'))
         items.push(actionItem('add-known-friend', 'Arkadaş Ekle', attrs));
@@ -1309,7 +1317,7 @@ export function mountSocial({
       );
       return;
     }
-    modal(
+    const dialog = modal(
       'Arkadaşlarını Seç',
       `<form data-form="group"><p>Grup sohbeti ve araması için en az iki arkadaş seç. Davetler Arkadaşlar → Bekleyen bölümünde görünür.</p><label>Grup adı (isteğe bağlı)<input name="name" maxlength="80"></label><div class="sh-picker">${Object.values(
         s.people
@@ -1319,8 +1327,20 @@ export function mountSocial({
           (p) =>
             `<label>${avatar(p, 30)} ${x(p.name)}<input name="people" value="${x(p.id)}" type="checkbox"></label>`
         )
-        .join('')}</div><footer><button class="sh-primary">DM Oluştur</button></footer></form>`
+        .join(
+          ''
+        )}</div><footer><small role="status"></small><button class="sh-primary" disabled>Grup oluştur</button></footer></form>`
     );
+    const form = dialog.querySelector('form');
+    const updateSelection = () => {
+      const count = form.querySelectorAll('input[name=people]:checked').length;
+      form.querySelector('small[role=status]').textContent = count + ' kişi seçildi';
+      const create = form.querySelector('button');
+      create.textContent = count === 1 ? 'Sohbeti aç' : 'Grup oluştur';
+      create.disabled = count === 0;
+    };
+    form.addEventListener('change', updateSelection);
+    updateSelection();
   }
   function putEmoji(value) {
     const box = content.querySelector('[name=body]');
@@ -1595,6 +1615,15 @@ export function mountSocial({
         case 'copy-peer-code':
           await copyFriendCode();
           notify('Davet bağlantın kopyalandı.');
+          if (b.isConnected && !b.dataset.copied) {
+            const label = [...b.childNodes];
+            b.dataset.copied = 'true';
+            b.innerHTML = icon('check', 16) + ' Kopyalandı';
+            setTimeout(() => {
+              b.replaceChildren(...label);
+              delete b.dataset.copied;
+            }, 2000);
+          }
           confirmAction(b);
           return;
         case 'request-found-friend': {
@@ -1696,16 +1725,8 @@ export function mountSocial({
         case 'invite-person': {
           const peer = s.people[id];
           if (s.relations[id] !== 'friend' || !peer?.endpoint) return;
-          modal(
-            'Sunucuya Davet Et',
-            `<form data-form="invite-person" ${keyAttr(id)}><p>${x(peer.name)} için bir sunucu seç.</p><label>Sunucu<select name="space">${ownedInviteSpaces(
-              s
-            )
-              .map((room) => `<option value="${x(room.id)}">${x(room.name)}</option>`)
-              .join(
-                ''
-              )}</select></label><footer><button class="sh-primary">Davet Gönder</button></footer></form>`
-          );
+          dismissPopup();
+          openFriendInvitePicker(id, peer.endpoint, service);
           return;
         }
         case 'profile': {
@@ -1713,9 +1734,9 @@ export function mountSocial({
           if (!popup) return;
           popup.classList.add('sh-profile-pop');
           const card = popup.querySelector('section');
-          const pos = Math.min(rect.right + 8, innerWidth - card.offsetWidth - 8);
-          card.style.left = Math.max(8, pos) + 'px';
-          card.style.top = Math.max(8, Math.min(rect.top, innerHeight - card.offsetHeight - 8)) + 'px';
+          const width = card.getBoundingClientRect().width;
+          const left = rect.right + width + 14 < innerWidth ? rect.right + 8 : rect.left - width - 8;
+          placeOverlay(card, left, rect.top);
           return;
         }
         case 'full-profile':
@@ -1894,35 +1915,21 @@ export function mountSocial({
           return;
         }
         case 'invite': {
-          if (info(s)?.joinedByGrant) {
-            showNotice('İmzalı davet bağlantısını alan sahibi oluşturabilir.');
-            return;
-          }
-          const contacts = peerState()?.contacts.filter((c) => c.state === 'friend') || [];
-          if (contacts.length) {
-            modal(
-              'Sunucuya Davet Et',
-              `<form data-form="share-space"><label>Arkadaş seç<select name="member">${contacts.map((c) => `<option value="${x(c.actor)}">${x(c.name || c.id.slice(0, 12))}</option>`).join('')}</select></label><p>Seçtiğin kişi için imzalı kanal erişimi gönderilir.</p><footer><button class="sh-primary">Davet Gönder</button></footer></form>`
-            );
-            return;
-          }
-          if (peerState() && !hasDirectoryAdapter()) {
-            modal(
-              'Sunucuya Davet Et',
-              `<p>Önce arkadaş bağlantını paylaş. Arkadaşlık isteği kabul edildiğinde buradan o kişiyi sunucuya davet edebilirsin.</p><footer>${btn('copy-peer-code', 'Arkadaş bağlantımı kopyala')}</footer>`
-            );
+          dismissPopup();
+          const snapshot = peerState();
+          if (snapshot && (!hasDirectoryAdapter() || snapshot.contacts.some((c) => c.state === 'friend'))) {
+            openSpaceInvitePicker(serverId, service);
             return;
           }
           const invite = service.change((s) => {
+            const reason = invitePermission(info(s));
+            if (reason) throw Error(reason);
             const invite = createLocalInvite(info(s));
             if (id) invite.channelId = id;
             return invite;
           });
           window.dispatchEvent(new Event('rendezvous-spaces'));
-          modal(
-            'Sunucuya Davet Et',
-            `<p>Bu davet kodu cihazında saklanır. Arkadaşlarının katılabilmesi için sunucu bağlantısı gerekir.</p><code>${getPreferences().streamer && getPreferences().streamerHideInvites ? '••••••••' : x(invite.id)}</code><footer>${btn('copy', 'Kodu Kopyala', keyAttr(invite.id))}</footer>`
-          );
+          showLocalInvite(invite.id);
           return;
         }
         case 'new-channel':
@@ -2261,21 +2268,6 @@ export function mountSocial({
       k = scope(s),
       d = new FormData(f);
     try {
-      if (f.dataset.form === 'invite-person') {
-        const fresh = service.read(),
-          person = f.dataset.key,
-          peer = fresh.people[person],
-          source = String(d.get('space'));
-        if (
-          fresh.relations[person] !== 'friend' ||
-          !peer?.endpoint ||
-          !ownedInviteSpaces(fresh).some((r) => r.id === source)
-        )
-          throw Error('Bu daveti gönderme iznin yok.');
-        dismissPopup();
-        await sharePersonalInvite(source, person, peer.endpoint);
-        return;
-      }
       if (f.dataset.form === 'forward') {
         if (f.dataset.sending) return;
         const msg = service.message(k, f.dataset.key),
@@ -2422,14 +2414,6 @@ export function mountSocial({
           if (isSpaceLink(code)) await setRoomChoice(code, true);
           else service.queueJoin(code);
           showSpaces();
-          return;
-        }
-        case 'share-space': {
-          const member = String(d.get('member')),
-            recipient = peerState()?.contacts.find((c) => c.actor === member && c.state === 'friend');
-          if (!recipient) throw Error('Davet için onaylanmış bir arkadaş seç.');
-          dismissPopup();
-          await sharePersonalInvite(serverId, member, recipient.id);
           return;
         }
         case 'request': {
@@ -2976,7 +2960,13 @@ export function mountSocial({
     if (menu && !menu.contains(e.target)) dismissMenu();
     if (popup?.classList.contains('sh-profile-pop') && !popup.contains(e.target)) dismissPopup();
   });
+  on(window, 'resize', () => {
+    dismissMenu();
+    if (popup?.classList.contains('sh-profile-pop')) dismissPopup();
+  });
   on(document, 'keydown', (e) => {
+    if (e.defaultPrevented || e.isComposing || !['Tab', 'Escape'].includes(e.key)) return;
+    if (document.querySelector('.sg-layer,.sg-pop')) return;
     if (e.key === 'Escape') {
       if (menu) {
         e.preventDefault();
@@ -2991,21 +2981,7 @@ export function mountSocial({
         render();
       }
     }
-    if (popup && e.key === 'Tab') {
-      const cells = [...popup.querySelectorAll('button:not(:disabled),input,select,textarea')].filter(
-        (el) => el.offsetParent
-      );
-      if (!cells.length) return;
-      const first = cells[0],
-        last = cells.at(-1);
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
+    if (popup && e.key === 'Tab') cycleDialogFocus(e, popup);
   });
   render();
   if (route.messageId) {

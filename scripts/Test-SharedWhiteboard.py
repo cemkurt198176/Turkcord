@@ -89,6 +89,11 @@ def share_synthetic(w):
 
 
 def wait_screen(w, actor):
+    share = '[data-feed="' + actor + ':screen"]'
+    watch = json.dumps(share + ' .stream-watch')
+    w.wait("!!document.querySelector(" + watch + ")")
+    assert not w.js("!!document.querySelector(" + json.dumps(share + ' video') + ")"), 'Unrequested video'
+    click(w, share + ' .stream-watch')
     w.wait("!!document.querySelector(" + json.dumps('[data-feed="' + actor + ':screen"] video') + ")?.videoWidth")
 
 

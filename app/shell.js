@@ -1,7 +1,6 @@
 // The shell owns application navigation and the persistent device dock.
 // The active call can outlive any one mounted conversation or channel.
 
-import { navigateMenu } from './chat-interactions.js';
 import { serverCan } from './server-policy.js';
 import { showAudioPopover } from './audio-popover.js';
 import { spaceCommands, canManageSpace, markSpacesRead } from './space-commands.js';
@@ -27,9 +26,10 @@ import {
 import { observeIncoming, showInbox } from './activity-feed.js';
 import { switchIdentity } from './account-switch.js';
 import { getSocialService } from './social-service.mjs';
-import { playSound, readMediaPreferences } from './media-engine.js';
+import { playSound, readMediaPreferences, watchMediaPreferences } from './media-engine.js';
 import {
   defaultShortcuts,
+  floatingShortcutConflict,
   chordLabel,
   keyChord,
   shortcutAction,
@@ -278,15 +278,6 @@ function showRailMenu(anchor, items) {
   const menu = popover(anchor, items);
   menu.setAttribute('role', 'menu');
   for (const item of items) item.setAttribute('role', 'menuitem');
-  items[0]?.focus();
-  menu.addEventListener('keydown', (e) => {
-    navigateMenu(e, menu);
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      closePopover();
-      anchor.focus();
-    }
-  });
 }
 function editFolder(folder) {
   const m = modal('Klasör Ayarları'),
@@ -722,7 +713,46 @@ window.addEventListener('social-incoming', (e) => {
   observeIncoming(event, result, route);
   renderRail();
 });
+// Register only for a live call. Release the key while editing bindings so the
+// recorder receives the actual keystroke, even when reassigning the same key.
+let floatingKey = '',
+  shortcutInCall = false,
+  lastToggle = -Infinity;
+function syncFloatingShortcut() {
+  shortcutInCall = call.active;
+  const media = readMediaPreferences();
+  const key =
+    call.active &&
+    media.floatingShortcutEnabled &&
+    !document.querySelector('.st-overlay') &&
+    !floatingShortcutConflict(media.floatingShortcut, media, getPreferences())
+      ? media.floatingShortcut
+      : '';
+  if (floatingKey === key) return;
+  floatingKey = key;
+  lastToggle = -Infinity;
+  window.desktop
+    ?.setFloatingShortcut?.(key)
+    .catch(() => false)
+    .then((registered) => {
+      if (key && key === floatingKey && !registered)
+        notify(
+          chordLabel(key) + ' başka bir uygulamada kullanılıyor. Kısayol yalnızca Turkcord içinde çalışacak.'
+        );
+    });
+}
+function toggleFloatingWindow(key) {
+  if (!call.active || !key || key !== floatingKey || document.querySelector('.st-overlay')) return;
+  const now = performance.now();
+  const repeated = now - lastToggle < 320;
+  lastToggle = now;
+  if (!repeated) floatingViewer.toggleWindow();
+}
+watchMediaPreferences(syncFloatingShortcut);
+window.desktop?.onFloatingShortcut?.(toggleFloatingWindow);
+window.addEventListener('settings-visibility-change', syncFloatingShortcut);
 window.addEventListener('settings-change', (e) => {
+  syncFloatingShortcut();
   renderRail();
   void window.desktop?.preferences(e.detail);
 });
@@ -731,6 +761,12 @@ document.addEventListener(
   (e) => {
     const media = readMediaPreferences();
     if (call.active && media.pushToTalk && keyChord(e) === media.shortcut) return;
+    if (floatingKey && !e.defaultPrevented && !e.isComposing && keyChord(e) === floatingKey) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) toggleFloatingWindow(floatingKey);
+      return;
+    }
     const action = shortcutAction(e, getPreferences(), {
       editing: Boolean(e.target.closest?.('input,textarea,select,[contenteditable=true]')),
       dialog: Boolean(document.querySelector('[aria-modal=true],.sh-social-menu,.sg-pop')),
@@ -769,6 +805,7 @@ document.addEventListener(
   true
 );
 window.addEventListener('call-change', () => {
+  if (shortcutInCall !== call.active) syncFloatingShortcut();
   renderDock();
   if (route.call) {
     if (call.active) showCall($('view-header'), $('workspace'), settings, navigate);

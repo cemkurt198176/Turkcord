@@ -1,3 +1,5 @@
+import { followWindowMotion } from './settings-store.js';
+import { installButtonSounds } from './button-sounds.js';
 import { setPreviewSource } from './share-preview.mjs';
 import { registerDisplay, forgetDisplay, beginPrivateDisplay } from './display-publication.js';
 const sources = new WeakMap();
@@ -37,6 +39,8 @@ function waitForDocument(child, isCurrent) {
         /* Initial about:blank may still be navigating. */
       }
       if (root) {
+        installButtonSounds(root.ownerDocument);
+        followWindowMotion(root.ownerDocument);
         resolve(root);
         return;
       }

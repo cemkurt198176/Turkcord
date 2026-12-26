@@ -97,11 +97,23 @@ function openDesktopBoard() {
     return instance;
   });
 }
-export function toggleWhiteboard() {
+// Only the sharer may end this board. Disabling it publishes a new, empty
+// board state to all viewers and releases both native drawing windows.
+export function stopOwnWhiteboard() {
+  if (!whiteboardActive()) return;
   sourceExpanded = false;
-  const active = sync.enable(!whiteboardActive());
+  sync.enable(false);
+  desktopBoard.close();
+  window.dispatchEvent(new Event('whiteboard-state'));
+}
+export function toggleWhiteboard() {
+  if (whiteboardActive()) {
+    stopOwnWhiteboard();
+    return false;
+  }
+  sourceExpanded = false;
+  const active = sync.enable(true);
   if (active) openDesktopBoard();
-  else desktopBoard.close();
   window.dispatchEvent(new Event('whiteboard-state'));
   return active;
 }
@@ -1302,11 +1314,12 @@ export function viewerBrushPanel(container) {
 }
 export function decorateWhiteboard(container, item) {
   let instance = byContainer.get(container);
-  if (instance && (item.lane !== 'screen' || instance.key !== item.key)) {
+  const visible = item.lane === 'screen' && (item.self || (item.watching && item.stream));
+  if (instance && (!visible || instance.key !== item.key)) {
     instance.close();
     instance = null;
   }
-  if (item.lane !== 'screen') return;
+  if (!visible) return;
   if (!instance) {
     instance = new WhiteboardOverlay(container, item);
     mounts.add(instance);

@@ -12,7 +12,6 @@ import {
   localCall,
   contactable,
   inviteCaller,
-  peerScreenWatching,
   setPeerScreenWatching,
   canInviteStageSpeaker,
   inviteStageSpeaker,
@@ -49,6 +48,7 @@ import { whiteboardActive, toggleWhiteboard } from './whiteboard.js';
 import { visibleCallFeeds } from './call-preferences.js';
 import { showAudioPopover, showCameraPopover } from './audio-popover.js';
 import { callPeerEvents, toggleEffectiveMute } from './call-events.mjs';
+import { cancelButtonSound, setCallAudioMuted } from './button-sounds.js';
 export const call = {
   active: false,
   info: null,
@@ -63,11 +63,19 @@ export const call = {
   activity: '',
   epoch: 0,
 };
-const sound = (k) => Promise.resolve(playSound(k)).catch(() => {});
+setCallAudioMuted(call.deaf);
+function sound(k) {
+  cancelButtonSound();
+  return Promise.resolve(playSound(k)).catch(() => {});
+}
 const shareAudio = createShareAudioMeter();
 let nativeRendering = false;
 function syncMedia() {
-  shareAudio.bind(call.shared?.getAudioTracks()[0]);
+  const systemAudio = call.shared?.getAudioTracks()[0];
+  const deaf = call.deaf || deafenedByServer();
+  // A system-audio share can capture local playback through Windows loopback.
+  setCallAudioMuted(deaf || Boolean(systemAudio));
+  shareAudio.bind(systemAudio);
   if (nativeRendering !== call.active) {
     nativeRendering = call.active;
     void window.desktop?.setCallRendering?.(call.active)?.catch(() => {});
@@ -82,18 +90,18 @@ function syncMedia() {
     voice: call.mic?.stream.getAudioTracks()[0],
     camera: call.camera?.getVideoTracks()[0],
     screen: call.shared?.getVideoTracks()[0],
-    system: call.shared?.getAudioTracks()[0],
+    system: systemAudio,
   };
   localCall(
     scope,
     tracks,
     info?.serverId ? getSocialService().read().serverInfo[info.serverId]?.quality : null,
-    call.deaf || deafenedByServer(),
+    deaf,
     Boolean(info?.stage && call.stageSpeaker),
     !info?.incoming,
     {
       muted: microphoneMuted(),
-      deaf: call.deaf || deafenedByServer(),
+      deaf,
       camera: Boolean(tracks.camera),
       screen: Boolean(tracks.screen),
     }
@@ -208,14 +216,18 @@ function feeds() {
       muted: peer.muted,
       deaf: peer.deaf,
     });
-    if (peer.watching && peer.video.has('screen'))
+    // Keep an announced share in the layout even before a track is requested.
+    // The main grid and every detached window share one local subscription.
+    if (peer.screen)
       items.push({
         key: peer.id + ':screen',
         id: peer.id,
         lane: 'screen',
         name: peer.name + ' · Ekran paylaşımı',
-        stream: peer.video.get('screen'),
-        speaking: peer.systemLevel,
+        watching: peer.watching,
+        setWatching: (watching) => setPeerScreenWatching(peer.id, watching),
+        stream: peer.watching ? peer.video.get('screen') : null,
+        speaking: peer.watching ? peer.systemLevel : 0,
         connected: peer.connected,
       });
   }
@@ -419,10 +431,14 @@ const viewer = createCallViewer({
       const lane = item.lane === 'screen' ? 'system' : 'voice',
         mix = peerPlayback(item.id, lane);
       if (item.lane === 'screen') {
-        command('Alınan yayın kalitesi', () => showReceivedQuality(item), { external: true });
-        command('Yayını İzlemeyi Bırak', () => setPeerScreenWatching(item.id, false), { external: true });
-      } else if (!peerScreenWatching(item.id))
-        command('Yayını Yeniden İzle', () => setPeerScreenWatching(item.id, true));
+        command(
+          item.watching ? 'Yayını izlemeyi bırak' : 'Yayını izle',
+          () => item.setWatching(!item.watching),
+          { external: true }
+        );
+        if (item.stream)
+          command('Alınan yayın kalitesi', () => showReceivedQuality(item), { external: true });
+      }
       command(
         lane === 'system' ? 'Yayını sustur' : 'Sustur',
         () => setPeerPlayback(item.id, lane, { muted: !mix.muted }),
@@ -919,6 +935,7 @@ async function cameraPreview() {
 }
 async function toggleCamera() {
   if (!call.active) return;
+  cancelButtonSound();
   if (call.camera) {
     cameraGeneration++;
     stopStream(call.camera);
@@ -1130,6 +1147,7 @@ function boardButtons(close) {
       })
     );
   }
+  for (const item of items) item.dataset.noButtonSound = '';
   return items;
 }
 function board(anchor) {
@@ -1333,9 +1351,9 @@ export function showCall(header, content, settings, navigate = callNavigate) {
         items.push(b);
       }
       for (const peer of otherCallers())
-        if (!peerScreenWatching(peer.id))
+        if (peer.screen && !peer.watching)
           items.push(
-            textButton(peer.name + ' · Yayını Yeniden İzle', () => {
+            textButton(peer.name + ' · Yayını izle', () => {
               closePopover();
               setPeerScreenWatching(peer.id, true);
             })
@@ -1366,7 +1384,8 @@ export function showCall(header, content, settings, navigate = callNavigate) {
     other,
     action('Bağlantıyı Kes', 'phone-off', () => endCall(), 'hangup')
   );
-  const showSpeakers = call.info.stage && !viewer.selected() && !feeds().some((item) => item.stream);
+  const showSpeakers =
+    call.info.stage && !viewer.selected() && !feeds().some((item) => item.stream || item.lane === 'screen');
   const activeView = showSpeakers
     ? renderStage(
         call,

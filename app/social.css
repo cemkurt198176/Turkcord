@@ -66,6 +66,7 @@
   background: var(--sh-nav);
 }
 .sh-social-top {
+  container-type: inline-size;
   min-width: 0;
   background: var(--sh-base);
   padding: 0 !important;
@@ -288,6 +289,8 @@
 .sh-friends-header {
   gap: 9px;
   padding-left: 24px;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 .sh-friends-header strong {
   gap: 5px;
@@ -324,7 +327,7 @@
 .sh-header .sh-tab {
   padding: 6px 15.5px;
   background: transparent;
-  border-radius: 7px;
+  border-radius: 9px;
   color: var(--sh-soft);
   font-weight: 550;
 }
@@ -334,7 +337,8 @@
   color: var(--tc-text);
 }
 .sh-header .sh-tab.accent {
-  background: var(--tc-tint);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--tc-line);
   color: var(--tc-tint-text);
 }
 .sh-header .sh-tab.accent:hover {
@@ -397,7 +401,39 @@
   min-width: 0;
   min-height: 0;
 }
+.sh-friends {
+  container-type: inline-size;
+}
+/* CSS zoom changes the space available to the chat without changing the
+   viewport media query. Collapse the activity panel before it crowds chat. */
+@container (width < 790px) {
+  .sh-friends > .sh-active {
+    display: none;
+  }
+  .sh-friends-header {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .sh-friends-header .sh-tab {
+    padding-inline: 9px;
+    font-size: 14px;
+  }
+}
+@container (width < 615px) {
+  .sh-friends-header > i {
+    display: none;
+  }
+  .sh-friends-header > .sh-friends-home {
+    font-size: 0;
+    gap: 0;
+  }
+  .sh-friends-header .sh-tab {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+}
 .sh-friends > main {
+  container-type: inline-size;
   flex: 1;
   min-width: 0;
   overflow: auto;
@@ -409,6 +445,10 @@
 }
 .sh-add-section {
   border-bottom: 1px solid var(--sh-line);
+  padding-block: 26px;
+}
+.sh-add-section > :is(h2, p) {
+  padding-right: 96px;
 }
 .sh-add-section h2,
 .sh-discover h2,
@@ -417,18 +457,31 @@
 }
 .sh-add-section p,
 .sh-discover p {
-  font-weight: 550;
+  font-weight: 400;
   color: var(--tc-soft);
 }
 .sh-request {
-  margin: 12.5px 0 7px;
-  padding: 12px;
+  margin: 19px 0 7px;
+  padding: 9px 9px 9px 16px;
   background: var(--tc-inset);
-  border: 1px solid var(--tc-line);
-  border-radius: 15px;
+  border: 1px solid color-mix(in srgb, var(--tc-control-edge) 45%, var(--tc-line));
+  border-radius: 13px;
 }
 .sh-request:focus-within {
   border-color: var(--tc-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tc-focus) 15%, transparent);
+}
+.sh-request input::placeholder,
+.sh-filter::placeholder,
+.sh-message-filter::placeholder {
+  color: var(--tc-muted);
+}
+.sh-request > div::before {
+  content: '@';
+  color: var(--tc-muted);
+  font-size: 19px;
+  line-height: 1;
+  margin-right: -6px;
 }
 .sh-request > div {
   display: flex;
@@ -468,7 +521,18 @@
   display: none;
 }
 .sh-add-section > footer {
-  margin-top: 14px;
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+}
+.sh-add-section > footer small {
+  color: var(--tc-muted);
+}
+.sh-add-section > footer [data-copied] {
+  color: var(--tc-tint-text);
+  background: var(--tc-tint);
 }
 .sh-add-section > footer button {
   display: inline-flex;
@@ -1049,7 +1113,22 @@
   background: var(--tc-panel);
   border: 1px solid var(--tc-hover);
   color: var(--sh-text);
-  box-shadow: 0 12px 36px #0006;
+  box-shadow:
+    0 18px 54px #10090c40,
+    0 3px 10px #10090c22;
+}
+.sh-social-dialog:not(.sh-channel-editor) > section > header {
+  gap: 14px;
+  margin-bottom: 13px;
+  overflow-wrap: anywhere;
+}
+.sh-social-dialog form[data-form='group'] footer small {
+  margin-right: auto;
+}
+.sh-social-dialog :is(input:not([type='checkbox']), textarea, select):focus,
+:is(.sh-filter, .sh-message-filter, .sh-quick-search):focus {
+  outline: 2px solid var(--tc-focus);
+  outline-offset: 1px;
 }
 .sh-social-dialog > section {
   width: min(440px, 100%);
@@ -1104,9 +1183,18 @@
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
-  border-radius: 6px;
-  background: var(--tc-line);
+  border-radius: 9px;
+  background: var(--tc-inset);
+  cursor: pointer;
+  overflow-wrap: anywhere;
   margin: 0;
+}
+.sh-picker label:hover {
+  background: var(--tc-hover);
+}
+.sh-picker label:has(:checked) {
+  background: var(--tc-tint);
+  color: var(--tc-tint-text);
 }
 .sh-picker input {
   margin-left: auto;
@@ -1125,7 +1213,7 @@
   position: fixed;
   z-index: 2300;
   padding: 8px;
-  border-radius: 8px;
+  border-radius: 12px;
   min-width: 218px;
   max-width: min(340px, calc(100vw - 8px));
   max-height: calc(100vh - 8px);
@@ -1136,12 +1224,14 @@
 .sh-social-menu .sh-sticker-grid button {
   display: block;
   width: 100%;
-  padding: 6px 8px;
+  padding: 8px 10px;
   font-size: 14px;
-  border-radius: 4px;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
 }
-.sh-social-menu button:hover {
+.sh-social-menu button:enabled:is(:hover, :focus-visible) {
   background: var(--tc-tint-hover);
+  color: var(--tc-tint-text);
 }
 .sh-social-menu .danger {
   color: #f18a93;
@@ -1490,6 +1580,8 @@
   white-space: normal;
   overflow-wrap: anywhere;
   vertical-align: baseline;
+  text-underline-offset: 0.21em;
+  text-decoration-thickness: 0.09em;
 }
 .sh-social-main .sh-link:hover {
   text-decoration: underline;
@@ -1505,12 +1597,13 @@
   flex-direction: column;
   justify-content: center;
   gap: 5px;
-  border-left: 4px solid #d5d5dc;
-  background: #25252b;
-  padding: 12px;
-  max-width: 440px;
-  margin-top: 3px;
-  border-radius: 4px;
+  border: 1px solid var(--tc-line);
+  border-left: 3px solid var(--tc-primary);
+  background: var(--tc-panel);
+  padding: 12px 16px;
+  max-width: min(440px, 100%);
+  margin-top: 7px;
+  border-radius: 10px;
 }
 .sh-link-preview .sh-button {
   display: block;
@@ -1594,22 +1687,39 @@
   object-position: center bottom;
   pointer-events: none;
 }
-@media (max-width: 1160px) {
+@container (width < 560px) {
   .sh-friend-robot {
     width: 63px;
     height: 55px;
     right: 8px;
   }
-  .sh-add-section > p {
+  .sh-add-section > :is(p, h2) {
     padding-right: 70px;
   }
 }
-@media (max-width: 780px) {
+@container (width < 440px) {
   .sh-friend-robot {
     display: none;
   }
-  .sh-add-section > p {
+  .sh-add-section > :is(p, h2) {
     padding-right: 0;
+  }
+  .sh-request {
+    padding: 10px;
+  }
+  .sh-request > div {
+    flex-direction: column;
+  }
+  .sh-request > div::before {
+    display: none;
+  }
+  .sh-request input,
+  .sh-request button {
+    width: 100%;
+    justify-content: center;
+  }
+  .sh-request input {
+    padding: 6px;
   }
 }
 .sh-channel-wrap {

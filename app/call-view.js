@@ -1,13 +1,31 @@
-import { action, avatar, el } from './ui.js';
+import { action, avatar, el, placeOverlay } from './ui.js';
 import { activeAudioLevel, maintainPlayback } from './call-media.mjs';
 import { decorateWhiteboard } from './whiteboard.js';
 import { previewStreamFor } from './share-preview.mjs';
+
+const waitingForShare = (item) => item.lane === 'screen' && !item.self && (!item.watching || !item.stream);
 
 export function syncFeed(parent, item) {
   const doc = parent.ownerDocument,
     current = parent.firstElementChild;
   let next;
-  if (item.stream) {
+  if (waitingForShare(item)) {
+    // The main grid already has a native button around its content. Detached
+    // windows have a plain container and need a keyboard-accessible button.
+    const loading = item.watching;
+    const cls = loading ? 'stream-loading' : 'stream-watch';
+    const standalone = !parent.matches('button');
+    if (current?.classList.contains(cls)) return current;
+    next = doc.createElement(standalone && !loading ? 'button' : 'span');
+    next.className = cls;
+    next.textContent = loading ? 'Bağlanıyor…' : 'Yayını izle';
+    if (loading) next.setAttribute('role', 'status');
+    else if (standalone) {
+      next.type = 'button';
+      next.setAttribute('aria-label', item.name + ' · Yayını izle');
+      next.onclick = () => item.setWatching(true);
+    }
+  } else if (item.stream) {
     const video = current?.tagName === 'VIDEO' ? current : doc.createElement('video');
     if (video !== current) {
       video.playsInline = true;
@@ -288,9 +306,11 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
         b.setAttribute('aria-expanded', 'true');
         const r = b.getBoundingClientRect(),
           size = panel.getBoundingClientRect();
-        panel.style.left =
-          Math.max(4, r.right + size.width + 4 <= innerWidth ? r.right + 3 : r.left - size.width - 3) + 'px';
-        panel.style.top = Math.max(4, Math.min(r.top, innerHeight - size.height - 4)) + 'px';
+        placeOverlay(
+          panel,
+          r.right + size.width + 6 <= innerWidth ? r.right + 3 : r.left - size.width - 3,
+          r.top
+        );
         if (moveFocus) panel.querySelector('button:not(:disabled)')?.focus();
       }
       b.onpointerenter = () => show();
@@ -312,7 +332,7 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
       if (!full) {
         if (selected === item.key) command('Izgara görünümü', returnGrid);
         else command('Odaklan', () => focus(item.key));
-        command('Tam ekran', () => void fullscreen(item));
+        if (!waitingForShare(item)) command('Tam ekran', () => void fullscreen(item));
         command('Kullanıcıyı Ayrı Pencereye Al', () => popout(item.key), { icon: 'external-link' });
       } else {
         command('Tam ekrandan çık', () => void exitFullscreen());
@@ -325,12 +345,8 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
     menuControls(item, node, command, { separator, submenu, views });
     (full || document.body).append(node);
     menu = { node, anchor };
-    const r = anchor.getBoundingClientRect(),
-      size = node.getBoundingClientRect(),
-      x = point?.x ?? r.right,
-      y = point?.y ?? r.bottom;
-    node.style.left = Math.max(4, Math.min(x, innerWidth - size.width - 4)) + 'px';
-    node.style.top = Math.max(4, Math.min(y, innerHeight - size.height - 4)) + 'px';
+    const r = anchor.getBoundingClientRect();
+    placeOverlay(node, point?.x ?? r.right, point?.y ?? r.bottom);
     node.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
     node.onkeydown = (e) => {
       if (e.key === 'ArrowLeft' && panel?.contains(e.target)) {
@@ -377,17 +393,32 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
     t.dataset.callDeaf = String(Boolean(item.deaf));
     const [hit, label, tools] = t.children;
     hit.type = 'button';
-    hit.setAttribute(
-      'aria-label',
-      item.name + (size === 'call-spotlight' ? ' · Izgara görünümü' : ' · Odaklan')
-    );
-    hit.setAttribute('aria-pressed', String(size === 'call-spotlight'));
+    const waiting = waitingForShare(item);
+    const actionLabel = waiting
+      ? item.watching
+        ? 'Bağlanıyor…'
+        : 'Yayını izle'
+      : size === 'call-spotlight'
+        ? 'Izgara görünümü'
+        : 'Odaklan';
+    hit.setAttribute('aria-label', item.name + ' · ' + actionLabel);
+    if (waiting) hit.removeAttribute('aria-pressed');
+    else hit.setAttribute('aria-pressed', String(size === 'call-spotlight'));
+    if (waiting && item.watching) hit.setAttribute('aria-disabled', 'true');
+    else hit.removeAttribute('aria-disabled');
     syncFeed(hit, item);
     label.textContent = item.name + (item.connected === false ? ' · Bağlanıyor…' : '');
-    const activate = () => (selected === item.key ? returnGrid() : focus(item.key));
+    const activate = () => {
+      if (waiting) {
+        if (!item.watching) item.setWatching(true);
+        return;
+      }
+      if (selected === item.key) returnGrid();
+      else focus(item.key);
+    };
     hit.onclick = (e) => {
       clearTimeout(clickTimer);
-      if (e.detail === 0) {
+      if (e.detail === 0 || waiting) {
         activate();
         return;
       }
@@ -399,6 +430,7 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
     hit.ondblclick = (e) => {
       e.preventDefault();
       clearTimeout(clickTimer);
+      if (waiting) return;
       void fullscreen(item);
     };
     t.oncontextmenu = (e) => {
@@ -406,14 +438,8 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
       openMenu(item, hit, { x: e.clientX, y: e.clientY });
     };
     hit.onkeydown = (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        if (!e.repeat) {
-          clearTimeout(clickTimer);
-          activate();
-        }
-        return;
-      }
+      // Enter and Space activate the native button, including click feedback.
+      if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
       if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
         e.preventDefault();
         openMenu(item, hit);
@@ -436,13 +462,15 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
         })
       );
     }
+    tools.firstElementChild.hidden = waiting;
     decorateWhiteboard(t, item);
     return t;
   }
   function syncFull() {
     if (!full) return;
     const item = sources().find((t) => t.key === fullKey);
-    if (!item) {
+    if (!item || waitingForShare(item)) {
+      if (item) syncFeed(full.querySelector('.expanded-feed'), item);
       void exitFullscreen();
       return;
     }
@@ -457,6 +485,10 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
   async function fullscreen(item) {
     clearTimeout(clickTimer);
     closeMenu();
+    if (waitingForShare(item)) {
+      focus(item.key);
+      return;
+    }
     if (full) return;
     selected = item.key;
     refresh();

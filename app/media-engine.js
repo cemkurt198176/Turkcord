@@ -3,7 +3,7 @@ import { getPreferences } from './settings-store.js';
 import { captureLimit } from './bandwidth.js';
 import { mediaEvents, soundKey } from './media-events.js';
 import { availableSound, synthesizeEffect } from './sound-effects.mjs';
-import { normalizeChord, keyChord } from './desktop-shortcuts.mjs';
+import { floatingShortcutAllowed, normalizeChord, keyChord } from './desktop-shortcuts.mjs';
 import { forgetWhiteboardSource } from './whiteboard-source.js';
 import { releaseSharePreview } from './share-preview.mjs';
 
@@ -42,6 +42,8 @@ export const defaultMediaPreferences = Object.freeze({
   sensitivity: -50,
   pushToTalk: false,
   shortcut: 'Space',
+  floatingShortcutEnabled: false,
+  floatingShortcut: 'F8',
   mirrorCamera: true,
   previewCameraBeforeCall: false,
   bandwidth: 'saver',
@@ -91,12 +93,15 @@ export function normalizeMediaPreferences(raw) {
   const result = { ...defaultMediaPreferences };
   for (const [key, fallback] of Object.entries(result)) {
     const value = raw?.[key];
+    if (key === 'floatingShortcut' && value !== undefined && !floatingShortcutAllowed(value)) {
+      result.floatingShortcutEnabled = false;
+      continue;
+    }
     if (typeof value !== typeof fallback) continue;
     if (choices[key] && !choices[key].includes(value)) continue;
-    if (key === 'shortcut') {
+    if (key === 'shortcut' || key === 'floatingShortcut') {
       const chord = normalizeChord(value);
-      if (!chord) continue;
-      result.shortcut = chord;
+      if (chord) result[key] = chord;
       continue;
     }
     if (key === 'serverEntranceSounds') {

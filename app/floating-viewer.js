@@ -1,6 +1,8 @@
 // Coordinates native window geometry and media tiles. Layout, visibility and
 // pins are local preferences and never change another participant’s stream.
 
+import { followWindowMotion } from './settings-store.js';
+import { installButtonSounds } from './button-sounds.js';
 import { read, write } from './state.js';
 import {
   MAX_DIMENSION,
@@ -25,6 +27,7 @@ import {
 import { activeAudioLevel, maintainPlayback } from './call-media.mjs';
 import {
   decorateWhiteboard,
+  stopOwnWhiteboard,
   toggleWhiteboard,
   whiteboardActive,
   sourceBrushesExpanded,
@@ -66,6 +69,8 @@ const BAR_IDLE_MS = 4500;
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const hasVideo = (item) =>
   Boolean(item.stream?.getVideoTracks().some((track) => track.readyState === 'live'));
+const remoteShare = (item) => item?.lane === 'screen' && !item.self;
+const canDrawOnShare = (item) => remoteShare(item) && item.watching && hasVideo(item);
 const validBounds = (b) =>
   b && ['x', 'y', 'width', 'height'].every((key) => Number.isFinite(b[key])) && b.width > 0 && b.height > 0;
 const point = (e) => ({ x: e.screenX, y: e.screenY });
@@ -146,9 +151,14 @@ function activeButton(el, value) {
   el.classList.toggle('is-on', active);
   el.setAttribute('aria-pressed', String(active));
 }
+function reduceMotion(win) {
+  return (
+    document.documentElement.dataset.reducedMotion === 'true' ||
+    win.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
 function animateDrop(el) {
-  if (!el?.isConnected || el.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches)
-    return;
+  if (!el?.isConnected || reduceMotion(el.ownerDocument.defaultView)) return;
   const turn = [-2.2, 0, 2.2][Math.floor(Math.random() * 3)];
   el.animate(
     [
@@ -221,6 +231,7 @@ export function createFloatingViewer({
     stopping = false,
     stateTimer = null;
   let visibilityRevision = -1,
+    lastMinimize = 0,
     auxiliaryFocused = false,
     holdingViewer = false;
   // A palette and its launcher are one presentation. Windows can focus their
@@ -236,7 +247,8 @@ export function createFloatingViewer({
   const speechHold = new Map();
   const sourceFor = (key) => sources().find((item) => item.key === key);
   const mediaTrack = (item) => item.stream?.getVideoTracks().find((track) => track.readyState === 'live');
-  const live = () => sources().filter(hasVideo);
+  // An announced share is a tile even before this viewer requests its stream.
+  const live = () => sources().filter((item) => remoteShare(item) || hasVideo(item));
   const pinned = (key) => Object.hasOwn(prefs.anchors, key);
   const positionLocked = (record) =>
     record.mode === 'grid' ? prefs.gridLocked : prefs.lockedTiles.includes(record.key);
@@ -452,12 +464,8 @@ export function createFloatingViewer({
   }
   function forget(record) {
     if (record.closed) return;
-    if (record.mode === 'grid') {
-      floatingBoardKey = null;
-      dismissed = true;
-      manual = false;
-    }
-    dispose(record, false);
+    if (record === grid) userCloseGrid(false);
+    else dispose(record, false);
     if (!stopping) update();
   }
   function close() {
@@ -482,11 +490,15 @@ export function createFloatingViewer({
     for (const record of [...windows.values()]) dispose(record);
     stopping = false;
   }
-  function userCloseGrid() {
+  // The expanded bar, collapsed dock and native close gesture have the same
+  // lifetime. Hiding on focus change or closing one tile is only a layout change.
+  function userCloseGrid(expected = true) {
     manual = false;
-    dismissed = context();
+    dismissed = true;
     floatingBoardKey = null;
-    if (grid) dispose(grid);
+    holdingViewer = false;
+    if (grid) dispose(grid, expected);
+    stopOwnWhiteboard();
   }
   function createRecord(mode, key, options = {}) {
     const name =
@@ -540,6 +552,8 @@ export function createFloatingViewer({
       void (async () => {
         record.root = root;
         record.doc = child.document;
+        installButtonSounds(record.doc);
+        followWindowMotion(record.doc);
         root.dataset.mode = mode === 'grid' ? 'grid' : 'tile';
         options.onDocument?.(record.doc);
         if (key !== BRUSHES) setupFeedMenu(record);
@@ -694,7 +708,7 @@ export function createFloatingViewer({
     );
   }
   function visibleWanted(record) {
-    if (!isActive() || !prefs.viewerEnabled || record.closed) return false;
+    if (!isActive() || (!prefs.viewerEnabled && !manual) || record.closed) return false;
     if (record.mode === 'grid') return manual || (context() && live().length > 0 && !dismissed);
     if (record.key === BRUSHES) return hasBrushTarget() && (record.manual || record.preview || context());
     return record.manual || record.preview || (context() && Boolean(sourceFor(record.key)));
@@ -706,20 +720,25 @@ export function createFloatingViewer({
   }
   function update() {
     if (stopping || !capable()) return;
-    if (!isActive() || !prefs.viewerEnabled) {
+    if (!isActive() || (!prefs.viewerEnabled && !manual)) {
       if (windows.size) close();
       return;
     }
-    if (floatingBoardKey !== null && !whiteboardActive(floatingBoardKey)) floatingBoardKey = null;
+    if (
+      floatingBoardKey !== null &&
+      (!whiteboardActive(floatingBoardKey) ||
+        (floatingBoardKey !== 'self:screen' && !canDrawOnShare(sourceFor(floatingBoardKey))))
+    )
+      floatingBoardKey = null;
     const contextual = context();
+    // Subscribing and unsubscribing change tracks but do not announce a new
+    // share. Keep an explicitly dismissed window closed across both changes.
     const current = new Map(
-      sources()
-        .filter(hasVideo)
-        .map((item) => [item.key, mediaTrack(item)])
+      live().map((item) => [item.key, remoteShare(item) ? item.key : mediaTrack(item)])
     );
     if (!contextual || [...current].some(([key, track]) => liveTracks.get(key) !== track)) dismissed = false;
     liveTracks = current;
-    if ((manual || (contextual && live().length > 0 && !dismissed)) && !grid) createRecord('grid');
+    if ((manual || (contextual && current.size > 0 && !dismissed)) && !grid) createRecord('grid');
     for (const [key, record] of detached) {
       const available = key === BRUSHES ? hasBrushTarget() : sourceFor(key);
       if (!available) {
@@ -769,11 +788,25 @@ export function createFloatingViewer({
     createRecord('tile', key, { manual: true });
     if (grid?.root) layout(grid);
   }
+  // A shortcut controls this presentation only. Leave the automatic opening
+  // preference and other participants' layouts untouched.
+  function toggleWindow() {
+    if (!isActive() || !capable()) return;
+    if (grid && (manual || grid.visible || visibleWanted(grid))) {
+      userCloseGrid();
+      return;
+    }
+    dismissed = false;
+    manual = true;
+    update();
+  }
   function toggleEnabled() {
     prefs.viewerEnabled = !prefs.viewerEnabled;
     save();
-    if (!prefs.viewerEnabled) close();
-    else {
+    if (!prefs.viewerEnabled) {
+      if (grid?.visible) userCloseGrid();
+      close();
+    } else {
       dismissed = false;
       update();
     }
@@ -799,7 +832,9 @@ export function createFloatingViewer({
     if (Number.isFinite(state.revision)) visibilityRevision = state.revision;
     // A fresh minimize starts a new presentation, even when the OS never
     // foregrounded the restored main window (for example on a second display).
-    if (mainVisible && state.visible === false) dismissed = false;
+    const minimizedAgain = Number.isFinite(state.minimizeRevision) && state.minimizeRevision > lastMinimize;
+    if (minimizedAgain) lastMinimize = state.minimizeRevision;
+    if ((mainVisible || minimizedAgain) && state.visible === false) dismissed = false;
     mainVisible = state.visible !== false;
     const returningFromAuxiliary = auxiliaryFocused && state.focused === true && !state.auxiliaryFocused;
     auxiliaryFocused = state.auxiliaryFocused === true;
@@ -889,7 +924,7 @@ export function createFloatingViewer({
   function hasBrushTarget() {
     if (whiteboardActive()) return true;
     const key = remotePanel?.key || priorRemoteBrush?.key || preferredBoard;
-    return Boolean(key && whiteboardActive(key) && sourceFor(key));
+    return Boolean(key && whiteboardActive(key) && canDrawOnShare(sourceFor(key)));
   }
   function shownBrush(record) {
     return record?.root?.dataset.mode === 'dock' ? record.dockBrush : record?.brushes;
@@ -898,7 +933,7 @@ export function createFloatingViewer({
     const panels = [];
     if (!whiteboardActive()) {
       const collect = (entry) => {
-        if (entry?.item?.lane !== 'screen' || entry.item.self || !entry.content.isConnected) return;
+        if (!canDrawOnShare(entry?.item) || !entry.content.isConnected) return;
         const panel = viewerBrushPanel(entry.content);
         if (panel) panels.push(panel);
       };
@@ -916,7 +951,11 @@ export function createFloatingViewer({
       remotePanel?.dockViewerBrushes(false);
       remotePanel = next;
     }
-    if (priorRemoteBrush && !whiteboardActive(priorRemoteBrush.key)) priorRemoteBrush = null;
+    if (
+      priorRemoteBrush &&
+      (!whiteboardActive(priorRemoteBrush.key) || !canDrawOnShare(sourceFor(priorRemoteBrush.key)))
+    )
+      priorRemoteBrush = null;
   }
   function reachableBrush(record, chip) {
     if (!record?.visible || !record.nativeVisible || !chip?.isConnected || chip.hidden) return false;
@@ -1066,7 +1105,9 @@ export function createFloatingViewer({
           record.animating ||
           root.dataset.mode === 'dock' ||
           drag ||
-          event.target.closest('button,input,textarea,.wb-toolbar,.wb-preset-panel,.wb-text-editor')
+          event.target.closest(
+            'button:not(.stream-watch),input,textarea,.wb-toolbar,.wb-preset-panel,.wb-text-editor'
+          )
         )
           return;
         const key = event.target.closest('.floating-tile')?.dataset.feed;
@@ -1091,6 +1132,13 @@ export function createFloatingViewer({
           };
           menu.append(row);
         }
+        if (remoteShare(item) && typeof item.setWatching === 'function')
+          command(
+            item,
+            item.watching ? 'stop-watching' : 'watch-stream',
+            item.watching ? 'Yayını izlemeyi bırak' : 'Yayını izle',
+            (key) => sourceFor(key)?.setWatching?.(!item.watching)
+          );
         if (item)
           command(
             item,
@@ -1158,11 +1206,11 @@ export function createFloatingViewer({
         })
       );
     }
-    if (!item.self && item.lane === 'screen')
+    if (remoteShare(item))
       tile.addEventListener(
         'pointerdown',
         () => {
-          if (preferredBoard !== item.key && whiteboardActive(item.key)) {
+          if (canDrawOnShare(data.item) && preferredBoard !== item.key && whiteboardActive(item.key)) {
             preferredBoard = item.key;
             if (grid) updateBoardControls(grid);
           }
@@ -1336,13 +1384,7 @@ export function createFloatingViewer({
     }
     record.viewport = viewport;
     let before = null;
-    if (
-      rearranged &&
-      !prefs.collapsed &&
-      !drag &&
-      !record.boardBusy &&
-      !record.window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
+    if (rearranged && !prefs.collapsed && !drag && !record.boardBusy && !reduceMotion(record.window)) {
       before = new Map();
       for (const [key, entry] of record.tiles)
         if (entry.tile.parentNode === record.body) before.set(key, entry.tile.getBoundingClientRect());
@@ -1564,7 +1606,7 @@ export function createFloatingViewer({
       'chevron-down',
       () => void collapseGrid(record)
     );
-    const closeButton = button(doc, 'Kapat', 'close', 'x', userCloseGrid);
+    const closeButton = button(doc, 'Kapat', 'close', 'x', () => userCloseGrid());
     record.board = boardButton(doc);
     record.brushes = brushButton(doc);
     bar.append(record.board, record.brushes, choose, lock, back);
@@ -1747,7 +1789,7 @@ export function createFloatingViewer({
       addTransparency(record, controls);
       controls.append(
         button(doc, 'Görünümü Genişlet', 'expand', 'chevron-down', () => void expandGrid(record)),
-        button(doc, 'Kapat', 'close', 'x', userCloseGrid)
+        button(doc, 'Kapat', 'close', 'x', () => userCloseGrid())
       );
       record.dockControls = controls;
       root.prepend(controls);
@@ -1762,7 +1804,7 @@ export function createFloatingViewer({
   }
   async function animateBounds(record, target, expanding) {
     const start = (await getBounds(record)) || target,
-      reduced = record.window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      reduced = reduceMotion(record.window);
     const steps = reduced ? 1 : 9,
       keys = ['x', 'y', 'width', 'height'];
     for (let step = 1; step <= steps && !record.closed; step++) {
@@ -1794,7 +1836,7 @@ export function createFloatingViewer({
       const dock = dockPlacement(bounds, bounds.workArea);
       prefs.dockEdge = dock.edge;
       prefs.collapsed = true;
-      if (record.frame && !record.window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      if (record.frame && !reduceMotion(record.window))
         record.collapseAnimation = record.frame.animate(
           [
             { opacity: 1, transform: 'scale(1)' },
@@ -1841,7 +1883,7 @@ export function createFloatingViewer({
       prefs.collapsed = false;
       buildGrid(record);
       rememberBounds(record, record.bounds);
-      if (!record.window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      if (!reduceMotion(record.window))
         record.frame.animate(
           [
             { opacity: 0, transform: 'scale(.95)' },
@@ -2407,6 +2449,7 @@ export function createFloatingViewer({
     detach,
     close,
     toggleEnabled,
+    toggleWindow,
     enabled: () => prefs.viewerEnabled,
     setCallView,
     refreshSharePreview,

@@ -10,6 +10,7 @@ import {
 import { qualityControls } from './stream-quality-ui.js';
 import { screenStats } from './peer-runtime.js';
 import { bindWhiteboardSource } from './whiteboard-source.js';
+import { cancelButtonSound } from './button-sounds.js';
 
 function sourcePager(viewport, list, footer) {
   const nav = el('nav', 'share-pages'),
@@ -136,6 +137,7 @@ export function chooseDisplayStream(room = null) {
     }
     async function pick(item) {
       if (busy) return;
+      cancelButtonSound();
       busy = true;
       grid.inert = true;
       tabs.inert = true;

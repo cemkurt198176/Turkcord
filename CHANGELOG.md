@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.04 — 2026-12-26
+
+- Choose **Yayını izle** in a voice channel, call or floating window to start a shared screen and its audio. Right-click the stream and select **Yayını izlemeyi bırak** to stop watching. Your microphone, camera and call stay connected. Update both ends to use on-demand delivery.
+- Enable **Ses ve Görüntü → Kayan pencere kısayolu** to open and close your own floating window during calls, even in the background. The shortcut starts disabled and suggests F8. You can assign another key.
+- Closing the sharer's floating window ends drawing for everyone on that screen and closes the drawing tools. Collapsing the bar keeps the board open. Both actions keep screen sharing active.
+- Search the invite list by name. Friends who already have access or a pending invitation are filtered out, even if the list changes while it is open. If the private message fails, retry it or copy the link.
+- Adjust the quiet wooden click in **Bildirimler → Düğme sesleri**. The default is 18%. Set it to 0% for silence.
+- Find settings more easily, navigate menus with the keyboard and see clearer selections and save feedback. Improved layout, focus and contrast in narrow windows and at larger zoom levels.
+
 ## v1.03 — 2026-12-26
 
 - Move saved settings, local attachments and cached file blocks into separate Turkcord storage for each account. The first sign-in checks the copied files before clearing the previous records. Leave the app open while it finishes.

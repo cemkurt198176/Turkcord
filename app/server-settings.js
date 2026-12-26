@@ -1,4 +1,5 @@
 import { getPreferences } from './settings-store.js';
+import { settingsFilePicker } from './settings-nav.js';
 import { peerState } from './embedded-peers.js';
 import { hasDirectoryAdapter } from './rendezvous.js';
 import { openSpaceInvitePicker } from './space-invite.js';
@@ -45,6 +46,13 @@ const pages = [
   ['community', 'Topluluğu Etkinleştir'],
   ['template', 'Sunucu Şablonu'],
 ];
+const groups = {
+  overview: 'Genel',
+  emoji: 'İçerik',
+  members: 'Üye yönetimi',
+  moderation: 'Güvenlik',
+  community: 'Topluluk',
+};
 const auditNames = {
   join: 'Sunucuya katıldı',
   kick: 'Sunucudan atıldı',
@@ -93,7 +101,7 @@ function select(items, value) {
 }
 function label(text, control) {
   const l = node('label', 'sgs-field', text);
-  l.append(control);
+  l.append(control.type === 'file' ? settingsFilePicker(control) : control);
   return l;
 }
 function submit(form, text, run, error) {
@@ -102,10 +110,17 @@ function submit(form, text, run, error) {
   form.append(b);
   form.onsubmit = async (e) => {
     e.preventDefault();
+    if (b.disabled) return;
+    const focused = document.activeElement === b;
+    b.disabled = true;
     try {
       await run();
     } catch (ex) {
-      error.textContent = ex.message;
+      error(ex.message, true);
+    } finally {
+      b.disabled = false;
+      if (focused && b.isConnected && document.activeElement === document.body)
+        b.focus({ preventScroll: true });
     }
   };
   return b;
@@ -131,17 +146,21 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
   const nav = node('nav', 'st-nav'),
     guildTitle = node('strong', 'sgs-guild'),
     links = node('div', 'st-sidebar-list');
+  nav.setAttribute('aria-label', 'Sunucu ayarları');
   nav.append(guildTitle, links);
   const main = node('div', 'st-main'),
     head = node('div', 'st-header'),
-    title = node('strong');
+    title = node('h1', null, 'Sunucu Ayarları');
   const closeButton = button('×', close, 'st-close');
   closeButton.setAttribute('aria-label', 'Kapat');
+  closeButton.title = 'Kapat (Esc)';
   head.append(title, closeButton);
   const scroll = node('div', 'st-scroll'),
     body = node('div', 'st-content sgs-body');
+  const status = node('p', 'st-status');
+  status.setAttribute('role', 'status');
   scroll.append(body);
-  main.append(head, scroll);
+  main.append(head, scroll, status);
   box.append(nav, main);
   box.tabIndex = -1;
   box.setAttribute('role', 'dialog');
@@ -151,11 +170,10 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
   const siblings = [...document.body.children].filter((n) => n instanceof HTMLElement && !n.inert);
   siblings.forEach((n) => (n.inert = true));
   document.body.append(layer);
+  window.dispatchEvent(new Event('settings-visibility-change'));
   let page = pages.some(([k]) => k === section) ? section : 'overview',
     roleId = '',
     selectedMember = '';
-  const alert = node('p', 'st-error');
-  alert.setAttribute('role', 'alert');
   let timer = 0,
     confirmCard = null;
   const previewUrls = new Set();
@@ -166,10 +184,11 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     for (const url of previewUrls) URL.revokeObjectURL(url);
     previewUrls.clear();
   }
-  function notify(message) {
+  function notify(message, error = false) {
     clearTimeout(timer);
-    alert.textContent = message;
-    timer = setTimeout(() => (alert.textContent = ''), 4000);
+    status.classList.toggle('st-error', error);
+    status.textContent = message;
+    if (message) timer = setTimeout(() => (status.textContent = ''), 5000);
   }
   function close() {
     if (!layer.isConnected) return;
@@ -177,6 +196,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     clearTimeout(timer);
     openServer = null;
     layer.remove();
+    window.dispatchEvent(new Event('settings-visibility-change'));
     siblings.forEach((n) => (n.inert = false));
     document.removeEventListener('keydown', keys, true);
     if (oldFocus instanceof HTMLElement) oldFocus.focus();
@@ -188,16 +208,13 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
       e.preventDefault();
       e.stopImmediatePropagation();
       if (confirmCard) {
-        confirmCard.remove();
-        confirmCard = null;
-        box.inert = false;
-        box.focus();
+        confirmCard.querySelector('button').click();
       } else close();
     }
     if (e.key === 'Tab') {
       const list = [
-        ...(confirmCard || box).querySelectorAll('button:not(:disabled),input,select,textarea'),
-      ].filter((n) => n.getClientRects().length);
+        ...(confirmCard || box).querySelectorAll('button,input,select,textarea,summary'),
+      ].filter((n) => !n.disabled && n.getClientRects().length);
       if (!e.shiftKey && document.activeElement === list.at(-1)) {
         e.preventDefault();
         list[0]?.focus();
@@ -210,28 +227,28 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
   }
   function confirm(title, description, action) {
     const overlay = node('div', 'st-dialog-layer'),
-      d = node('div', 'st-dialog');
+      d = node('div', 'st-dialog'),
+      origin = document.activeElement;
     confirmCard = overlay;
     box.inert = true;
     d.setAttribute('role', 'alertdialog');
     d.setAttribute('aria-modal', 'true');
     d.setAttribute('aria-label', title);
-    const cancel = button('Vazgeç', () => {
+    function dismiss() {
       overlay.remove();
       confirmCard = null;
       box.inert = false;
-      box.focus();
-    });
+      (origin?.isConnected ? origin : box).focus({ preventScroll: true });
+    }
+    const cancel = button('Vazgeç', dismiss);
     const ok = button(
       title,
       () => {
-        overlay.remove();
-        confirmCard = null;
-        box.inert = false;
+        dismiss();
         try {
           action();
         } catch (e) {
-          notify(e.message);
+          notify(e.message, true);
         }
       },
       'st-btn st-primary'
@@ -268,6 +285,10 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
   }
   function refresh(keep = true) {
     const y = keep ? scroll.scrollTop : 0,
+      fromNav = links.contains(document.activeElement),
+      fromBody = body.contains(document.activeElement),
+      controls = 'button,input,select,textarea,summary',
+      index = fromBody ? [...body.querySelectorAll(controls)].indexOf(document.activeElement) : -1,
       s = service.read(),
       srv = s.serverInfo[serverId],
       meta = listServers().find((g) => g.id === serverId);
@@ -276,25 +297,31 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
       return;
     }
     clearPreviews();
-    guildTitle.textContent = meta.name;
-    header();
+    guildTitle.textContent = guildTitle.title = meta.name;
+    notify('');
     body.replaceChildren();
-    body.append(alert);
     const prev = links.scrollTop;
     links.replaceChildren();
-    for (const [id, name] of pages)
-      links.append(
-        button(
-          name,
-          () => {
-            page = id;
-            refresh(false);
-          },
-          'st-navitem' + (page === id ? ' st-active' : '')
-        )
+    for (const [id, name] of pages) {
+      if (groups[id]) links.append(node('div', 'st-grouplabel', groups[id]));
+      const item = button(
+        name,
+        () => {
+          if (page === id) return;
+          page = id;
+          refresh(false);
+        },
+        'st-navitem'
       );
+      if (page === id) {
+        item.classList.add('st-active');
+        item.setAttribute('aria-current', 'page');
+      }
+      links.append(item);
+    }
     links.scrollTop = prev;
-    links.querySelector('.st-active')?.scrollIntoView({ block: 'nearest' });
+    const current = links.querySelector('.st-active');
+    current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const fn = {
       overview,
       roles,
@@ -316,9 +343,10 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     }[page];
     fn(s, srv, meta);
     scroll.scrollTop = y;
-  }
-  function header() {
-    title.textContent = pages.find(([id]) => id === page)?.[1];
+    if (fromNav || fromBody) {
+      const target = keep && fromBody ? body.querySelectorAll(controls)[index] : null;
+      (target || current).focus({ preventScroll: true });
+    }
   }
   function overview(s, srv, meta) {
     const sec = group('Sunucu Profili'),
@@ -399,7 +427,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
         refresh();
         notify('Sunucu profili kaydedildi.');
       },
-      alert
+      notify
     );
     quality(s, srv);
   }
@@ -409,13 +437,15 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     search.type = 'search';
     search.placeholder = 'Rolleri Ara';
     search.setAttribute('aria-label', 'Rolleri Ara');
-    section.append(
+    const tools = node('div', 'sgs-tools');
+    tools.append(
       search,
       button('Rol Oluştur', () => {
         roleId = 'new';
         refresh();
       })
     );
+    section.append(tools);
     const options = [
       ['@everyone', '@everyone'],
       ...srv.roles.map((r) => [r.id, r.name]),
@@ -485,7 +515,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
         refresh();
         notify('Rol kaydedildi.');
       },
-      alert
+      notify
     );
     if (role)
       section.append(
@@ -574,12 +604,14 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     };
     line(setup, 'Doğrulama Seviyesi', verified);
     const sec = group('Üye Yönetimi');
-    if (srv.members.length) {
-      if (!srv.members.includes(selectedMember)) selectedMember = srv.members[0];
+    const members = srv.members.filter((id) => id !== (srv.owner || 'me'));
+    if (!members.length) sec.append(node('p', 'st-help', 'Yönetilebilecek başka üye yok.'));
+    else {
+      if (!members.includes(selectedMember)) selectedMember = members[0];
       const id = selectedMember,
         n = s.people[id]?.name || id,
         picker = select(
-          srv.members.map((k) => [k, s.people[k]?.name || k]),
+          members.map((k) => [k, s.people[k]?.name || k]),
           id
         );
       picker.onchange = () => {
@@ -703,7 +735,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
         });
         notify('Katılım ayarları kaydedildi.');
       },
-      alert
+      notify
     );
   }
   function quality(s, srv) {
@@ -734,7 +766,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
         });
         notify('Kalite tercihleri kaydedildi.');
       },
-      alert
+      notify
     );
   }
   function tag(s, srv) {
@@ -754,7 +786,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
         refresh();
         notify('Sunucu etiketi kaydedildi.');
       },
-      alert
+      notify
     );
     if (srv.tag) line(sec, 'Önizleme', node('strong', 'st-value', srv.tag));
   }
@@ -777,11 +809,10 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     file.accept = audio ? 'audio/*' : 'image/png,image/jpeg,image/gif,image/webp';
     f.append(label('Ad', name), label('Dosya', file));
     sec.append(f);
-    const save = submit(
+    submit(
       f,
       upload,
       async () => {
-        if (save.disabled) return;
         const title = name.value.trim(),
           blob = file.files[0];
         if (!title || !blob) throw Error('Ad ve dosya seç.');
@@ -791,26 +822,21 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
             : !['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(blob.type)
         )
           throw Error('Desteklenen bir dosya türü seç.');
-        save.disabled = true;
+        const attachment = await saveAttachment(blob);
         try {
-          const attachment = await saveAttachment(blob);
-          try {
-            update((server) => {
-              server.assets ??= {};
-              (server.assets[kind] ??= []).push({ id: crypto.randomUUID(), name: title, attachment });
-              recordAudit(server, 'Öğe yüklendi', title);
-            });
-          } catch (e) {
-            await removeAttachment(attachment.key);
-            throw e;
-          }
-        } finally {
-          save.disabled = false;
+          update((server) => {
+            server.assets ??= {};
+            (server.assets[kind] ??= []).push({ id: crypto.randomUUID(), name: title, attachment });
+            recordAudit(server, 'Öğe yüklendi', title);
+          });
+        } catch (e) {
+          await removeAttachment(attachment.key);
+          throw e;
         }
         refresh();
         notify('Dosya kaydedildi.');
       },
-      alert
+      notify
     );
     for (const asset of srv.assets?.[kind] || []) {
       const inline = node('div', 'sgs-asset'),
@@ -832,9 +858,10 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
               inline.replaceChildren(img);
             }
           } catch (e) {
-            notify(e.message);
+            notify(e.message, true);
           }
         });
+      if (audio) preview.dataset.noButtonSound = '';
       const remove = button('Kaldır', () =>
         confirm('Öğeyi Kaldır', asset.name + ' sunucu koleksiyonundan kaldırılacak.', () => {
           update((server) => {
@@ -842,7 +869,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
             recordAudit(server, 'Öğe kaldırıldı', asset.name);
           });
           if (!attachmentInUse(service.read(), asset.attachment.key))
-            void removeAttachment(asset.attachment.key).catch(() => notify('Dosya depodan kaldırılamadı.'));
+            void removeAttachment(asset.attachment.key).catch(() => notify('Dosya depodan kaldırılamadı.', true));
           refresh();
         })
       );
@@ -908,7 +935,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
         update((server) => createLocalInvite(server, { minutes: +duration.value, maxUses: +uses.value }));
         refresh();
       },
-      alert
+      notify
     ).disabled = !!srv.invitesPaused;
     for (const invite of srv.invites || []) {
       const prefs = getPreferences(),
@@ -923,7 +950,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
             await navigator.clipboard.writeText(invite.id);
             notify('Davet kodu kopyalandı.');
           } catch {
-            notify('Davet kodu kopyalanamadı.');
+            notify('Davet kodu kopyalanamadı.', true);
           }
         }),
         button('İptal Et', () => {
@@ -954,8 +981,9 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
           recordAudit(server, 'Erişim ayarları güncellendi', mode.selectedOptions[0].text);
         });
         refresh();
+        notify('Erişim ayarları kaydedildi.');
       },
-      alert
+      notify
     );
     if (srv.admission !== 'review') return;
     const pending = srv.applications || [];
@@ -1004,8 +1032,9 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
           recordAudit(server, 'Entegrasyon eklendi', name.value.trim());
         });
         refresh();
+        notify('Entegrasyon eklendi.');
       },
-      alert
+      notify
     );
     for (const integration of srv.integrations || [])
       line(
@@ -1047,8 +1076,9 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
           recordAudit(server, 'AutoMod kuralı güncellendi', terms.length + ' kelime');
         });
         refresh();
+        notify('Kural kaydedildi.');
       },
-      alert
+      notify
     );
     const test = textField('', 500),
       result = node('output', 'st-value');
@@ -1082,8 +1112,9 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
           recordAudit(server, 'Topluluk ayarı güncellendi', enabled.i.checked ? 'Etkin' : 'Kapalı');
         });
         refresh();
+        notify('Topluluk ayarları kaydedildi.');
       },
-      alert
+      notify
     );
     if (srv.community?.enabled) line(sec, 'Topluluk Durumu', node('span', 'st-value', 'Etkin'));
   }
@@ -1104,8 +1135,9 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
           recordAudit(server, 'Şablon oluşturuldu', name.value.trim());
         });
         refresh();
+        notify('Şablon oluşturuldu.');
       },
-      alert
+      notify
     );
     const t = srv.template;
     if (!t) return;
@@ -1132,7 +1164,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
         }
         notify('Yeni sunucu oluşturuldu.');
       },
-      alert
+      notify
     );
     line(
       sec,

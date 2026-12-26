@@ -30,6 +30,12 @@ contextBridge.exposeInMainWorld(
       },
     }),
     setCallRendering: (active) => ipcRenderer.invoke('call-rendering', active),
+    setFloatingShortcut: (key) => ipcRenderer.invoke('floating-shortcut', key),
+    onFloatingShortcut: (callback) => {
+      const handler = (_event, key) => callback(key);
+      ipcRenderer.on('floating-shortcut-pressed', handler);
+      return () => ipcRenderer.off('floating-shortcut-pressed', handler);
+    },
     onDisplayRemoved: (callback) => {
       const handler = (_event, id) => callback(id);
       ipcRenderer.on('display-removed', handler);
@@ -69,6 +75,7 @@ contextBridge.exposeInMainWorld(
     accountStatus: () => ipcRenderer.invoke('account-status'),
     capturePerformanceTrace: () => ipcRenderer.invoke('performance-trace'),
     revealPerformanceTrace: () => ipcRenderer.invoke('reveal-performance-trace'),
+    loginButtonVolume: () => ipcRenderer.invoke('login-button-volume'),
     rememberState: () => ipcRenderer.invoke('remember-state'),
     setRemember: (enabled) => ipcRenderer.invoke('remember-set', enabled),
     desktopBehavior: () => ipcRenderer.invoke('desktop-behavior'),
@@ -102,6 +109,7 @@ contextBridge.exposeInMainWorld(
       ipcRenderer.invoke('preferences', {
         hardwareAcceleration: p.hardwareAcceleration !== false,
         appIcon: p.appIcon || 'Varsayılan',
+        buttonSoundVolume: p.muteNotifications || (p.streamer && p.streamerMute) ? 0 : p.buttonSoundVolume,
         streamer: p.streamer === true,
         streamerHideWindow: p.streamerHideWindow === true,
       }),

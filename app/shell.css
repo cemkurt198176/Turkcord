@@ -339,17 +339,19 @@ select {
 .sg-pop,
 .sg-dialog {
   color: var(--tc-text);
-  border: 1px solid #36363b;
-  box-shadow: 0 12px 40px #0007;
+  border: 1px solid var(--tc-line);
+  box-shadow:
+    0 18px 54px #10090c40,
+    0 3px 10px #10090c22;
 }
 .sg-pop {
   position: fixed;
-  z-index: 110;
-  min-width: 190px;
+  z-index: 3100;
+  min-width: 208px;
   max-width: min(360px, 92vw);
   padding: 6px;
-  background: var(--tc-line);
-  border-radius: 9px;
+  background: var(--tc-panel);
+  border-radius: 12px;
   max-height: 85vh;
   overflow: auto;
 }
@@ -360,16 +362,19 @@ select {
   text-align: left;
   align-items: center;
   padding: 8px 10px;
+  border-radius: 7px;
+  min-height: 36px;
+  overflow-wrap: anywhere;
   background: transparent;
   color: var(--tc-soft);
 }
-.sg-pop > button:hover {
+.sg-pop > button:is(:hover, :focus-visible):enabled {
   background: var(--tc-hover);
-  color: white;
+  color: var(--tc-text);
 }
 .sg-pop .divider {
   height: 1px;
-  background: #3c3c42;
+  background: var(--tc-line);
   margin: 4px;
 }
 .sg-pop h3,
@@ -379,14 +384,15 @@ select {
 .sg-layer {
   position: fixed;
   inset: 0;
-  background: #000b;
-  z-index: 106;
+  background: #080608a8;
+  z-index: 3000;
   display: grid;
   place-items: center;
 }
 .sg-dialog {
   background: var(--tc-panel);
-  border-radius: 12px;
+  border-radius: 16px;
+  overscroll-behavior: contain;
   width: min(462px, 94vw);
   max-height: 90vh;
   overflow: auto;
@@ -400,6 +406,16 @@ select {
 .sg-dialog-head h2 {
   margin: 0;
   font-size: 20px;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.sg-dialog-head .sg-action {
+  border-radius: 50%;
+  flex: none;
+}
+.sg-dialog-head .sg-action:hover {
+  color: var(--tc-tint-text);
+  background: var(--tc-tint);
 }
 .sg-dialog-body {
   padding: 0 20px 20px;
@@ -408,7 +424,8 @@ select {
 .sg-dialog-body select {
   width: 100%;
   background: var(--tc-inset);
-  border: 1px solid #39393f;
+  border: 1px solid var(--tc-line);
+  border-radius: 9px;
   padding: 9px;
   margin: 6px 0 14px;
 }
@@ -418,22 +435,28 @@ select {
   padding: 9px 14px;
   font-size: 14px;
   font-weight: 600;
+  border-radius: 9px;
 }
 .sg-btn.primary {
   background: var(--tc-primary);
   color: white;
 }
-.sg-btn:hover {
-  filter: brightness(1.14);
+.sg-btn:where(:enabled):hover {
+  background: var(--tc-hover);
 }
 #notice {
   position: fixed;
-  z-index: 160;
+  z-index: 13000;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(440px, 90vw);
+  overflow-wrap: anywhere;
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  border: 1px solid #45454d;
-  border-radius: 8px;
+  border: 1px solid var(--tc-line);
+  box-shadow: 0 6px 24px #10090c33;
+  border-radius: 12px;
   background: var(--tc-raised);
   color: var(--tc-text);
   padding: 10px 16px;
@@ -550,7 +573,7 @@ html[data-settings-theme='light'] #window-title {
 html[data-settings-theme='light']
   :is(.sh-social-side, .sh-social-top, .sh-social-main, .sh-social-dialog, .sh-social-menu) {
   --sh-base: var(--tc-canvas);
-  --sh-nav: var(--tc-text);
+  --sh-nav: var(--tc-navigation);
   --sh-card: var(--tc-panel);
   --sh-selected: var(--tc-hover);
   --sh-line: var(--tc-line);
@@ -609,9 +632,9 @@ html[data-high-contrast='true'] :is(.sh-social-main, .sh-social-top, .sh-social-
   --sh-soft: var(--sh-text);
 }
 html[data-high-contrast='true'] button:focus-visible {
-  outline: 3px solid #ffe16b;
+  outline: 3px solid var(--tc-focus);
 }
-html[data-underline-links='true'] :is(a, .sh-link-preview button) {
+html[data-underline-links='true'] :is(a, .sh-link, .sh-link-preview button) {
   text-decoration: underline;
 }
 html[data-settings-density='Sıkışık'] .sh-message {

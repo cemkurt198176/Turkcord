@@ -1,7 +1,19 @@
 import { getPreferences } from './settings-store.js';
 import { effectsMuted, readMediaPreferences } from './media-engine.js';
+import { installButtonSounds } from './button-sounds.js';
 
-const confirmationUrl = new URL('./assets/invite-confirm.wav', import.meta.url).href;
+export function installActionFeedback(doc = document) {
+  installButtonSounds(doc, () => {
+    const prefs = getPreferences();
+    const { outputVolume, outputDevice } = readMediaPreferences();
+    return {
+      buttonSoundVolume: prefs.buttonSoundVolume,
+      outputVolume,
+      outputDevice,
+      muted: prefs.muteNotifications || effectsMuted('button', prefs),
+    };
+  });
+}
 
 export function confirmAction(button) {
   const prefs = getPreferences();
@@ -17,12 +29,4 @@ export function confirmAction(button) {
       once: true,
     });
   }
-  const media = readMediaPreferences();
-  if (effectsMuted('message', prefs) || !media.soundMessage || !media.outputVolume) return;
-  const audio = new Audio(confirmationUrl);
-  audio.volume = Math.min(1, media.outputVolume / 100);
-  (async () => {
-    if (media.outputDevice && audio.setSinkId) await audio.setSinkId(media.outputDevice).catch(() => {});
-    await audio.play();
-  })().catch(() => {});
 }

@@ -12,9 +12,31 @@
 .space-setup .sg-dialog-body {
   overflow: auto;
   overscroll-behavior: contain;
+  container-type: inline-size;
 }
 .space-setup .space-description {
   margin: 0 0 16px;
+  color: var(--tc-soft);
+  line-height: 1.5;
+}
+.space-templates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.space-templates .space-choice {
+  margin: 0;
+  min-height: 60px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+@container (width < 348px) {
+  .space-templates {
+    grid-template-columns: 1fr;
+  }
+  .space-templates .space-choice {
+    min-height: 46px;
+  }
 }
 .space-setup h3 {
   font-size: 14px;
@@ -30,21 +52,50 @@
   margin: 0 0 6px;
   padding: 12px;
   border: 1px solid var(--tc-line);
-  background: var(--tc-raised);
+  border-radius: 11px;
+  background: var(--tc-inset);
   color: var(--tc-text);
   text-align: left;
 }
+.space-setup .space-templates .space-choice {
+  margin: 0;
+}
+.space-setup .space-choice :first-child {
+  color: var(--tc-tint-text);
+}
+.space-setup [data-space='custom'] {
+  background: var(--tc-tint);
+  border-color: color-mix(in srgb, var(--tc-primary) 40%, var(--tc-line));
+}
 .space-setup .space-choice:hover,
 .space-setup .space-upload:hover {
-  background: var(--tc-hover);
+  border-color: var(--tc-control-edge);
+  background: var(--tc-raised);
 }
-.space-choice .sg-icon:last-child {
+.space-choice .sg-icon:nth-child(2) {
   margin-left: auto;
+  color: var(--tc-muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion='true']) .space-choice .sg-icon:nth-child(2) {
+    transition: translate 150ms ease;
+  }
+  html:not([data-reduced-motion='true']) .space-choice:hover .sg-icon:nth-child(2) {
+    translate: 3px 0;
+  }
 }
 .space-setup .space-back {
   background: transparent;
   color: var(--tc-soft);
   margin: 6px 0;
+}
+.space-setup [data-space='defer'] {
+  display: block;
+  margin: 8px auto 0;
+}
+.space-setup .space-back:hover {
+  color: var(--tc-text);
+  background: var(--tc-hover);
 }
 .space-setup footer {
   display: flex;

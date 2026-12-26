@@ -8,6 +8,7 @@ import {
   profileCategory,
   resolveSection,
   searchSettings,
+  settingsFilePicker,
   settingsGroups,
 } from './settings-nav.js';
 import {
@@ -21,6 +22,7 @@ import {
 import { readMediaPreferences, updateMediaPreferences } from './media-engine.js';
 import { speakLocally } from './speech-notifications.mjs';
 import { confirmAction } from './action-feedback.js';
+import { previewButtonSound } from './button-sounds.js';
 
 const sheet = document.createElement('link');
 sheet.rel = 'stylesheet';
@@ -36,7 +38,12 @@ const glyphs = {
     'M20 14a7 7 0 0 0 1-4c0-5-4-8-10-8s-10 4-10 9c0 2 1 4 3 6l-1 4 5-2 2 1m11-5a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
   bell: 'M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 21h4',
   gem: 'M12 2l8 6v8l-8 6-8-6V8zM12 6l4 4v4l-4 4-4-4v-4z',
-  nitro: 'M2 5h11a8 8 0 1 1-8 8H2m8-1a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+  monitor: 'M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM12 18v3m-4 0h8',
+  game: 'M8 6h8c3 0 4 2 5 7l1 4c0 3-3 4-5 2l-3-3h-4l-3 3c-2 2-5 1-5-2l1-4c1-5 2-7 5-7Zm0 3v4m-2-2h4m5 1h.1m2-2h.1',
+  layers: 'm2 8 10-5 10 5-10 5L2 8Zm0 4 10 5 10-5M2 16l10 5 10-5',
+  code: 'm7 7-5 5 5 5M17 7l5 5-5 5M14 4l-4 16',
+  exit: 'M10 3H4v18h6m-2-9h13m-5-5 5 5-5 5',
+  speaker: 'M3 9h4l5-4v14l-5-4H3zM16 9a5 5 0 0 1 0 6M19 6a9 9 0 0 1 0 12',
   mic: 'M9 5a3 3 0 1 1 6 0v7a3 3 0 0 1-6 0zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3M8 22h8',
   palette: 'M12 2a10 10 0 1 0 0 20c3 0 3-2 2-4s1-3 3-3c7 0 6-13-5-13ZM6 10h.1M9 6h.1M15 6h.1M18 10h.1',
   access: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 5h.1M6 9l6 1 6-1m-6 2v3l3 5m-3-5-3 5',
@@ -87,8 +94,11 @@ function avatar(profile) {
 }
 function focusables(parent) {
   return [
-    ...parent.querySelectorAll('button:not(:disabled),input:not(:disabled),select,textarea,[tabindex="0"]'),
-  ].filter((n) => n.getClientRects().length);
+    ...parent.querySelectorAll('button,input,select,textarea,summary,a[href],[tabindex="0"]'),
+  ].filter(
+    (n) => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length &&
+      !n.matches('input[type="radio"]:not(:checked)')
+  );
 }
 let current = null;
 
@@ -110,7 +120,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
   const searchLabel = el('label', 'st-search'),
     search = el('input');
   search.type = 'search';
-  search.placeholder = 'Ara';
+  search.placeholder = 'Ayarlarda ara';
   search.setAttribute('aria-label', 'Ayarlarda ara');
   searchLabel.append(icon('search'), search);
   const links = el('nav', 'st-sidebar-list');
@@ -118,7 +128,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
   nav.append(profileBtn, searchLabel, links);
   const main = el('div', 'st-main'),
     header = el('div', 'st-header'),
-    title = el('span');
+    title = el('h1');
   const dismiss = btn('', () => close(), 'st-close');
   dismiss.setAttribute('aria-label', 'Kapat');
   dismiss.title = 'Kapat (Esc)';
@@ -133,6 +143,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
   const siblings = [...document.body.children].filter((n) => n instanceof HTMLElement && !n.inert);
   siblings.forEach((n) => (n.inert = true));
   document.body.append(overlay);
+  window.dispatchEvent(new Event('settings-visibility-change'));
   const validProfileServer = (id) => (listServers().some((server) => server.id === id) ? id : '');
   let profileServer = validProfileServer(serverProfile),
     page = '',
@@ -141,7 +152,8 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     popup = null,
     mediaEpoch = 0,
     frame = 0,
-    alertTimer;
+    jumpPosition = null,
+    helpId = 0;
 
   function renderProfileHeader() {
     const p = getProfile(),
@@ -192,27 +204,27 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
         if (group) links.append(el('div', 'st-grouplabel', group));
         items.forEach(sectionButtons);
       }
-      links.append(
-        btn(
-          'Çıkış Yap',
-          () =>
-            dialog('Çıkış Yap', ({ card, submit }) => {
-              card.append(
-                el(
-                  'p',
-                  null,
-                  'Bu cihazdaki oturumunu kapatmak istiyor musun? Yerel profilin ve mesajların cihazda saklanır.'
-                )
-              );
-              submit('Çıkış Yap', async () => {
-                await window.desktop.lockAccount();
-              });
-            }),
-          'st-navitem st-signout'
-        )
+      const signOut = btn(
+        'Çıkış Yap',
+        () =>
+          dialog('Çıkış Yap', ({ card, submit }) => {
+            card.append(
+              el(
+                'p',
+                null,
+                'Bu cihazdaki oturumunu kapatmak istiyor musun? Yerel profilin ve mesajların cihazda saklanır.'
+              )
+            );
+            submit('Çıkış Yap', async () => {
+              await window.desktop.lockAccount();
+            });
+          }),
+        'st-navitem st-signout'
       );
+      signOut.prepend(icon('exit'));
+      links.append(signOut);
     }
-    links.scrollTop = oldScroll;
+    links.scrollTop = search.value.trim() ? 0 : oldScroll;
     mark(active);
   }
   function mark(id) {
@@ -226,6 +238,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
   }
   function go(destination) {
     const route = resolveSection(destination),
+      fromNav = nav.contains(document.activeElement),
       changed = route.page !== page;
     page = route.page;
     active = route.section;
@@ -233,17 +246,9 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     renderLinks();
     if (changed) renderPage();
     jump(route.section);
-    const child = links.querySelector('.st-selected');
-    if (child) {
-      const group = child.parentElement.previousElementSibling;
-      const navBox = links.getBoundingClientRect();
-      const sub = child.parentElement;
-      const after = sub.nextElementSibling;
-      const top = group.getBoundingClientRect().top;
-      const bottom = (after || sub).getBoundingClientRect().bottom;
-      if (top < navBox.top || bottom > navBox.bottom || (changed && page === 'media'))
-        links.scrollTop += top - navBox.top - Math.round(links.clientHeight * 0.25);
-    }
+    const item = links.querySelector(destination === page ? '.st-active' : '.st-selected');
+    if (fromNav) item?.focus({ preventScroll: true });
+    item?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   function jump(id) {
     const target = [...content.querySelectorAll('[data-st-section],[data-media-section]')].find(
@@ -251,14 +256,16 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     );
     if (!target) return;
     if (id === categories.find(([key]) => key === page)?.[3][0][0]) scroll.scrollTop = 0;
-    else scroll.scrollTop += target.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 16;
+    else target.scrollIntoView({ block: 'start', inline: 'nearest' });
+    jumpPosition = scroll.scrollTop;
     mark(id);
   }
   function trackScroll() {
     if (page === 'media') return;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
-      if (!overlay.isConnected) return;
+      if (!overlay.isConnected || scroll.scrollTop === jumpPosition) return;
+      jumpPosition = null;
       const sections = [...content.querySelectorAll('[data-st-section]')];
       if (!sections.length) return;
       const top = scroll.getBoundingClientRect().top + 38;
@@ -272,23 +279,28 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     if (!overlay.isConnected) return;
     ++mediaEpoch;
     mediaDisposer?.();
-    clearTimeout(alertTimer);
     cancelAnimationFrame(frame);
     popup?.close();
     window.removeEventListener('keydown', keys, true);
     window.removeEventListener('profile-change', renderProfileHeader);
     overlay.remove();
+    window.dispatchEvent(new Event('settings-visibility-change'));
     siblings.forEach((n) => (n.inert = false));
     current = null;
     if (initiator instanceof HTMLElement && initiator.isConnected) initiator.focus();
     onClose?.();
   }
   function keys(e) {
+    if (e.target?.matches?.('.mv-bind [data-recording="true"]')) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (popup) popup.close();
-      else close();
+      else if (search.value) {
+        search.value = '';
+        renderLinks();
+        search.focus();
+      } else close();
       return;
     }
     if (e.key === 'Tab') {
@@ -303,8 +315,15 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
         (e.shiftKey ? last : first)?.focus();
       }
     }
-    if (!popup && e.key === 'Enter' && document.activeElement === search) {
+    if (popup) return;
+    if (e.key === 'Enter' && document.activeElement === search) {
       links.querySelector('.st-result')?.click();
+      e.preventDefault();
+    }
+    if (['ArrowDown', 'ArrowUp'].includes(e.key) && nav.contains(document.activeElement)) {
+      const items = focusables(nav);
+      const next = items.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1);
+      items[next]?.focus();
       e.preventDefault();
     }
   }
@@ -383,6 +402,13 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
       actions = el('div', 'st-row-controls');
     if (help) l.append(el('small', null, help));
     actions.append(...(Array.isArray(control) ? control : [control]));
+    if (help) {
+      const input = actions.querySelector('input, select, [role="switch"]');
+      if (input) {
+        l.lastChild.id = 'st-help-' + ++helpId;
+        input.setAttribute('aria-describedby', l.lastChild.id);
+      }
+    }
     r.append(l, actions);
     parent.append(r);
     return r;
@@ -436,7 +462,10 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     control.disabled = true;
     row(parent, label, [status, control], help);
     function show(value) {
-      if (value === null) return;
+      if (value === null) {
+        status.textContent = 'Bu cihazda kullanılamıyor.';
+        return;
+      }
       control.setAttribute('aria-checked', String(value));
       control.disabled = false;
     }
@@ -446,18 +475,33 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
         status.textContent = 'Ayar okunamadı.';
       });
   }
-  function range(parent, label, key, min, max, unit, fallback) {
+  function range(parent, label, key, min, max, unit, fallback, help, preview) {
     const initial = getPreferences()[key] ?? fallback;
     const input = el('input', 'st-range'),
-      value = el('span', 'st-value', initial + unit);
+      value = el('output', 'st-value');
     input.type = 'range';
     input.min = min;
     input.max = max;
     input.value = initial;
     input.setAttribute('aria-label', label);
-    input.oninput = () => (value.textContent = input.value + unit);
+    function showValue() {
+      value.textContent = unit === '%' ? '%' + input.value : input.value + unit;
+      if (preview && input.value === '0') value.textContent = 'Kapalı';
+      input.setAttribute('aria-valuetext', value.textContent);
+      input.style.setProperty('--st-pct', ((Number(input.value) - min) / (max - min)) * 100 + '%');
+      if (preview) preview.disabled = input.value === '0';
+    }
+    input.oninput = showValue;
     input.onchange = () => savePreferences({ [key]: Number(input.value) });
-    row(parent, label, [value, input]);
+    showValue();
+    row(parent, label, preview ? [input, value, preview] : [input, value], help);
+    return input;
+  }
+  function soundButton(label, play) {
+    const button = btn(label, play);
+    button.dataset.noButtonSound = '';
+    button.prepend(icon('speaker'));
+    return button;
   }
   function actionLink(text, action) {
     const b = btn(text, action, 'st-action-row');
@@ -499,8 +543,11 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
   function account() {
     const p = getProfile(),
       info = sectionNode('info', 'Hesap Bilgileri');
-    row(info, 'Görünen Ad', el('span', 'st-value', p.name));
-    row(info, 'Kullanıcı Adı', el('span', 'st-value', p.username));
+    const identity = el('div', 'st-identity'),
+      names = el('div');
+    names.append(el('strong', null, p.name), el('small', null, p.username));
+    identity.append(avatar(p), names, btn('Profili düzenle', () => go('profile'), 'st-btn st-primary'));
+    info.append(identity);
     if (window.desktop?.peer)
       row(
         info,
@@ -510,11 +557,6 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
           void import('./peer-settings.js').then((m) => m.showPeerSettings());
         })
       );
-    row(
-      info,
-      'Profil',
-      btn('Profili düzenle', () => go('profile'))
-    );
     const security = sectionNode('security', 'Şifre ve Güvenlik');
     nativeSwitch(
       security,
@@ -558,6 +600,9 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     const group = el('div', 'st-radios');
     group.setAttribute('role', 'radiogroup');
     group.setAttribute('aria-label', label);
+    if (parent.querySelector('h2')?.textContent !== label)
+      parent.append(el('h3', 'st-group-title', label));
+    if (key === 'theme') group.classList.add('st-themes');
     parent.append(group);
     for (const [id, title] of options) {
       const choice = el('label', 'st-radio'),
@@ -567,6 +612,11 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
       input.value = id;
       input.checked = (getPreferences()[key] ?? fallback) === id;
       input.onchange = () => savePreferences({ [key]: id });
+      if (key === 'theme') {
+        const swatch = el('span', 'st-swatch st-swatch-' + id);
+        swatch.setAttribute('aria-hidden', 'true');
+        choice.append(swatch);
+      }
       choice.append(input, el('span', null, title));
       group.append(choice);
     }
@@ -714,7 +764,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
         f = el('input', 'st-field');
       f.type = 'file';
       f.accept = 'image/png,image/jpeg,image/gif,image/webp';
-      l.append(f);
+      l.append(settingsFilePicker(f));
       card.append(l);
       submit('Kaydet', async () => {
         const file = f.files[0];
@@ -895,13 +945,29 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
           ],
           'never'
         );
+        const preview = soundButton('Dinle', (event) => {
+          if (event.isTrusted) void previewButtonSound(Number(volume.value));
+        });
+        const volume = range(
+          s['button-sounds'],
+          'Ses düzeyi',
+          'buttonSoundVolume',
+          0,
+          100,
+          '%',
+          18,
+          'Düğmelere bastığında hafif bir ahşap tıkırtı duyarsın. Kapatmak için sıfıra indir.',
+          preview
+        );
+        volume.setAttribute('aria-label', 'Düğme sesleri');
+        preview.setAttribute('aria-label', 'Düğme sesini dinle');
         featureToggles(s['notice-sounds'], [
           ['muteNotifications', 'Tüm Bildirim Seslerini Kapat'],
           ['winterSounds', 'Kış Ses Paketini etkinleştir'],
           ['messageSound', 'Yeni Mesaj'],
           ['ringSound', 'Gelen Çaldırma'],
         ]);
-        row(s['notice-sounds'], 'Yeni Mesaj', btn('Sesi Ön İzle', previewTone));
+        row(s['notice-sounds'], 'Mesaj sesi önizlemesi', soundButton('Sesi Ön İzle', previewTone));
         toggle(s.badges, 'Okunmamış Mesaj Rozetini Etkinleştir', 'unreadBadge');
         const advanced = el('details'),
           summary = el('summary', null, 'Gelişmiş Bildirim Ayarlarını Göster');
@@ -926,7 +992,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
           'Tema',
           'theme',
           [
-            ['system', 'Cihaz Temasıyla Aynı'],
+            ['system', 'Sistem'],
             ['light', 'Açık'],
             ['ash', 'Kül'],
             ['dark', 'Koyu'],
@@ -935,7 +1001,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
           'dark'
         );
         const [iconName, iconId] = currentEmblem(prefs.appIcon);
-        row(s['app-icon'], 'Uygulama Simgesi', [
+        row(s['app-icon'], 'Simge seçimi', [
           emblemImage(iconId),
           choose(
             'Uygulama Simgesi',
@@ -1046,7 +1112,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
         );
         break;
       case 'language':
-        row(s.time, 'Bir dil seç', el('span', 'st-value', 'Türkçe'));
+        row(s.time, 'Uygulama dili', el('span', 'st-value', 'Türkçe'));
         radioRows(
           s.time,
           'Saat Biçimi',
@@ -1066,7 +1132,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
           ));
         setClock();
         s.time.addEventListener('change', setClock);
-        s.time.append(clock);
+        row(s.time, 'Saat önizlemesi', clock);
         break;
       case 'system':
         for (const [key, label, help] of [
@@ -1099,6 +1165,10 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
         customBindings(prefs).forEach((binding, index) =>
           row(s.binds, customActions[binding.action], [
             btn(binding.enabled ? 'Etkin' : 'Devre Dışı', () => {
+              if (!binding.enabled && reservedForFloatingWindow(binding.key)) {
+                dialog('Kısayol kullanımda', ({ card }) => card.append(el('p', null, floatingConflict)));
+                return;
+              }
               const bindings = customBindings(getPreferences());
               bindings[index].enabled = !binding.enabled;
               savePreferences({ customBindings: bindings });
@@ -1118,6 +1188,15 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
           'Bas-Konuş',
           btn(chordLabel(readMediaPreferences().shortcut), () => go('voice')),
           'Ses ve Görüntü ayarlarından etkinleştir.'
+        );
+        const media = readMediaPreferences();
+        row(
+          s.binds,
+          'Kayan pencere kısayolu',
+          btn((media.floatingShortcutEnabled ? '' : 'Kapalı · ') + chordLabel(media.floatingShortcut), () =>
+            go('floating-shortcut')
+          ),
+          'Ses ve Görüntü ayarlarında düzenle.'
         );
         for (const [key, , description] of defaultShortcuts)
           row(s['default-binds'], description, el('kbd', 'st-value', chordLabel(key)));
@@ -1167,7 +1246,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
                 savePreferences({ activeGame: '' });
                 refresh();
               })
-            : btn('Ekle!', () => manageList('Kayıtlı Oyunlar', 'games'))
+            : btn('Oyun ekle', () => manageList('Kayıtlı Oyunlar', 'games'))
         );
         row(
           s['game-list'],
@@ -1208,7 +1287,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
           'activityAudience',
           options([
             'Tüm sunucularda paylaş',
-            '200 veya daha az üyeyesi olan sunucularda paylaş',
+            '200 veya daha az üyesi olan sunucularda paylaş',
             'Herhangi bir sunucuda paylaşma',
           ]),
           'Tüm sunucularda paylaş'
@@ -1326,6 +1405,11 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
       });
     });
   }
+  const floatingConflict = 'Bu tuş kayan pencereye atanmış. Önce Ses ve Görüntü ayarlarından kısayolu değiştir.';
+  function reservedForFloatingWindow(key) {
+    const media = readMediaPreferences();
+    return media.floatingShortcutEnabled && key === media.floatingShortcut;
+  }
   function bindKey(index = -1) {
     dialog('Özel Tuş Atamaları', ({ card, submit }) => {
       const bindings = customBindings(getPreferences()),
@@ -1351,6 +1435,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
       card.append(action, capture);
       submit('Kaydet', () => {
         if (!key) return 'Bir tuş seç.';
+        if (reservedForFloatingWindow(key)) return floatingConflict;
         if (action.value === 'ptt') {
           updateMediaPreferences({ pushToTalk: true, shortcut: key });
           if (prior) savePreferences({ customBindings: bindings.filter((_, i) => i !== index) });
@@ -1393,7 +1478,8 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     const epoch = ++mediaEpoch;
     mediaDisposer?.();
     mediaDisposer = undefined;
-    title.textContent = categories.find(([key]) => key === page)?.[1] || '';
+    const [, name, glyph] = categories.find(([key]) => key === page);
+    title.replaceChildren(icon(glyph), name);
     content.replaceChildren();
     scroll.scrollTop = 0;
     content.classList.toggle('st-media', page === 'media');
@@ -1406,6 +1492,8 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
             locale: 'tr',
             onSectionChange: mark,
           });
+          const sounds = content.querySelector('[data-media-section="sounds"]');
+          sounds?.querySelector('h2')?.after(actionLink('Düğme sesleri', () => go('button-sounds')));
           jump(active);
         })
         .catch(() => {

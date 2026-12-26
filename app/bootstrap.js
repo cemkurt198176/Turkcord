@@ -1,8 +1,10 @@
 import { installRendezvousAdapter } from './rendezvous.js';
+import { installActionFeedback } from './action-feedback.js';
 import { initializeIdentity } from './account-switch.js';
 import { installSocialProviders, LocalSocialService, localAttachments } from './social-service.mjs';
 
 await initializeIdentity();
+installActionFeedback();
 installSocialProviders({
   social: new LocalSocialService(window.localStorage),
   attachments: localAttachments,

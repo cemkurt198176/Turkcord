@@ -1,6 +1,7 @@
 import { getProfile, listServers } from './state.js';
 import { getPreferences } from './settings-store.js';
 import { serverCan } from './server-policy.js';
+import { inviteRoster } from './invite-roster.mjs';
 import { AUDIENCE, SPEAKER, DEAFENED } from './peer-rights.mjs';
 import { newestAppearance, replicatedAppearance } from './space-icon.mjs';
 let snapshot = null,
@@ -256,20 +257,24 @@ export function publishSpace(source, additional = []) {
 }
 async function publishCurrentSpace(source, additional) {
   if (!snapshot || snapshot.retired) return;
-  const state = service.stored(),
-    room = state.serverInfo[source],
-    meta = listServers().find((r) => r.id === source),
-    name = meta?.name || room?.title;
-  if (!name || !room || room.joinedByGrant) return;
-  if (additional.length && (room.invitesPaused || additional.some((id) => room.bans?.includes(id))))
-    throw Error('Bu alan için davet gönderilemiyor.');
-  if (additional.length)
-    service.change((s) => {
-      const r = s.serverInfo[source];
-      r.members = [...new Set([...r.members, ...additional])];
-    });
-  const current = service.stored().serverInfo[source];
+  const meta = listServers().find((r) => r.id === source);
   const appearance = await replicatedAppearance(meta);
+  const state = service.stored(),
+    current = state.serverInfo[source],
+    name = meta?.name || current?.title;
+  if (!name || !current || current.joinedByGrant) return;
+  const pending = new Map();
+  if (additional.length) {
+    // This write may have waited behind another invite or a policy update.
+    const roster = inviteRoster(state, snapshot, source);
+    for (const actor of additional) {
+      const friend = roster.contacts.find((c) => c.actor === actor);
+      if (!friend) throw Error(roster.reason || 'Bu arkadaş artık davet edilemiyor.');
+      pending.set(friend.id, actor);
+    }
+    // Stage only in the detached snapshot until the peer accepts a grant.
+    current.members = [...new Set([...current.members, ...additional])];
+  }
   const contacts = snapshot.contacts.filter((c) => c.state === 'friend' && current.members.includes(c.actor));
   const grants = snapshot.rooms.filter((r) => r.source === source && r.owner === snapshot.id);
   for (const ch of current.channels) {
@@ -300,6 +305,17 @@ async function publishCurrentSpace(source, additional) {
       members,
       appearance,
     });
+    if (pending.size) {
+      const added = members.filter(([id]) => pending.has(id)).map(([id]) => pending.get(id));
+      if (!added.length) continue;
+      service.change((s) => {
+        const room = s.serverInfo[source];
+        if (!room || room.joinedByGrant || added.some((actor) => room.bans?.includes(actor)))
+          throw Error('Sunucu izinleri değişti.');
+        room.members = [...new Set([...room.members, ...added])];
+      });
+      for (const [id] of members) pending.delete(id);
+    }
   }
   for (const old of grants)
     if (!current.channels.some((ch) => ch.id === old.channel))

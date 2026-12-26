@@ -14,13 +14,14 @@ import { voiceState } from './voice-roster.mjs';
 let provider,
   detachProvider,
   currentScope = null,
+  screenSession = null,
   local = {},
   quality = {},
   deafen = false,
   localStageSpeaker = false,
   localPresence = voiceState();
 const sessions = new Map();
-const pausedScreens = new Set();
+const watchedScreens = new Set();
 const changed = () => window.dispatchEvent(new Event('peer-change'));
 const notify = (error) =>
   window.dispatchEvent(new CustomEvent('peer-error', { detail: String(error.message || error) }));
@@ -42,15 +43,20 @@ export function setPeerPlayback(id, lane, patch) {
   write('peerAudio', Object.fromEntries(mixer));
   for (const entry of sessions.values()) if (entry.remoteId === id) playback(entry);
 }
-function playback(entry) {
+function playback(entry, screenOnly = false) {
+  const watching = entry.scope === currentScope && peerScreenWatching(entry.remoteId);
+  if (entry.screenTrack) entry.screenTrack.enabled = watching;
+  if (entry.systemTrack) entry.systemTrack.enabled = watching;
   const prefs = readMediaPreferences();
   for (const [lane, player] of entry.audio) {
+    if (screenOnly && lane !== 'system') continue;
+    if (lane === 'system' && !watching) {
+      player.muted = true;
+      player.pause();
+      continue;
+    }
     const mix = peerPlayback(entry.remoteId, lane);
-    player.muted =
-      deafen ||
-      mix.muted ||
-      entry.scope !== currentScope ||
-      (lane === 'system' && pausedScreens.has(entry.remoteId));
+    player.muted = deafen || mix.muted || entry.scope !== currentScope;
     const ratio = (prefs.outputVolume * mix.volume) / 10000;
     let boost = entry.gains.get(lane);
     if (ratio > 1 && !boost) {
@@ -67,7 +73,6 @@ function playback(entry) {
         entry.gains.set(lane, boost);
         player.srcObject = destination.stream;
         void context.resume().catch(notify);
-        void player.play().catch(notify);
       } catch (error) {
         notify(error);
       }
@@ -76,6 +81,10 @@ function playback(entry) {
     if (boost) boost.gain.gain.value = Math.max(1, ratio);
     if (player.setSinkId && player.sinkId !== prefs.outputDevice)
       void player.setSinkId(prefs.outputDevice).catch(notify);
+    if (player.paused)
+      void player.play().catch((error) => {
+        if (error.name !== 'AbortError') notify(error);
+      });
   }
 }
 function publish() {
@@ -95,14 +104,21 @@ export function refreshPeerMedia() {
   changed();
 }
 export function peerScreenWatching(id) {
-  return !pausedScreens.has(id);
+  return watchedScreens.has(id);
+}
+export function forgetPeerScreen(id) {
+  if (!watchedScreens.delete(id)) return;
+  for (const entry of sessions.values()) if (entry.remoteId === id) playback(entry, true);
 }
 export function setPeerScreenWatching(id, watching) {
-  if (typeof id !== 'string' || !currentScope) return;
-  if (watching) pausedScreens.delete(id);
-  else pausedScreens.add(id);
-  Promise.resolve(provider?.setWatching?.(currentScope, id, Boolean(watching))).catch(notify);
-  publish();
+  if (typeof id !== 'string' || typeof watching !== 'boolean' || !currentScope || watching === peerScreenWatching(id))
+    return;
+  if (watching) {
+    if (!voiceParticipants(currentScope).some((person) => person.id === id && person.screen)) return;
+    watchedScreens.add(id);
+    for (const entry of sessions.values()) if (entry.remoteId === id) playback(entry, true);
+  } else forgetPeerScreen(id);
+  Promise.resolve(provider?.setWatching?.(currentScope, id, watching)).catch(notify);
   changed();
 }
 watchMediaPreferences(publish);
@@ -139,22 +155,30 @@ export function localCall(
       screen: Boolean(tracks.screen),
     }
   );
+  if (!scope || !localPresence.screen) screenSession = null;
+  else if (!screenSession || scope !== currentScope || tracks.screen !== local.screen)
+    screenSession = crypto.randomUUID();
   local = tracks;
   quality = serverQuality || {};
   deafen = deaf;
   if (scope !== currentScope) {
     currentScope = scope;
     for (const entry of [...sessions.values()]) if (entry.purpose === 'call') entry.stop();
-    pausedScreens.clear();
+    watchedScreens.clear();
     clearInterval(poll);
     if (scope) poll = setInterval(publish, 5000);
     Promise.resolve(
-      provider?.setCall?.(scope, { ring, stageSpeaker: localStageSpeaker, presence: localPresence })
+      provider?.setCall?.(scope, {
+        ring,
+        stageSpeaker: localStageSpeaker,
+        presence: localPresence,
+        screenSession,
+      })
     ).catch(notify);
   }
   if (scope) {
     provider?.setStageSpeaker?.(scope, localStageSpeaker);
-    provider?.setPresence?.(scope, localPresence);
+    provider?.setPresence?.(scope, localPresence, screenSession);
   }
   setWhiteboardScreen(scope ? tracks.screen : null);
   publish();
@@ -178,14 +202,17 @@ export function voiceParticipants(scope) {
   return people.map((person) => {
     const entry = entries.get(person.id),
       connected = entry?.link?.state === 'connected',
-      video = activeVideoLanes(connected ? entry.video : null, person);
+      video = activeVideoLanes(connected ? entry.video : null, person),
+      screen = person.screen || video.has('screen'),
+      watching = screen && scope === currentScope && peerScreenWatching(person.id);
+    if (!watching) video.delete('screen');
     return {
       ...person,
       connected,
       video,
-      watching: scope === currentScope ? peerScreenWatching(person.id) : true,
+      watching,
       camera: person.camera || video.has('camera'),
-      screen: person.screen || video.has('screen'),
+      screen,
       receivesScreen: connected && entry.receivesScreen(),
       speaking: connected && !person.muted ? entry.link.audioLevel('voice') : 0,
       systemLevel: connected && video.has('screen') ? entry.link.audioLevel('system') : 0,
@@ -202,7 +229,9 @@ export async function screenStats(remoteId = null) {
       e.scope === currentScope &&
       e.purpose === 'call' &&
       e.link?.state === 'connected' &&
-      (inbound ? e.remoteId === remoteId && e.video.has('screen') : Boolean(local.screen))
+      (inbound
+        ? e.remoteId === remoteId && peerScreenWatching(remoteId) && e.video.has('screen')
+        : Boolean(local.screen))
   );
   const results = await Promise.all(
     active.map(async (entry) => {
@@ -297,6 +326,7 @@ async function accept(adapter, grant) {
     entry.gains.clear();
     if (entry.context) void entry.context.close().catch(() => {});
     if (sessions.get(key) === entry) sessions.delete(key);
+    if (!provider?.participants && purpose === 'call') watchedScreens.delete(remoteId);
     changed();
     publish();
   }
@@ -308,15 +338,22 @@ async function accept(adapter, grant) {
       loadLocal: loadAttachment,
       onRemote(lane, track) {
         if (stopped || scope !== currentScope) return;
+        if (lane === 'screen' || lane === 'system') {
+          track.enabled = peerScreenWatching(remoteId);
+          if (lane === 'screen') entry.screenTrack = track;
+          else entry.systemTrack = track;
+        }
         const stream = new MediaStream([track]);
         if (track.kind === 'audio') {
           const player = new Audio();
           entry.audio.set(lane, player);
           player.srcObject = stream;
           playback(entry);
-          void player.play().catch(notify);
         } else {
           const update = () => {
+            if (stopped) return;
+            if (lane === 'screen' && track.readyState === 'ended' && !provider?.participants)
+              forgetPeerScreen(remoteId);
             if (track.muted || track.readyState === 'ended') entry.video.delete(lane);
             else entry.video.set(lane, stream);
             changed();
@@ -350,6 +387,7 @@ async function accept(adapter, grant) {
 // implementation. There is deliberately no default server or implicit discovery.
 export function installConnectionProvider(adapter) {
   detachProvider?.();
+  watchedScreens.clear();
   provider = null;
   for (const entry of [...sessions.values()]) entry.stop();
   if (!adapter) {
@@ -367,6 +405,7 @@ export function installConnectionProvider(adapter) {
         ring: false,
         stageSpeaker: localStageSpeaker,
         presence: localPresence,
+        screenSession,
       })
     ).catch(notify);
   changed();

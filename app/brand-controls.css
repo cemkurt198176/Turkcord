@@ -62,23 +62,7 @@
   height: 38px;
 }
 
-:where(button, [role='button'], [role='menuitem']):not(:disabled, [aria-disabled='true']):active {
-  filter: brightness(1.25);
-}
 @media (prefers-reduced-motion: no-preference) {
-  :where(
-    html:not([data-reduced-motion='true']) button,
-    html:not([data-reduced-motion='true']) [role='button'],
-    html:not([data-reduced-motion='true']) [role='menuitem']
-  ) {
-    transition:
-      scale 0.09s ease-out,
-      filter 0.09s ease-out;
-  }
-  html:not([data-reduced-motion='true'])
-    :where(button, [role='button'], [role='menuitem']):not(:disabled, [aria-disabled='true']):active {
-    scale: 0.975;
-  }
   html:not([data-reduced-motion='true']) .invite-confirmed {
     animation: invite-confirm 0.42s ease-out;
   }

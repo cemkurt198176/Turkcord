@@ -13,7 +13,8 @@ export const inspectedNavigation = {
   ],
   notifications: [
     ['desktop', 'Genel Görünüm'],
-    ['notice-sounds', 'Sesler'],
+    ['button-sounds', 'Düğme sesleri'],
+    ['notice-sounds', 'Bildirim Sesleri'],
     ['badges', 'Rozetler'],
     ['notice-advanced', 'Gelişmiş'],
   ],
@@ -49,6 +50,8 @@ export const controlTerms = {
   blocked: 'Engellenenler Engeli kaldır Yoksayılanlar',
   desktop:
     'Masaüstü Bildirimlerini Etkinleştir Görev Çubuğu Yanıp Sönmesi Mesaj önizlemesi Metinden Sese TTS',
+  'button-sounds':
+    'Düğme buton tıklama tuş ahşap klik arayüz sesi ses düzeyi ses seviyesi ses ve görüntü kapat önizleme dinle',
   'notice-sounds': 'Tüm Bildirim Seslerini Kapat Kış Ses Paketi Yeni Mesaj Gelen Çaldırma Sesi Ön İzle',
   badges: 'Okunmamış Mesaj Rozetini Etkinleştir',
   'notice-advanced':

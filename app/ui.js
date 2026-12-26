@@ -1,3 +1,5 @@
+import { navigateMenu } from './chat-interactions.js';
+
 export function el(tag, cls = '', text) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -44,6 +46,39 @@ export function avatar(person, cls = '') {
       .toLocaleUpperCase('tr');
   return a;
 }
+// Pointer positions and client rects use viewport pixels. A fixed element's
+// CSS offsets are relative to the zoomed document, including at 125% or 150%.
+export function placeOverlay(node, left, top, above) {
+  const zoom = node.currentCSSZoom || 1;
+  const bounds = node.getBoundingClientRect();
+  const edge = 6;
+  if (above !== undefined && top + bounds.height > innerHeight - edge) {
+    top = above - bounds.height - 4;
+  }
+  node.style.left = Math.max(edge, Math.min(left, innerWidth - bounds.width - edge)) / zoom + 'px';
+  node.style.top = Math.max(edge, Math.min(top, innerHeight - bounds.height - edge)) / zoom + 'px';
+}
+
+export function cycleDialogFocus(e, box) {
+  const cells = [
+    ...box.querySelectorAll('button,input,select,textarea,a[href],[tabindex],[contenteditable="true"]'),
+  ].filter(
+    (n) =>
+      n.tabIndex >= 0 &&
+      !n.matches(':disabled') &&
+      !n.closest('[inert]') &&
+      n.getClientRects().length &&
+      getComputedStyle(n).visibility !== 'hidden'
+  );
+  if (!cells.length) return;
+  const first = cells[0],
+    last = cells.at(-1);
+  if (!box.contains(document.activeElement) || document.activeElement === (e.shiftKey ? first : last)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
+}
+
 let pop = null;
 export function closePopover() {
   pop?.remove();
@@ -55,12 +90,22 @@ export function popover(anchor, contents) {
   pop.tabIndex = -1;
   pop.append(...contents);
   document.body.append(pop);
-  const a = anchor.getBoundingClientRect(),
-    width = pop.offsetWidth,
-    height = pop.offsetHeight;
-  pop.style.left = Math.max(6, Math.min(innerWidth - width - 6, a.left)) + 'px';
-  pop.style.top = Math.max(6, a.bottom + height + 6 < innerHeight ? a.bottom + 3 : a.top - height - 4) + 'px';
-  pop.focus();
+  const a = anchor.getBoundingClientRect();
+  placeOverlay(pop, a.left, a.bottom + 4, a.top);
+  pop.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closePopover();
+      anchor.focus?.({ preventScroll: true });
+    } else if (!event.target.matches('input, textarea, select')) {
+      navigateMenu(event, pop);
+    }
+  });
+  pop.addEventListener('focusout', (event) => {
+    if (event.relatedTarget && pop && !pop.contains(event.relatedTarget)) closePopover();
+  });
+  (pop.querySelector('button:enabled,input:enabled,select:enabled') || pop).focus({ preventScroll: true });
   return pop;
 }
 document.addEventListener(
@@ -70,9 +115,7 @@ document.addEventListener(
   },
   true
 );
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closePopover();
-});
+window.addEventListener('resize', closePopover);
 let timeout;
 export function notify(message) {
   const n = document.querySelector('#notice');
@@ -105,31 +148,14 @@ export function modal(title, { canDismiss = () => true } = {}) {
     layer.dispatchEvent(new Event('dismiss'));
   }
   function keys(e) {
-    if ([...document.querySelectorAll('.sg-layer')].at(-1) !== layer) return;
+    if (pop || e.isComposing || !['Tab', 'Escape'].includes(e.key)) return;
+    if ([...document.querySelectorAll('.sg-layer,.sh-social-dialog')].at(-1) !== layer) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopImmediatePropagation();
       close();
     }
-    if (e.key === 'Tab') {
-      const focusable = [...box.querySelectorAll('button,input,select,textarea,[tabindex="0"]')].filter(
-        (n) =>
-          !n.disabled &&
-          !n.closest('[inert]') &&
-          n.getClientRects().length &&
-          getComputedStyle(n).visibility !== 'hidden'
-      );
-      if (!focusable.length) return;
-      const first = focusable[0],
-        last = focusable.at(-1);
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
+    if (e.key === 'Tab') cycleDialogFocus(e, box);
   }
   document.addEventListener('keydown', keys, true);
   layer.addEventListener('click', (e) => {

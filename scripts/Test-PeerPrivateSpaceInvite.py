@@ -23,8 +23,7 @@ def import_with_wizard(w,link):
 def give(w,actor):
     qa.eventually(lambda:w.js("import('./embedded-peers.js').then(m=>m.peerState().contacts.some(c=>c.state==='friend'&&c.actor==="+json.dumps(actor)+"))"),'recipient in owner UI projection')
     ui.click(w,'.sh-server-head [data-social=invite]')
-    w.wait("!!document.querySelector('form[data-form=share-space] option[value="+json.dumps(actor)+"]')")
-    ui.set_and_submit(w,'form[data-form=share-space]','member',actor)
+    ui.invite_friend(w, actor)
     try:
         ui.click(w,'[data-social=show-offline-room-invite]')
         ui.click(w,'[data-social=copy-offline-room-invite]')

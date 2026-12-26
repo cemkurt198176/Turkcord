@@ -26,36 +26,38 @@ export function openSpaceSetup(onCreated) {
   function page(title, description) {
     ++ticket;
     dialog.body.replaceChildren();
+    dialog.body.scrollTop = 0;
     dialog.box.querySelector('h2').textContent = title;
     dialog.box.setAttribute('aria-label', title);
     if (description) dialog.body.append(el('p', 'space-description', description));
   }
-  function choice(key, title, mark, handler) {
+  function choice(key, title, mark, handler, parent = dialog.body) {
     const b = button(key, title, handler, 'space-choice');
-    b.prepend(glyph(mark, 22));
-    b.append(glyph('chevron-right', 17));
-    dialog.body.append(b);
+    b.prepend(glyph(mark, 21));
+    if (parent === dialog.body) b.append(glyph('chevron-right', 17));
+    parent.append(b);
   }
   function previous(handler, label = 'Geri') {
     return button('back', label, handler, 'space-back');
   }
   function selectTemplate() {
-    page('Bir Sunucu Oluştur', 'Kendi sunucunu oluştur veya bir şablonla başla.');
+    page('Sunucu oluştur', 'Sıfırdan başla veya hazır kanalları olan bir şablon seç.');
     const choose = (t) => {
       template = t.id;
       selectAudience();
     };
     const [own, ...presets] = spaceTemplates;
     choice(own.id, own.name, own.icon, () => choose(own));
-    dialog.body.append(el('h3', '', 'Bir şablonla başla'));
-    for (const preset of presets) choice(preset.id, preset.name, preset.icon, () => choose(preset));
-    dialog.body.append(el('h3', '', 'Bir davetin var mı?'));
-    choice('join', 'Bir Sunucuya Katıl', 'users', join);
+    const choices = el('div', 'space-templates');
+    dialog.body.append(el('h3', '', 'Şablonlar'), choices);
+    for (const preset of presets) choice(preset.id, preset.name, preset.icon, () => choose(preset), choices);
+    dialog.body.append(el('h3', '', 'Davet bağlantın var mı?'));
+    choice('join', 'Bir sunucuya katıl', 'users', join);
     dialog.body.append(button('defer', 'Şimdilik geç', dialog.close, 'space-back'));
     dialog.body.querySelector('button').focus();
   }
   function selectAudience() {
-    page('Sunucun hakkında bize bilgi ver', 'Bu sunucuyu kimler için oluşturuyorsun?');
+    page('Sunucun kimler için?', 'Sunucunu nasıl kullanacağını seçebilirsin.');
     const choose = (value) => {
       audience = value;
       customize();

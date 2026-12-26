@@ -93,6 +93,35 @@ export function customBindings(prefs = {}) {
 }
 export const acceptableCustomKey = (key) =>
   Boolean(normalizeChord(key)) && (key.includes('+') || /^F(?:[1-9]|1[0-2])$/.test(key));
+
+// The floating shortcut can run outside Turkcord. Restrict its accelerator
+// to explicit chords or function keys, never bare typing or modifier keys.
+export function floatingShortcutAllowed(chord) {
+  const key = normalizeChord(chord);
+  return (
+    /^(?:(?:Control(?:\+Alt)?|Alt)(?:\+Shift)?\+(?:Key[A-Z]|Digit[0-9]|F(?:[1-9]|1[0-2]))|F(?:[1-9]|1[0-2]))$/.test(
+      key
+    ) &&
+    !['Alt+F4', 'Control+KeyC', 'Control+KeyV', 'Control+KeyX', 'Control+KeyZ', 'Control+KeyA'].includes(key)
+  );
+}
+export function floatingShortcutConflict(chord, media = {}, prefs = {}) {
+  if (!floatingShortcutAllowed(chord))
+    return 'F1–F12 veya Ctrl ya da Alt ile birlikte bir harf veya rakam seç.';
+  const key = normalizeChord(chord);
+  if (media.pushToTalk && normalizeChord(media.shortcut) === key)
+    return 'Bu tuş Bas-Konuş için kullanılıyor.';
+  if (
+    defaultShortcuts.some(([combo]) => combo === key) ||
+    customBindings(prefs).some((b) => b.enabled && b.key === key)
+  )
+    return 'Bu kısayol başka bir işleme atanmış.';
+  return '';
+}
+export function floatingAccelerator(chord) {
+  if (floatingShortcutConflict(chord)) return '';
+  return normalizeChord(chord).replace(/(Key|Digit)([A-Z0-9])$/, '$2');
+}
 export function shortcutAction(event, prefs, { editing = false, dialog = false } = {}) {
   if (event.defaultPrevented || event.repeat || event.isComposing || dialog) return null;
   const key = keyChord(event);

@@ -4,6 +4,9 @@ import {
   adjacentIndex,
   acceptableCustomKey,
   customBindings,
+  floatingAccelerator,
+  floatingShortcutAllowed,
+  floatingShortcutConflict,
   keyChord,
   normalizeChord,
   shortcutAction,
@@ -11,6 +14,26 @@ import {
 import { shouldSpeak, speakLocally } from '../app/speech-notifications.mjs';
 import { getPreferences } from '../app/settings-store.js';
 import { searchSettings } from '../app/settings-nav.js';
+
+test('a background call shortcut must be deliberate and independent of push-to-talk', () => {
+  for (const key of ['KeyF', 'Space', 'ControlLeft', 'Alt+F4', 'Shift+KeyT', 'Control+KeyV', 'F17', null]) {
+    assert.equal(floatingShortcutAllowed(key), false);
+    assert.equal(floatingAccelerator(key), '');
+  }
+  assert.equal(floatingAccelerator('F8'), 'F8');
+  assert.equal(floatingAccelerator('Ctrl+Shift+KeyG'), 'Control+Shift+G');
+  assert.equal(floatingAccelerator('Alt+Digit6'), 'Alt+6');
+  assert.equal(floatingAccelerator('Control+Shift+KeyM'), '');
+  const media = { pushToTalk: true, shortcut: 'F8' };
+  assert.match(floatingShortcutConflict('F8', media), /Bas-Konuş/);
+  assert.equal(floatingShortcutConflict('F8', { ...media, pushToTalk: false }), '');
+  const binding = { action: 'mute', key: 'F9', enabled: true };
+  assert.ok(floatingShortcutConflict('F9', media, { customBindings: [binding] }));
+  assert.equal(
+    floatingShortcutConflict('F9', media, { customBindings: [{ ...binding, enabled: false }] }),
+    ''
+  );
+});
 
 test('default shortcuts and configurable bindings preserve text editing and modal input', () => {
   assert.equal(shortcutAction({ code: 'KeyK', ctrlKey: true }, {}), 'quick');

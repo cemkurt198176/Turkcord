@@ -375,6 +375,7 @@ def run(exe, report):
             w.wait("""!!document.querySelector('[data-feed="self:camera"] video')?.videoWidth""")
             board.share_synthetic(w)
         board.wait_screen(a, board.member(a, b))
+        board.wait_screen(b, board.member(b, a))
         a.wait("!!document.querySelector(" + json.dumps('[data-feed="' + board.member(a,b) + ':camera"] video') + ")?.videoWidth")
         # A generated local audio tone permits observation of real inbound RTP
         # speaking levels. QA app processes are launch-muted, so no user hears it.
@@ -397,6 +398,24 @@ def run(exe, report):
         report['syntheticToneRemoteSpeakingLevels']=speaking
         report['passed'].append('A generated audio tone on a real WebRTC track produces nonzero remote speaking levels for active-speaker ordering.')
         assert grid_name not in child_names(a), 'disabled floating preference must prevent automatic windows'
+        # A manual shortcut is independent of the auto-open preference. Inject
+        # input only into this test renderer, never into the user's desktop.
+        a.js("""import('./media-engine.js').then(m=>m.updateMediaPreferences({
+            floatingShortcutEnabled:true,floatingShortcut:'Control+Alt+Shift+F9'}))""")
+        assert a.js("desktop.setFloatingShortcut('Control+Alt+Shift+F9')"), 'native shortcut registration'
+        def toggle_window():
+            for kind in ('keyDown', 'keyUp'):
+                a.command('Input.dispatchKeyEvent',type=kind,code='F9',key='F9',modifiers=11,windowsVirtualKeyCode=120)
+        toggle_window()
+        qa.eventually(lambda: grid_name in child_names(a), 'shortcut opens floating viewer')
+        with child(a,grid_name) as shortcut_viewer:
+            shortcut_viewer.wait("!!document.querySelector('.float-bar')")
+            time.sleep(.4)
+            toggle_window()
+        qa.eventually(lambda: grid_name not in child_names(a), 'shortcut closes floating viewer')
+        a.js("import('./media-engine.js').then(m=>m.updateMediaPreferences({floatingShortcutEnabled:false}))")
+        assert a.js("import('./calls.js').then(m=>!m.floatingViewer.enabled())")
+        report['passed'].append('A configured shortcut toggles the viewer without changing automatic opening.')
         # Explicit manual popout of a selected non-default live feed should honor that selection
         # without implicitly pinning or persisting a cell preference.
         a.js("window.dispatchEvent(new Event('focus'));import('./calls.js').then(m=>{if(!m.floatingViewer.enabled())m.floatingViewer.toggleEnabled()})")
@@ -408,8 +427,16 @@ def run(exe, report):
         with child(a,grid_name) as manual_grid:
             qa.eventually(lambda:tile_at(manual_grid,'0:0')==selected,'selected feed is placed temporarily in first free cell')
             assert manual_grid.js('document.querySelector('+json.dumps('[data-feed="'+selected+'"] [data-float-action=tile-pin]')+').getAttribute("aria-pressed")')=='false'
+            remote_board = board.member(b,a)+':screen'
+            click(a,'[data-whiteboard-toggle]')
+            qa.eventually(lambda: board.same_objects((a,b),('self:screen',remote_board),0),
+                          'sharer and viewer see the open whiteboard')
             click(manual_grid,'[data-float-action=close]')
         qa.eventually(lambda:grid_name not in child_names(a),'manual viewer closes')
+        qa.eventually(lambda: not board.whiteboard_state(a,'self:screen') and not board.whiteboard_state(b,remote_board),
+                      'closing the main floating viewer ends drawing for both peers')
+        assert b.js("!!document.querySelector(" + json.dumps('[data-feed="'+remote_board+'"] video') + ")?.videoWidth")
+        report['passed'].append('Closing the sharer’s floating window stops drawing on both ends while sharing continues.')
         click(a,'.call-spotlight .feed-hit')
         a.wait("!!document.querySelector('.call-grid')")
         report['passed'].append('A manually opened floating window prioritizes the selected camera/share in its first free cell without pinning it.')
@@ -433,6 +460,15 @@ def run(exe, report):
                 return row && row.querySelector('.float-tile-name').textContent && getComputedStyle(row).opacity==='1';
             })()""".replace('SELECTOR', json.dumps(speaker)))
             verify_hidden_feeds(grid, peer)
+            share = '.floating-tile[data-feed="' + peer + ':screen"]'
+            context_menu(grid, share)
+            click(grid, '[data-float-action=stop-watching]')
+            grid.wait("!!document.querySelector(" + json.dumps(share + " .stream-watch") + ")")
+            assert live_video_count(grid) == 3, 'Only the chosen stream should stop'
+            a.wait("!!document.querySelector(" + json.dumps('[data-feed="' + peer + ':screen"] .stream-watch') + ")")
+            click(grid, share + " .stream-watch")
+            qa.eventually(lambda: live_video_count(grid) == 4, 'floating watch button resumes only this stream')
+            report['passed'].append('Watch and stop controls agree between the floating window and voice channel.')
             report['passed'].append('Active speaker names are visible and camera and screen can be hidden and restored independently.')
             assert set_transparency(grid, '.float-bar', 60) == 0
             grid.command('Input.dispatchMouseEvent', type='mouseMoved', x=50, y=60, button='none', buttons=0)
@@ -675,6 +711,21 @@ def run(exe, report):
             qa.eventually(lambda:a.js("desktop.windowVisibility().then(s=>s.visible)") and not native(a,grid_name,'bounds')['visible'],
                           'return to call restores the main app and hides the automatic grid')
             report['passed'].append('The native return control restores the main application window and hides its floating grid.')
+            # The compact dock has a separate X control and can outlive a fold
+            # of the desktop brush palette. Closing it must end the same board.
+            a.js("desktop.windowAction('minimize')")
+            qa.eventually(lambda: native(a,grid_name,'bounds')['visible'], 'show grid before drawing')
+            click(a,'[data-whiteboard-toggle]')
+            qa.eventually(lambda: board.same_objects((a,b),('self:screen',remote_board),0),
+                          'drawing visible before collapsing the grid')
+            click(grid, '[data-float-action=collapse]')
+            grid.wait("document.querySelector('#floating-call')?.dataset.mode==='dock'")
+            assert board.whiteboard_state(b,remote_board), 'collapsing should not end drawing'
+            click(grid,'.float-dock-controls [data-float-action=close]')
+        qa.eventually(lambda: not board.whiteboard_state(a,'self:screen') and not board.whiteboard_state(b,remote_board),
+                      'compact close must end the shared whiteboard')
+        qa.eventually(lambda: grid_name not in child_names(a), 'compact window stays closed')
+        report['passed'].append('The collapsed dock also ends drawing for both peers when closed.')
         a.js("import('./calls.js').then(m=>m.endCall())")
         qa.eventually(lambda: not child_names(a), 'ending the call closes every floating native window')
         assert not a.js("import('./calls.js').then(m=>m.call.active)")

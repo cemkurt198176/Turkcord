@@ -21,6 +21,10 @@ def set_and_submit(w, selector, name, value):
     })(ARGS)""".replace('ARGS', json.dumps([selector,name,value])))
 
 
+def invite_friend(w, actor):
+    click(w, '.tc-invite-picker button[data-invite-member=' + json.dumps(actor) + ']')
+
+
 def in_timeline(w, text):
     return w.js("document.querySelector('.sh-timeline')?.textContent.includes("+json.dumps(text)+")")
 
@@ -80,7 +84,7 @@ def run(report):
             click(a,'.sh-server-head [data-social=invite]')
             guest_id=qa.invoke(b,'status')['id']
             actor=qa.contact(a,guest_id)['actor']
-            set_and_submit(a,'form[data-form=share-space]','member',actor)
+            invite_friend(a, actor)
             click(b,'[data-social=tab][data-key=pending]')
             click(b,'[data-social=join-peer-room]')
             click(b,rail)

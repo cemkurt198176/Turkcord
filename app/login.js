@@ -1,3 +1,5 @@
+import { installButtonSounds } from './button-sounds.js';
+
 const video = document.querySelector('#brand-video'),
   music = document.querySelector('#startup-music');
 const motionToggle = document.querySelector('#motion-toggle'),
@@ -19,6 +21,15 @@ let motionEnabled = !reducedMotion.matches,
 try {
   muted = localStorage.getItem('turkcord.login.audioMuted') === 'true';
 } catch {}
+
+let buttonSoundVolume = 0;
+installButtonSounds(document, () => ({ muted, buttonSoundVolume }));
+window.desktop
+  .loginButtonVolume()
+  .then((value) => {
+    buttonSoundVolume = value;
+  })
+  .catch(() => {});
 
 function mediaButton(button, on, title) {
   button.setAttribute('aria-pressed', String(on));
@@ -97,6 +108,14 @@ window.addEventListener('pagehide', () => {
 
 const form = document.querySelector('form');
 const controls = form.elements;
+const reveal = form.querySelector('.password-toggle');
+function showPassword(visible) {
+  controls.password.type = visible ? 'text' : 'password';
+  reveal.setAttribute('aria-pressed', String(visible));
+  reveal.title = visible ? 'Parolayı gizle' : 'Parolayı göster';
+}
+reveal.onclick = () => showPassword(controls.password.type === 'password');
+window.addEventListener('blur', () => showPassword(false));
 const error = document.querySelector('#error');
 const descriptions = {
   login: 'Bu bilgisayardaki profiline kullanıcı adın ve parolanla gir.',
@@ -112,6 +131,7 @@ let mode,
   catalog;
 function select(next) {
   mode = next;
+  showPassword(false);
   form.reset();
   error.textContent = '';
   const creating = mode !== 'login',
@@ -167,10 +187,12 @@ form.onsubmit = async (e) => {
     return;
   }
   busy = true;
+  showPassword(false);
   form.setAttribute('aria-busy', 'true');
-  const submit = form.querySelector('button'),
+  const submit = form.querySelector('button[type=submit]'),
     previous = submit.textContent;
   submit.disabled = true;
+  reveal.disabled = true;
   submit.textContent =
     mode === 'create'
       ? 'Profil oluşturuluyor…'
@@ -197,6 +219,7 @@ form.onsubmit = async (e) => {
     busy = false;
     form.setAttribute('aria-busy', 'false');
     submit.disabled = false;
+    reveal.disabled = false;
     submit.textContent = previous;
   }
 };
