@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { setTimeout as tick } from 'node:timers/promises';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { buttonSoundClips } from '../app/button-sound-groups.js';
 import { getPreferences, savePreferences } from '../app/settings-store.js';
 import { installActionFeedback, confirmAction } from '../app/action-feedback.js';
 import {
@@ -55,13 +57,37 @@ function fakeDocument() {
   };
 }
 
-test('trusted activations share one player across documents, ignore typing, canceled drags and previews', async (t) => {
+test('all action sounds are distinct short, local mono WAVs', async () => {
+  const seen = new Set();
+  for (const [group, clips] of Object.entries(buttonSoundClips)) {
+    assert.ok(clips.length >= 2, group);
+    for (const path of clips) {
+      assert.match(path, /^assets\/wood\/[a-z]+-\d+\.wav$/);
+      const file = await readFile(new URL('../app/' + path, import.meta.url));
+      assert.equal(file.toString('ascii', 0, 4), 'RIFF');
+      assert.equal(file.toString('ascii', 8, 12), 'WAVE');
+      assert.equal(file.readUInt16LE(20), 1, 'PCM');
+      assert.equal(file.readUInt16LE(22), 1, 'mono');
+      assert.equal(file.readUInt16LE(34), 16);
+      const pcm = file.subarray(file.indexOf('data') + 8);
+      const duration = pcm.length / file.readUInt32LE(28);
+      assert.ok(duration > 0.02 && duration < 0.2, path);
+      assert.ok(!seen.has(pcm.toString('base64')), path);
+      seen.add(pcm.toString('base64'));
+    }
+  }
+});
+
+test('trusted activations rotate local sounds without overlap, typing or canceled drags', async (t) => {
   const plays = [],
-    players = [];
-  let finishRouting;
+    players = [],
+    sources = [];
+  let finishRouting, playing;
+  let overlap = false;
   globalThis.Audio = class {
     constructor(url) {
       players.push(url);
+      this.src = url;
       this.sinkId = '';
     }
     async setSinkId(id) {
@@ -70,9 +96,14 @@ test('trusted activations share one player across documents, ignore typing, canc
       this.sinkId = id;
     }
     async play() {
+      if (playing) overlap = true;
+      playing = this;
+      sources.push(this.src.split('/').pop());
       plays.push([this.volume, this.sinkId]);
     }
-    pause() {}
+    pause() {
+      if (playing === this) playing = null;
+    }
   };
   t.after(() => {
     delete globalThis.Audio;
@@ -83,7 +114,7 @@ test('trusted activations share one player across documents, ignore typing, canc
   login.emit('click', 'button', { detail: 0 });
   await tick(5);
   assert.deepEqual(plays, [[0.18, '']]);
-  assert.match(players[0], /\/assets\/wood-click\.wav$/);
+  assert.match(players[0], /\/assets\/wood\/tap-1\.wav$/);
 
   const main = fakeDocument(),
     popup = fakeDocument();
@@ -102,7 +133,7 @@ test('trusted activations share one player across documents, ignore typing, canc
     await tick(5);
   }
   assert.deepEqual(plays.splice(1), Array(4).fill([0.09, 'phones']));
-  assert.equal(players.length, 1);
+  assert.deepEqual(sources, ['tap-1.wav', 'tap-2.wav', 'navigate-1.wav', 'off-1.wav', 'navigate-2.wav']);
   main.emit('click', 'button', { isTrusted: false });
   main.emit('click', 'button', { button: 2 });
   main.emit('click', 'button', {}, ':disabled');
@@ -158,4 +189,17 @@ test('trusted activations share one player across documents, ignore typing, canc
   localStorage.setItem('turkcord.media.v1', '{"outputVolume":200}');
   await previewButtonSound(85);
   assert.deepEqual(plays.at(-1), [1, '']);
+  localStorage.setItem('turkcord.media.v1', '{"outputVolume":100,"outputDevice":"phones"}');
+  for (const group of Object.keys(buttonSoundClips)) {
+    await previewButtonSound(18, group);
+    await previewButtonSound(18, group);
+    assert.notEqual(sources.at(-1), sources.at(-2));
+    assert.equal(sources.at(-1).split('-')[0], group);
+    assert.deepEqual(plays.at(-1), [0.18, 'phones']);
+  }
+  assert.equal(overlap, false);
+  assert.ok(players.length <= 6, 'bounded player cache');
+  setCallAudioMuted(true);
+  assert.equal(playing, null);
+  setCallAudioMuted(false);
 });

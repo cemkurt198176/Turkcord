@@ -152,6 +152,7 @@ const {
   resizeFloatingShape,
 } = require('./app/floating-native-contract.mjs');
 const { floatingAccelerator } = require('./app/desktop-shortcuts.mjs');
+const { buttonSoundClips } = require('./app/button-sound-groups.js');
 let registeredToggle = '';
 function clearFloatingShortcut() {
   if (registeredToggle) globalShortcut.unregister(registeredToggle);
@@ -1038,7 +1039,8 @@ async function start() {
     'login.css',
     'interactions.css',
     'button-sounds.js',
-    'assets/wood-click.wav',
+    'button-sound-groups.js',
+    ...Object.values(buttonSoundClips).flat(),
     'update-ui.js',
     'update.css',
     'assets/brand/mark.svg',

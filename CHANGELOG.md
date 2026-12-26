@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.06 — 2026-12-26
+
+- Replaced the single button click with 18 wooden sound variations. Buttons, navigation, opening, closing, switching on, switching off, confirming and drawing tools each have a distinct sound.
+- Press **Dinle** under **Kullanıcı Ayarları → Bildirimler → Düğme sesleri** to hear each group in turn. Your previous volume and mute settings stay in effect.
+- The sounds play locally, one at a time. The Windows package includes credits and links to the four CC0 recordings used for these sounds.
+
 ## v1.05 — 2026-12-26
 
 - Drag the floating viewer, detached feeds and drawing tools between monitors and to the top or bottom edge. Turkcord follows the pointer across displays with different scaling and brings controls back into reach when a display disconnects.

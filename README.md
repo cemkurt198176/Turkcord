@@ -19,7 +19,7 @@ v1.01 ve sonrasında Turkcord açıldığında güncellemeleri denetler. **Daha 
 - Kayan pencereyi, ayrı görüntüleri ve fırçaları monitörler arasında sürükleyebilirsiniz. Pencereyi taşıyamıyor veya boyutunu değiştiremiyorsanız üst çubuktaki kilidi kontrol edin.
 - Palet simgesini üst çubuktan sürükleyip ayırın. Açık fırçaları taşıyıp küçültürseniz simge bıraktığınız yerde kalır. Simgeyi normal veya küçültülmüş çubuğa sürükleyin ya da fırça penceresindeki **×** düğmesine basın. Simge çubuğa döner ve çizimleriniz korunur.
 - Ekranınızı paylaşırken kayan pencereyi kapatırsanız o ekranın beyaz tahtası herkes için kapanır. Çizime devam etmek için pencereyi küçültün. Her iki durumda da yayın devam eder.
-- **Kullanıcı Ayarları → Bildirimler → Düğme sesleri** bölümünde tıklama sesini dinleyebilir ve düzeyini ayarlayabilirsiniz. Varsayılan düzey %18'dir. Sesi tamamen kapatmak için %0'ı seçin.
+- **Kullanıcı Ayarları → Bildirimler → Düğme sesleri** bölümünde **Dinle** düğmesine her bastığınızda sekiz işlem sesinden birini duyarsınız. Aynı düğmeye art arda bastığınızda tıklama sesi hafifçe değişir. Varsayılan ses düzeyi %18’dir. Sesi kapatmak için %0’ı seçin.
 
 ## Install on Windows
 
@@ -39,6 +39,7 @@ The [Releases page](https://github.com/cemkurt198176/Turkcord/releases) lists th
 - Drag the palette icon off the toolbar to use it separately. Moving the open palette and folding it leaves the icon at that spot. Drag it onto the highlighted toolbar, even when collapsed, or click **×** on the palette to return it without ending the board.
 - Open **Izgara Düzeni** and select or drag over cells in the 8 × 8 editor. Disconnected cells are allowed. **Çubuk saydamlığı** controls the idle bar in either layout. It defaults to 0%. After 4.5 seconds away from the bar, it fades for one second. Hover over the same position to reveal it at 100%.
 - While sharing, open **Beyaz Tahtayı Aç**. Right-click the brush or press Shift+F10 for presets. Select the text tool and click the canvas to type. Enter or clicking outside commits, Shift+Enter adds a line, and Escape cancels.
+- Open **Bildirimler → Düğme sesleri** and press **Dinle** to step through the eight action sounds. Volume starts at 18%. Set it to 0% to mute clicks. The 18 variations play offline and use [CC0 recordings from Freesound](app/assets/wood/CREDITS.md).
 
 ## Work on the code
 
@@ -90,6 +91,7 @@ python scripts/Test-PeerInviteRosterUI.py
 python scripts/Test-EmbeddedGroupCall.py
 python scripts/Test-SharedWhiteboard.py
 python scripts/Test-DynamicFloating.py
+python scripts/Test-ButtonSounds.py
 python scripts/Test-InstallUpdate.py
 ```
 
@@ -124,7 +126,7 @@ If a display disappears during capture, select the desired display again. The lo
 
 ## Publish a release
 
-The same repository holds the source and the Windows release. For each release, update `package.json` and `package-lock.json` together, add a dated entry to [CHANGELOG.md](CHANGELOG.md), run the tests, build and check the ZIP, then commit the reviewed changes. Package version `1.0.5` appears as **Turkcord v1.05** on GitHub.
+The same repository holds the source and the Windows release. For each release, update `package.json` and `package-lock.json` together, add a dated entry to [CHANGELOG.md](CHANGELOG.md), run the tests, build and check the ZIP, then commit the reviewed changes. Package version `1.0.6` appears as **Turkcord v1.06** on GitHub.
 
 The maintainer runs these commands from a clean `main` branch on the signing computer. The first validates and signs locally. The second pushes the commit and annotated tag, uploads the Windows ZIP and signed `update.json` to a draft, then publishes it after GitHub confirms the file sizes and checksums.
 

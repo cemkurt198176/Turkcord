@@ -945,8 +945,25 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
           ],
           'never'
         );
+        const samples = [
+          ['tap', 'Düğme'],
+          ['navigate', 'Sekme değiştir'],
+          ['open', 'Aç'],
+          ['close', 'Kapat'],
+          ['on', 'Etkinleştir'],
+          ['off', 'Devre dışı bırak'],
+          ['confirm', 'Onayla'],
+          ['tool', 'Çizim aracı'],
+        ];
+        let nextSample = 0;
+        const sampleName = el('small', null, '');
+        sampleName.setAttribute('role', 'status');
         const preview = soundButton('Dinle', (event) => {
-          if (event.isTrusted) void previewButtonSound(Number(volume.value));
+          if (!event.isTrusted) return;
+          const [group, label] = samples[nextSample];
+          void previewButtonSound(Number(volume.value), group);
+          sampleName.textContent = label + ' (' + (nextSample + 1) + '/' + samples.length + ')';
+          nextSample = (nextSample + 1) % samples.length;
         });
         const volume = range(
           s['button-sounds'],
@@ -956,10 +973,11 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
           100,
           '%',
           18,
-          'Düğmelere bastığında hafif bir ahşap tıkırtı duyarsın. Kapatmak için sıfıra indir.',
+          'Her işlem için farklı bir ahşap sesi duyarsın. Dinle’ye her basışında sıradaki sesi deneyebilirsin. Kapatmak için sesi sıfıra indir.',
           preview
         );
         volume.setAttribute('aria-label', 'Düğme sesleri');
+        volume.closest('.st-row').querySelector('.st-row-label').append(sampleName);
         preview.setAttribute('aria-label', 'Düğme sesini dinle');
         featureToggles(s['notice-sounds'], [
           ['muteNotifications', 'Tüm Bildirim Seslerini Kapat'],

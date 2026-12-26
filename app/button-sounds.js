@@ -1,7 +1,11 @@
+import { buttonSoundClips, buttonSoundGroup } from './button-sound-groups.js';
+
 // Login supplies only its own safe settings. Authenticated popups share the
 // main window's reader and audio player without loading scripts themselves.
 const installed = new WeakSet();
-const clickUrl = new URL('./assets/wood-click.wav', import.meta.url).href;
+const players = new Map(),
+  nextTake = new Map();
+const PLAYER_LIMIT = 6;
 const controls = [
   'button',
   'a[href]',
@@ -50,7 +54,29 @@ function outputSettings(volume) {
   return { device: outputDevice, level: Math.min(1, level) };
 }
 
-export async function previewButtonSound(volume) {
+function samplePlayer(group) {
+  const clips = buttonSoundClips[group];
+  const index = nextTake.get(group) ?? 0;
+  nextTake.set(group, (index + 1) % clips.length);
+  const path = clips[index];
+  // Keep the most recent sounds ready for repeated taps, without opening
+  // a decoder for every variant at login or for every floating window.
+  let audio = players.get(path);
+  if (audio) players.delete(path);
+  else {
+    const url = new URL(path, import.meta.url).href;
+    if (players.size === PLAYER_LIMIT) {
+      const oldest = players.keys().next().value;
+      audio = players.get(oldest);
+      players.delete(oldest);
+      audio.src = url;
+    } else audio = new Audio(url);
+  }
+  players.set(path, audio);
+  return audio;
+}
+
+export async function previewButtonSound(volume, group = 'tap') {
   cancelButtonSound();
   if (callMuted) return;
   const current = generation;
@@ -59,9 +85,9 @@ export async function previewButtonSound(volume) {
     if (current !== generation) return;
     let output = outputSettings(volume);
     if (!output) return;
-    // One local output element keeps rapid clicks from layering and stays
-    // separate from the microphone and the outgoing media graph.
-    player ??= new Audio(clickUrl);
+    // Keep at most one sound audible. It never enters the microphone graph.
+    player?.pause();
+    player = samplePlayer(group);
     if (player.setSinkId && player.sinkId !== output.device) {
       routing = player.setSinkId(output.device);
       try {
@@ -92,7 +118,7 @@ function queueSound(event) {
   // effect. Social commands and in-app links routinely prevent navigation.
   pending = setTimeout(() => {
     if (event.defaultPrevented && !control.matches('[data-social],a[href]')) return;
-    void previewButtonSound();
+    void previewButtonSound(undefined, buttonSoundGroup(control));
   }, 0);
 }
 
