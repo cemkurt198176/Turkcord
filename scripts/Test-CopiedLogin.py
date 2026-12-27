@@ -1,5 +1,6 @@
 """Verify the portable login gate using disposable profiles copied from an older build."""
 import argparse
+from contextlib import closing
 import importlib.util
 import json
 import os
@@ -74,10 +75,11 @@ def check(previous, candidate):
         folder = base / "changed-profile"
         shutil.copytree(source, folder)
         (folder / "accounts.json").unlink()
-        with sqlite3.connect(folder / "peers" / original["id"] / "options.sqlite") as db:
+        with closing(sqlite3.connect(folder / "peers" / original["id"] / "options.sqlite")) as db:
             doc = json.loads(db.execute("SELECT v FROM options WHERE k='selfProfile'").fetchone()[0])
             doc["data"]["username"] = "qa.changed"
             db.execute("UPDATE options SET v=? WHERE k='selfProfile'", (json.dumps(doc),))
+            db.commit()
         with qa.launch(candidate, folder, BACKGROUND) as w:
             w.form("qa.changed", password)
             w.wait("document.querySelector('#error')?.textContent.includes('hatalı')")
