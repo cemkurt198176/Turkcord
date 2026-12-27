@@ -36,7 +36,7 @@ class ProfileVault {
       if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
     }
   }
-  async unlock(account, password) {
+  async unlock(account, password, existingOnly = false) {
     await sodium.ready;
     this.lock();
     const salt = account.verifier.salt,
@@ -44,9 +44,12 @@ class ProfileVault {
       key = await this.wrapKey(account, password, salt);
     let value;
     try {
-      fs.mkdirSync(join(this.folder, 'peers', account.id), { recursive: true });
-      if (fs.existsSync(file)) value = open(fs.readFileSync(file), key);
+      if (existingOnly || fs.existsSync(file)) value = open(fs.readFileSync(file), key);
       else {
+        if (fs.existsSync(join(this.folder, 'peers', account.id, 'identity.sqlite'))) {
+          throw Error(msg('Anahtar dosyası okunamadı.'));
+        }
+        fs.mkdirSync(join(this.folder, 'peers', account.id), { recursive: true });
         value = randomBytes(32);
         this.write(file, seal(value, key));
       }
@@ -66,6 +69,30 @@ class ProfileVault {
     } finally {
       key.fill(0);
     }
+  }
+  matchesStoredIdentity(account) {
+    if (!this.key || this.profile !== account.id) return false;
+    const { readOne } = require('./portable-profiles.cjs');
+    const { createPrivateKey, createPublicKey } = require('node:crypto');
+    let bytes;
+    try {
+      const record = readOne(join(this.folder, 'peers', account.id, 'identity.sqlite'),
+        'SELECT protected FROM identity WHERE singleton=1');
+      bytes = this.unprotect(record.protected);
+      const key = createPrivateKey({ key: bytes, format: 'der', type: 'pkcs8' });
+      const publicKey = createPublicKey(key).export({ format: 'jwk' });
+      return publicKey.crv === 'Ed25519' &&
+        Buffer.from(publicKey.x, 'base64url').toString('hex') === account.usernameOwner;
+    } catch { return false; }
+    finally { bytes?.fill(0); }
+  }
+  async matchesStoredPassword(account, password) {
+    const probe = new ProfileVault(this.folder);
+    try {
+      await probe.unlock(account, password, true);
+      return probe.matchesStoredIdentity(account);
+    } catch { return false; }
+    finally { probe.lock(); }
   }
   retire(account) {
     const file = this.path(account, account.verifier.salt);

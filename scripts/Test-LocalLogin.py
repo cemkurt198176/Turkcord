@@ -69,6 +69,7 @@ class Window:
     def form(self, username, password, name=None):
         data = dict(username=username, password=password)
         if name:
+            self.js("if (document.querySelector('#name-label').hidden) document.querySelector('[data-mode=create]').click()")
             data.update(name=name, confirmation=password)
         self.js('(() => {const form=document.querySelector("form");'
                 'for(const [k,v] of Object.entries(' + json.dumps(data) + '))'
@@ -197,7 +198,8 @@ def verify_language(exe):
         with launch(exe, profile, language=None, extra_args=('--background-test-window',)) as window:
             assert window.js("desktop.language() === 'en' && document.querySelector('#gate-language option').value === 'en'")
             english_title = window.js("document.querySelector('#gate-title').textContent")
-            assert english_title == 'Create a local profile'
+            assert english_title == 'Sign in', english_title
+            window.js("document.querySelector('[data-mode=create]').click()")
             window.js("document.querySelector('[name=name]').value = 'Draft'")
             locale_dir = exe.parent / 'resources/app/app/locales'
             available = window.js("Array.from(document.querySelector('#gate-language').options, option => option.value)")

@@ -2,6 +2,9 @@ import { msg } from './locale-format.mjs';
 
 // Keep published entries so people who skip a release can read its highlights.
 export const releaseHighlights = {
+  '1.0.11': [
+    msg('Açılışta oturum açabilir veya kayıt olabilirsin. Data klasörünü taşıdığında aynı Windows hesabındaki geçerli oturumun açılır. Gerekirse eski kullanıcı adın ve parolanla sohbetlerine dönebilirsin.'),
+  ],
   '1.0.10': [
     msg('Paylaşım penceresinde sesi açıp kapatabilirsin. Uygulama paylaşırken yalnızca o uygulamanın sesi, ekran paylaşırken Turkcord dışındaki uygulamaların sesi yayına gider.'),
   ],

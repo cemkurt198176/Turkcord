@@ -47,7 +47,7 @@ function publish(manager, input) {
     sig: sign(null, payload, manager.ledger.signingKey()).toString('base64'),
   });
 }
-function receive(manager, id, doc) {
+function verifiedProfile(id, doc) {
   if (
     doc?.id !== id ||
     !Number.isSafeInteger(doc.rev) ||
@@ -57,13 +57,18 @@ function receive(manager, id, doc) {
     doc.sig.length !== 88
   )
     return;
-  const prior = manager.get('profile/' + id);
-  if (prior && prior.rev >= doc.rev) return;
   const data = clean(doc.data),
     payload = bytes(id, doc.rev, data);
   if (digest(payload) !== doc.tag || !verify(null, payload, publicKey(id), Buffer.from(doc.sig, 'base64')))
     return;
+  return data;
+}
+function receive(manager, id, doc) {
+  const prior = manager.get('profile/' + id);
+  if (prior && prior.rev >= doc?.rev) return;
+  const data = verifiedProfile(id, doc);
+  if (!data) return;
   manager.set('profile/' + id, { rev: doc.rev, tag: doc.tag, data });
   manager.emitUpdate();
 }
-module.exports = { publish, receive };
+module.exports = { publish, receive, verifiedProfile };

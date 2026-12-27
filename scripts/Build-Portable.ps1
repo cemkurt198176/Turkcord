@@ -67,7 +67,7 @@ if($metadata.ProductName -ne 'Turkcord' -or $metadata.ProductVersion -notin @($p
 }
 $resources=Join-Path $folder 'resources/app'
 New-Item -ItemType Directory -Force $resources | Out-Null
-$appFiles=@('main.cjs','profile-compat.cjs','profile-transfer.cjs','updates.cjs','update-config.json','desktop-safety.cjs','accounts.cjs','sync-store.cjs','sync-ipc.cjs','preload.cjs','peer-contract.cjs','peer-referral.cjs','peer-ledger.cjs','peer-network.cjs','peer-vault.cjs','peer-profile.cjs','peer-rooms.cjs','peer-room-invite.cjs','peer-room-proofs.cjs','peer-mail.cjs','peer-mail-runtime.cjs','transport-process.cjs','package.json')
+$appFiles=@('main.cjs','profile-compat.cjs','profile-transfer.cjs','updates.cjs','update-config.json','desktop-safety.cjs','accounts.cjs','portable-profiles.cjs','sync-store.cjs','sync-ipc.cjs','preload.cjs','peer-contract.cjs','peer-referral.cjs','peer-ledger.cjs','peer-network.cjs','peer-vault.cjs','peer-profile.cjs','peer-rooms.cjs','peer-room-invite.cjs','peer-room-proofs.cjs','peer-mail.cjs','peer-mail-runtime.cjs','transport-process.cjs','package.json')
 $bundled=[Collections.Generic.List[string]]::new()
 foreach($file in $appFiles){
  $bundled.Add($file)

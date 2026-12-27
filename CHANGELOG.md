@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.11 — 2026-12-27
+
+- Open Turkcord to sign in or register. A valid remembered profile opens directly on the same Windows account.
+- Fixed a copied-data issue that could show a migration form even though the password-protected profile and chat history were still present. Turkcord can recognize the original signed profile and reopen it with the existing local password or a valid remembered session.
+
 ## v1.10 — 2026-12-27
 
 - Turn sound on or off above the screen-share previews, or from the share menu during a broadcast. Your microphone stays on its own control.

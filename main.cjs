@@ -1107,7 +1107,7 @@ async function start() {
     new ProfileVault(dataDir),
     qaPath && !directoryUrl ? null : reserveUsername
   );
-  profileMigration = createProfileMigration(dataDir, accounts.state.accounts);
+  profileMigration = createProfileMigration(dataDir, accounts.profiles);
   accounts.restore();
   origin = 'app://' + accounts.host;
   app.on('child-process-gone', (_event, details) => {

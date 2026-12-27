@@ -116,6 +116,8 @@ These tests exercise local peers and synthetic media. Check a real internet call
 
 Keep the portable folder together in a user-writable location. Exit Turkcord from the tray and run `Backup-LocalData.ps1` beside the executable to make a private backup. Local messages, attachments and backups can contain readable personal data. Never commit or distribute a profile.
 
+When moving an existing profile, place its entire `data` folder beside `Turkcord.exe`. A valid remembered session opens automatically under the same Windows account. You can also sign in with your original username and password. Turkcord checks them locally and opens the same profile, with its saved chats and settings. Choose **Register** for a new profile.
+
 For v1.0 or earlier, download the [latest Windows ZIP](https://github.com/cemkurt198176/Turkcord/releases/latest/download/Turkcord-Portable-Windows-x64.zip) once. With the app closed, copy the contents of the extracted folder into your current portable folder, replacing matching files and keeping `data`. Launch `Turkcord.exe`.
 
 Versions v1.01 through v1.07 check for updates at startup and every four hours. Select **Update now** once to install v1.08. Starting with v1.08, Turkcord automatically downloads and installs newer signed releases and restarts from the same portable folder. It waits for an active call or screen share to end. If a call starts during the download, the completed download waits for the call to end.

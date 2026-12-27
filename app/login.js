@@ -163,6 +163,13 @@ function select(next, reset = true) {
     : t('Eski profilin kurulum kodu');
   controls.code.type = recovering ? 'password' : 'text';
   controls.name.required = creating;
+  if (creating) {
+    controls.username.pattern = '[a-z0-9._]{2,32}';
+    controls.username.title = t('2–32 küçük harf, rakam, nokta veya alt çizgi');
+  } else {
+    controls.username.removeAttribute('pattern');
+    controls.username.removeAttribute('title');
+  }
   controls.confirmation.required = creating;
   controls.code.required = upgrading || recovering;
   controls.password.minLength = creating ? 10 : 1;
@@ -184,8 +191,8 @@ function select(next, reset = true) {
     const target = button.dataset.mode;
     button.hidden =
       target === mode ||
-      (target === 'login' && !catalog.hasUsers) ||
-      (target === 'upgrade' && !catalog.hasLegacy);
+      (target === 'recover' && mode !== 'create') ||
+      (target === 'upgrade' && (mode !== 'create' || !catalog.hasLegacy));
   }
   form.hidden = false;
   if (reset) controls[upgrading ? 'code' : creating ? 'name' : 'username'].focus();
@@ -251,7 +258,7 @@ try {
     ? msg('Bu Windows kullanıcısı için sonraki açılışta oturumu geri yükle.')
     : msg('Windows oturum koruması kullanılamıyor.');
   controls.remember.parentElement.title = t(rememberHint);
-  select(catalog.hasUsers ? 'login' : 'create');
+  select('login');
 } catch {
   document.querySelector('#description').textContent = t('Yerel profil dizini açılamadı.');
 }

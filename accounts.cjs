@@ -7,6 +7,7 @@ const { join } = require('node:path');
 const { randomUUID, randomBytes, scrypt, timingSafeEqual } = require('node:crypto');
 const { promisify } = require('node:util');
 const { previousNamespace } = require('./profile-compat.cjs');
+const { discoverProfiles, hasProfileVault } = require('./portable-profiles.cjs');
 
 const derive = promisify(scrypt);
 const work = Object.freeze({ N: 131072, r: 8, p: 1, maxmem: 192 * 1024 * 1024 });
@@ -39,9 +40,9 @@ function passwordInput(password, creating) {
   )
     throw Error(msg('Parola en az 10 karakter olmalı ve 1024 baytı geçmemeli.'));
 }
-async function verifier(password) {
-  passwordInput(password, true);
-  const salt = randomBytes(16);
+async function verifier(password, existingSalt) {
+  passwordInput(password, !existingSalt);
+  const salt = existingSalt ? Buffer.from(existingSalt, 'hex') : randomBytes(16);
   const value = await derive(password, salt, 32, work);
   return { format, salt: salt.toString('hex'), value: value.toString('hex') };
 }
@@ -87,6 +88,7 @@ function checkRegistry(value) {
 class LocalAccounts {
   constructor(folder, protection = null, vault = null, reserveName = null) {
     this.vault = vault;
+    this.folder = folder;
     this.reserveName = reserveName;
     this.pendingFile = join(folder, 'pending-registrations.json');
     this.protection = protection;
@@ -97,16 +99,18 @@ class LocalAccounts {
     this.busy = false;
     const hasRegistry = existsSync(this.file);
     const old = hasRegistry ? JSON.parse(readFileSync(this.file, 'utf8')) : null;
-    if (old?.version === 2) {
-      this.state = checkRegistry(old);
+    const protectedRegistry = old?.version === 2 ? checkRegistry(old) : null;
+    this.copied = discoverProfiles(folder, protectedRegistry?.accounts ?? []);
+    if (protectedRegistry) {
+      this.state = protectedRegistry;
       return;
     }
     if (hasRegistry && (!old || Object.hasOwn(old, 'version') || !Array.isArray(old.accounts)))
       throw Error(msg('Desteklenmeyen yerel profil dizini.'));
     const legacy =
       old?.accounts ??
-      (existsSync(join(folder, 'web', 'Local Storage', 'leveldb')) ||
-      existsSync(join(folder, 'web', 'IndexedDB', 'app_' + previousNamespace + '_0.indexeddb.leveldb'))
+      (!this.copied.length && (existsSync(join(folder, 'web', 'Local Storage', 'leveldb')) ||
+      existsSync(join(folder, 'web', 'IndexedDB', 'app_' + previousNamespace + '_0.indexeddb.leveldb')))
         ? [{ id: 'default', name: '', username: '' }]
         : []);
     const rows = legacy.map((a) => {
@@ -139,7 +143,10 @@ class LocalAccounts {
     this.state = next;
   }
   get active() {
-    return this.state.accounts.find((a) => a.id === this.unlocked) || null;
+    return this.profiles.find((a) => a.id === this.unlocked && !a.legacy) || null;
+  }
+  get profiles() {
+    return [...this.state.accounts.filter(a => !this.copied.some(b => b.id === a.id)), ...this.copied];
   }
   get host() {
     return !this.active
@@ -155,12 +162,12 @@ class LocalAccounts {
   }
   get status() {
     return {
-      hasUsers: this.state.accounts.some((a) => !a.legacy),
-      hasLegacy: this.state.accounts.some((a) => a.legacy),
+      hasUsers: this.profiles.some((a) => !a.legacy),
+      hasLegacy: this.profiles.some((a) => a.legacy),
     };
   }
   unique(identity, except) {
-    if (this.state.accounts.some((a) => a.id !== except && a.username === identity.username))
+    if (this.profiles.some((a) => a.id !== except && a.username === identity.username))
       throw Error(msg('Kullanıcı adı zaten kullanılıyor.'));
   }
   async exclusive(run) {
@@ -226,12 +233,31 @@ class LocalAccounts {
     return this.exclusive(async () => {
       if (this.active) throw Error(msg('Oturum zaten açık.'));
       const handle = typeof username === 'string' ? username.trim().toLowerCase() : '';
-      const a = this.state.accounts.find((a) => !a.legacy && a.username === handle);
-      if (!a || !(await matches(password, a.verifier))) throw Error(msg('Kullanıcı adı veya parola hatalı.'));
-      await this.vault?.unlock(a, password);
+      const a = this.profiles.find((a) => !a.legacy && a.username === handle);
+      if (!a || !(await this.checkPassword(a, password))) throw Error(msg('Kullanıcı adı veya parola hatalı.'));
+      await this.vault?.unlock(a, password, this.copied.includes(a));
+      try {
+        if (this.copied.includes(a)) {
+          const recovered = { ...a, verifier: await verifier(password, a.verifier.salt) };
+          this.saveAuthenticatedAccount(recovered);
+        }
+      } catch (error) {
+        this.vault?.lock();
+        throw error;
+      }
       this.unlocked = a.id;
       return this.identity;
     });
+  }
+  checkPassword(account, password) {
+    passwordInput(password, false);
+    return this.copied.includes(account)
+      ? this.vault?.matchesStoredPassword(account, password)
+      : matches(password, account.verifier);
+  }
+  saveAuthenticatedAccount(account) {
+    this.save({ ...this.state, accounts: [...this.state.accounts.filter(a => a.id !== account.id), account] });
+    this.copied = this.copied.filter(a => a.id !== account.id);
   }
   async enroll(code, name, username, password) {
     return this.exclusive(async () => {
@@ -244,8 +270,8 @@ class LocalAccounts {
           /^[a-f0-9]{40}$/.test(c.setupCode) &&
           timingSafeEqual(Buffer.from(c.setupCode, 'hex'), Buffer.from(code, 'hex'))
       );
-      const prior = this.state.accounts.find((a) => a.id === match?.profile && a.legacy);
-      if (!prior) throw Error(msg('Geçersiz veya kullanılmış kurulum kodu.'));
+      const prior = this.profiles.find((a) => a.id === match?.profile && a.legacy);
+      if (!prior || hasProfileVault(this.folder, prior.id)) throw Error(msg('Geçersiz veya kullanılmış kurulum kodu.'));
       const values = fields(name, username);
       this.unique(values, prior.id);
       const identity = await this.createAccount(values, password, prior);
@@ -268,32 +294,34 @@ class LocalAccounts {
       if (error.code !== 'ENOENT') throw error;
     }
   }
-  rememberedProfile() {
+  readSession() {
     if (!this.canRemember || !existsSync(this.sessionFile)) return null;
     try {
       const sealed = JSON.parse(readFileSync(this.sessionFile, 'utf8'));
       const session = JSON.parse(this.protection.decryptString(Buffer.from(sealed, 'base64')));
-      const account = this.state.accounts.find((item) => item.id === session.profile);
+      const account = this.profiles.find((item) => item.id === session.profile);
       if (
         account &&
         !account.legacy &&
-        session.device === this.state.deviceId &&
+        (session.device === this.state.deviceId || (uuid.test(session.device) && this.copied.includes(account)
+          && !this.state.accounts.some(a => !a.legacy))) &&
         session.version === account.verifier.salt
       )
-        return account.id;
+        return session;
     } catch {} // A moved folder or damaged session returns to password entry.
     return null;
   }
+  rememberedProfile() {
+    return this.readSession()?.profile || null;
+  }
   restore() {
-    this.unlocked = this.rememberedProfile();
+    const session = this.readSession();
+    this.unlocked = session?.profile || null;
     if (this.unlocked && this.vault) {
       try {
-        const session = JSON.parse(
-          this.protection.decryptString(
-            Buffer.from(JSON.parse(readFileSync(this.sessionFile, 'utf8')), 'base64')
-          )
-        );
-        if (!this.vault.resume(this.active, session.vault)) this.lock();
+        if (!this.vault.resume(this.active, session.vault) ||
+            (this.copied.includes(this.active) && !this.vault.matchesStoredIdentity(this.active))) this.lock();
+        else if (session.device !== this.state.deviceId) this.save({ ...this.state, deviceId: session.device });
       } catch {
         this.lock();
       }
@@ -324,7 +352,8 @@ class LocalAccounts {
     if (this.busy || !this.active) throw Error(msg('Profil şu anda değiştirilemiyor.'));
     const values = fields(name, username);
     if (values.username !== this.active.username) throw Error(msg('Oturum açma kullanıcı adı değiştirilemez.'));
-    if (values.name !== this.active.name)
+    if (this.copied.includes(this.active)) this.active.name = values.name;
+    else if (values.name !== this.active.name)
       this.save({
         ...this.state,
         accounts: this.state.accounts.map((a) => (a.id === this.unlocked ? { ...a, name: values.name } : a)),
@@ -336,7 +365,7 @@ class LocalAccounts {
       !who ||
       typeof password !== 'string' ||
       password.length > 1024 ||
-      !(await matches(password, who.verifier)) ||
+      !(await this.checkPassword(who, password)) ||
       this.active?.id !== who.id
     )
       throw Error(msg('Geçerli parola hatalı.'));
@@ -344,16 +373,13 @@ class LocalAccounts {
   async changePassword(current, next) {
     return this.exclusive(async () => {
       const a = this.active;
-      if (!a || !(await matches(current, a.verifier))) throw Error(msg('Geçerli parola hatalı.'));
+      if (!a || !(await this.checkPassword(a, current))) throw Error(msg('Geçerli parola hatalı.'));
       const updated = await verifier(next);
       if (this.active?.id !== a.id) throw Error(msg('Oturum sona erdi.'));
       await this.vault?.rewrap(a, next, updated.salt);
       if (this.active?.id !== a.id) throw Error(msg('Oturum sona erdi.'));
       this.forgetSession();
-      this.save({
-        ...this.state,
-        accounts: this.state.accounts.map((row) => (row.id === a.id ? { ...a, verifier: updated } : row)),
-      });
+      this.saveAuthenticatedAccount({ ...a, verifier: updated });
       this.vault?.retire(a);
     });
   }
