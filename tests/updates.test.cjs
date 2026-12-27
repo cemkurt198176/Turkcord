@@ -11,6 +11,8 @@ const {
   fetchAsset,
   downloadPackage,
   releaseLabel,
+  previousInstalledVersion,
+  unreadReleaseNotes,
 } = require('../updates.cjs');
 
 const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -41,6 +43,30 @@ async function temporary(t) {
   });
   return folder;
 }
+test('release highlights cover the packaged version and appear only for upgrades', () => {
+  const current = require('../package.json').version;
+  assert.equal(unreadReleaseNotes(current, null, true)[0].label, releaseLabel(current));
+  assert.deepEqual(unreadReleaseNotes(current, null, false), []);
+  assert.deepEqual(unreadReleaseNotes(current, current, true), []);
+  assert.deepEqual(unreadReleaseNotes('1.0.8', '1.0.9', true), []);
+  assert.deepEqual(unreadReleaseNotes('1.0.9', '1.0.7', true).map(r => r.label), ['v1.09', 'v1.08']);
+  assert.deepEqual(unreadReleaseNotes('1.0.9', '1.0.8', true).map(r => r.label), ['v1.09']);
+});
+
+test('an installer upgrade can identify versions that predate release cards', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tc-notes-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const job = '9a2b6902-9a53-4bcd-8c26-90d6960c024b';
+  const args = ['--updated', '--update-job=' + job];
+  const stage = path.join(root, '.tc-update-' + job);
+  await fs.mkdir(stage);
+  await fs.writeFile(path.join(stage, 'members.txt'), 'Turkcord.exe\r\nresources/app/package.json\r\n');
+  await fs.writeFile(path.join(stage, '1.old'), JSON.stringify({name:'turkcord', version:'1.0.7'}));
+  assert.equal(previousInstalledVersion(root, args), '1.0.7');
+  assert.equal(previousInstalledVersion(root, []), null);
+  assert.equal(previousInstalledVersion(root, ['--updated', '--update-job=../elsewhere']), null);
+});
+
 test('release labels use the requested numbering and compare versions numerically', () => {
   assert.equal(releaseLabel('1.0.0'), 'v1.0');
   assert.equal(releaseLabel('1.0.1'), 'v1.01');

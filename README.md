@@ -126,7 +126,11 @@ The migration checks the copied files before removing the original records. It l
 
 If a display disappears during capture, select the desired display again. The local file `data/diagnostics/stability.jsonl` keeps up to 64 display-removal and abnormal GPU or renderer events with time, version and call state. It contains no chat text, media or contact names. For a system restart, compare its timestamps with Windows Reliability Monitor and Event Viewer on the affected PC. A hard shutdown may prevent logging.
 
+After an upgrade, the first visible Turkcord window shows release highlights in the selected language. The app remembers the displayed version in the portable folder and skips this card on a fresh installation.
+
 ## Publish a release
+
+Add a short user-facing entry to `app/release-highlights.mjs` for the new package version and translate its text in all interface catalogs. Keep earlier entries for people who skip versions.
 
 The same repository holds the source and the Windows release. For each release, update `package.json` and `package-lock.json` together, add a dated entry to [CHANGELOG.md](CHANGELOG.md), run the tests, build and check the ZIP, then commit the reviewed changes. Package version `1.0.7` appears as **Turkcord v1.07** on GitHub.
 

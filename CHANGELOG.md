@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.09 — 2026-12-27
+
+- The first time you open Turkcord after upgrading, a “What’s new” card explains the changes in your chosen language. If you skip releases, their available highlights appear together. The card stays dismissed across launches and profile changes. A fresh installation skips it.
+
 ## v1.08 — 2026-12-27
 
 - Future Windows updates install automatically. Turkcord waits for calls and screen shares to finish before restarting, including when a call starts during the download.

@@ -33,7 +33,7 @@ const {
 const { LocalAccounts } = require('./accounts.cjs');
 const { createProfileMigration } = require('./profile-compat.cjs');
 const { captureStillAvailable, appResource, createDiagnostics } = require('./desktop-safety.cjs');
-const { createUpdater, confirmStartup } = require('./updates.cjs');
+const { createUpdater, confirmStartup, previousInstalledVersion, unreadReleaseNotes } = require('./updates.cjs');
 const updateConfig = require('./update-config.json');
 let accounts, updater, profileMigration;
 let origin = 'app://login.turkcord';
@@ -66,6 +66,7 @@ const { formatMessage, languages } = require('./app/locale-format.mjs');
 const languageCodes = new Set(languages.map(({ code }) => code));
 const nativeCatalogs = new Map();
 const nativeConfig = path.join(dataDir, 'desktop.json');
+const existingInstall = existsSync(nativeConfig) || existsSync(path.join(dataDir, 'accounts.json')) || process.argv.includes('--updated');
 let desktopPrefs = {};
 try {
   desktopPrefs = JSON.parse(readFileSync(nativeConfig, 'utf8'));
@@ -615,6 +616,22 @@ function loadSession() {
   });
 }
 function registerDesktop() {
+  const version = app.getVersion();
+  const previous = desktopPrefs.lastReleaseShown || previousInstalledVersion(portableRoot, process.argv);
+  const notes = unreadReleaseNotes(version, previous, existingInstall);
+  let releaseCard = notes.length ? { version, notes } : null;
+  if (!existingInstall && !previous) writeDesktopPrefs({ lastReleaseShown: version });
+  else if (releaseCard && previous && !desktopPrefs.lastReleaseShown) {
+    // Keep the starting point even if a tray launch outlives the installer's staging directory.
+    writeDesktopPrefs({ lastReleaseShown: previous });
+  }
+  ipc('release-notes-get', () => releaseCard, 'any');
+  ipc('release-notes-shown', (shown) => {
+    if (releaseCard?.version === shown) {
+      writeDesktopPrefs({ lastReleaseShown: version });
+      releaseCard = null;
+    }
+  }, 'any');
   if (!languageCodes.has(desktopPrefs.language)) {
     writeDesktopPrefs({ language: accounts.state.accounts.length ? 'tr' : 'en' });
   }
@@ -1086,6 +1103,7 @@ async function start() {
     'button-sound-groups.js',
     ...Object.values(buttonSoundClips).flat(),
     'update-ui.js',
+    'whats-new.js',
     'update.css',
     'assets/brand/mark.svg',
     'assets/brand/login.webm',

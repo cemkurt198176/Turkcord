@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld(
       return () => ipcRenderer.off('desktop-language-changed', listener);
     },
     updates: Object.freeze({
+      releaseNotes: () => ipcRenderer.invoke('release-notes-get'),
+      markNotesShown: (version) => ipcRenderer.invoke('release-notes-shown', version),
       get: () => ipcRenderer.invoke('update-get'),
       later: () => ipcRenderer.invoke('update-later'),
       install: () => ipcRenderer.invoke('update-install'),

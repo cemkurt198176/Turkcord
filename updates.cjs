@@ -69,6 +69,40 @@ function verifyUpdate(record, config) {
   return Object.freeze({ version, label, size, sha256, signature });
 }
 
+// A pre-v1.09 installation has no seen-version marker. During an automatic
+// upgrade the installer keeps the previous package until startup is confirmed.
+function previousInstalledVersion(root, args) {
+  if (!args.includes('--updated')) return null;
+  const job = args.find((arg) => arg.startsWith('--update-job='))?.slice('--update-job='.length);
+  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(job || '')) return null;
+  const stage = path.join(root, '.tc-update-' + job);
+  const { readFileSync } = require('node:fs');
+  try {
+    const members = readFileSync(path.join(stage, 'members.txt'), 'utf8').split(/\r?\n/);
+    const slot = members.findIndex((name) => name.replaceAll('\\', '/') === 'resources/app/package.json');
+    if (slot < 0) return null;
+    const pkg = JSON.parse(readFileSync(path.join(stage, slot + '.old'), 'utf8'));
+    if (pkg.name !== 'turkcord') return null;
+    parts(pkg.version);
+    return pkg.version;
+  } catch {
+    return null;
+  }
+}
+
+function unreadReleaseNotes(current, previous, existingInstall) {
+  const { releaseHighlights } = require('./app/release-highlights.mjs');
+  if (!existingInstall && !previous) return [];
+  if (previous) {
+    try { if (!newer(current, previous)) return []; }
+    catch { previous = null; }
+  }
+  return Object.entries(releaseHighlights)
+    .filter(([version]) => !newer(version, current) && (previous ? newer(version, previous) : version === current))
+    .sort(([a], [b]) => newer(a, b) ? -1 : 1)
+    .map(([version, items]) => ({ label: releaseLabel(version), items }));
+}
+
 // Follow GitHub's short-lived CDN redirects without forwarding any user
 // credentials. Refuse redirects to other protocols, domains or ports.
 async function fetchAsset(url, signal, request = fetch) {
@@ -354,6 +388,8 @@ function createUpdater({
 }
 
 module.exports = {
+  previousInstalledVersion,
+  unreadReleaseNotes,
   newer,
   releaseLabel,
   verifyUpdate,

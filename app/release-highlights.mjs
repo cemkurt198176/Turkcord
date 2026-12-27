@@ -1,0 +1,11 @@
+import { msg } from './locale-format.mjs';
+
+// Keep published entries so people who skip a release can read its highlights.
+export const releaseHighlights = {
+  '1.0.8': [
+    msg('Turkcord güncellemeleri otomatik kurar. Görüşmedeysen veya ekranını paylaşıyorsan yeniden başlatmak için bitirmeni bekler.'),
+  ],
+  '1.0.9': [
+    msg('Artık bir güncellemeden sonra Turkcord’u ilk açtığında yeni özellikleri ve düzeltmeleri burada görebilirsin. Birkaç sürümü atladıysan o sürümlerin notları da aynı kartta görünür.'),
+  ],
+};

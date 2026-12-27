@@ -99,7 +99,7 @@ body > #update-bar:not([hidden]) + main {
   opacity: 0.65;
 }
 
-#update-prompt {
+#update-prompt, #whats-new-card {
   width: min(440px, 94vw);
   max-height: 90vh;
   overflow: auto;
@@ -110,15 +110,15 @@ body > #update-bar:not([hidden]) + main {
   background: var(--tc-panel, #282427);
   box-shadow: 0 16px 48px #0007;
 }
-#update-prompt::backdrop {
+#update-prompt::backdrop, #whats-new-card::backdrop {
   background: rgb(0 0 0 / 67%);
 }
-#update-prompt .update-heading {
+.update-heading {
   display: flex;
   align-items: center;
   gap: 12px;
 }
-#update-prompt h2 {
+.update-heading h2 {
   margin: 0;
   font-size: 21px;
   line-height: 1.2;
@@ -132,13 +132,43 @@ body > #update-bar:not([hidden]) + main {
   color: var(--tc-soft, #d3c8ca);
   font-size: 14px;
 }
-#update-prompt .update-actions {
+.update-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: end;
   gap: 10px;
   margin-top: 24px;
 }
+#whats-new-card {
+  -webkit-app-region: no-drag;
+  max-height: min(85vh, 640px);
+}
+#whats-new-card .release-label {
+  color: var(--tc-soft, #d3c8ca);
+  font-size: 13px;
+  margin-bottom: 3px;
+}
+.release-highlights {
+  border-block-start: 1px solid var(--tc-line, #45383c);
+  margin-block-start: 18px;
+  padding-block-start: 16px;
+  line-height: 1.55;
+}
+.release-highlights ul { margin: 0; padding-inline-start: 1.25em; }
+.release-highlights li::marker { color: var(--tc-tint-text, #ffb6b3); }
+.release-highlights li + li { margin-block-start: .4em; }
+.release-highlights h3 { font-size: 14px; margin: 16px 0 5px; }
+#whats-new-card button {
+  background: #ad4247;
+  color: white;
+  border: 0;
+  border-radius: 7px;
+  padding: 8px 20px;
+  font: inherit;
+  cursor: pointer;
+}
+#whats-new-card button:hover { background: #98383d; }
+#whats-new-card button:focus-visible { outline: 2px solid var(--tc-focus, #f7aeaa); outline-offset: 2px; }
 @media (max-width: 520px) {
   #update-bar:not([hidden]) {
     gap: 7px;

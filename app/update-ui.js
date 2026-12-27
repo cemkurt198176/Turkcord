@@ -1,8 +1,12 @@
 import { getLanguage, msg, t } from './i18n.js';
+import { showWhatsNew } from './whats-new.js';
 // The same controls are used on the locked login page and the workspace.
 // Only the main process can choose a release, download it or start installation.
 const updates = window.desktop?.updates;
-if (updates) mountUpdates(updates);
+if (updates) {
+  mountUpdates(updates);
+  void showWhatsNew(window.desktop);
+}
 
 function mountUpdates(api) {
   const titleBar = document.querySelector('.windowbar');
