@@ -46,6 +46,7 @@
   "Anahtar kelime kuralını etkinleştir": "Schlüsselwortregel aktivieren",
   "Animasyon": "Animation",
   "Ara": "Suchen",
+  "Arama bittiğinde {release} otomatik olarak kurulacak.": "{release} wird nach deinem Anruf automatisch installiert.",
   "Arama hizmeti doğrulanmış kullanıcı adını, görünen adını, kimliğini ve aktarım adresini yayımlar. İstersen bu görünürlüğü kapatabilirsin.": "Der Suchdienst veröffentlicht deinen bestätigten Benutzernamen, deinen Anzeigenamen, deine ID und deine Relay-Adresse. Du kannst das ausschalten.",
   "Arama sırasında bu kısayol yalnızca senin kayan pencereni açıp kapatır. Turkcord arka plandayken de çalışır. Ekranını paylaşıyorsan pencereyi kapatınca çizimin sona erer.": "Während eines Anrufs öffnet oder schließt diese Tastenkombination das schwebende Fenster, selbst wenn Turkcord im Hintergrund läuft. Wenn Sie Ihren Bildschirm teilen, wird die Zeichnungssitzung durch Schließen des Fensters beendet.",
   "Aramadaki kamera": "Kamera für diesen Anruf",

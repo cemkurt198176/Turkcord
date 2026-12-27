@@ -46,6 +46,7 @@
   "Anahtar kelime kuralını etkinleştir": "Trefwoordregel inschakelen",
   "Animasyon": "Animatie",
   "Ara": "Zoeken",
+  "Arama bittiğinde {release} otomatik olarak kurulacak.": "{release} wordt automatisch geïnstalleerd zodra je gesprek is afgelopen.",
   "Arama hizmeti doğrulanmış kullanıcı adını, görünen adını, kimliğini ve aktarım adresini yayımlar. İstersen bu görünürlüğü kapatabilirsin.": "De zoekservice publiceert je geverifieerde gebruikersnaam, weergavenaam, ID en relayadres. Je kunt dit uitschakelen.",
   "Arama sırasında bu kısayol yalnızca senin kayan pencereni açıp kapatır. Turkcord arka plandayken de çalışır. Ekranını paylaşıyorsan pencereyi kapatınca çizimin sona erer.": "Tijdens een gesprek opent of sluit deze sneltoets het zwevende venster, zelfs als Turkcord op de achtergrond draait. Als je je scherm deelt, wordt je tekensessie beëindigd wanneer je het venster sluit.",
   "Aramadaki kamera": "Camera voor dit gesprek",

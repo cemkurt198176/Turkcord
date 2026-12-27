@@ -1,7 +1,7 @@
 {
   "name": "turkcord",
   "productName": "Turkcord",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "private": true,
   "type": "module",
   "main": "main.cjs",

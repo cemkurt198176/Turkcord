@@ -46,6 +46,7 @@
   "Anahtar kelime kuralını etkinleştir": "Увімкнути правило за ключовими словами",
   "Animasyon": "Анімація",
   "Ara": "Пошук",
+  "Arama bittiğinde {release} otomatik olarak kurulacak.": "Після завершення дзвінка {release} встановиться автоматично.",
   "Arama hizmeti doğrulanmış kullanıcı adını, görünen adını, kimliğini ve aktarım adresini yayımlar. İstersen bu görünürlüğü kapatabilirsin.": "Служба пошуку публікує ваше підтверджене ім’я користувача, відображуване ім’я, ID та адресу ретранслятора. Цю функцію можна вимкнути.",
   "Arama sırasında bu kısayol yalnızca senin kayan pencereni açıp kapatır. Turkcord arka plandayken de çalışır. Ekranını paylaşıyorsan pencereyi kapatınca çizimin sona erer.": "Під час виклику це сполучення відкриває або закриває ваше рухоме вікно. Воно працює, навіть коли Turkcord у фоновому режимі. Якщо ви демонструєте екран, закриття вікна завершить сеанс малювання.",
   "Aramadaki kamera": "Камера в цьому виклику",

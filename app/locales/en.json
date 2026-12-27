@@ -46,6 +46,7 @@
   "Anahtar kelime kuralını etkinleştir": "Enable keyword rule",
   "Animasyon": "Animation",
   "Ara": "Search",
+  "Arama bittiğinde {release} otomatik olarak kurulacak.": "{release} will install automatically when your call ends.",
   "Arama hizmeti doğrulanmış kullanıcı adını, görünen adını, kimliğini ve aktarım adresini yayımlar. İstersen bu görünürlüğü kapatabilirsin.": "The search service publishes your verified username, display name, ID, and relay address. You can turn this off.",
   "Arama sırasında bu kısayol yalnızca senin kayan pencereni açıp kapatır. Turkcord arka plandayken de çalışır. Ekranını paylaşıyorsan pencereyi kapatınca çizimin sona erer.": "During a call, this shortcut opens or closes your floating window. It works even when Turkcord is in the background. If you’re sharing your screen, closing the window ends your drawing session.",
   "Aramadaki kamera": "Camera in this call",

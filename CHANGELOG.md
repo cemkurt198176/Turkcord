@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.08 — 2026-12-27
+
+- Future Windows updates install automatically. Turkcord waits for calls and screen shares to finish before restarting, including when a call starts during the download.
+- The updater keeps the portable profile in place. After an automatic rollback, you can retry that version manually or wait for a newer release.
+
 ## v1.07 — 2026-12-26
 
 - Choose from 12 interface languages at sign-in or in **User Settings → Language & Time**. Fresh installations open in English. Existing installations keep Turkish until you switch. Your selection stays with the portable copy.

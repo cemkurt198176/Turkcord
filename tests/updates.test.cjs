@@ -35,7 +35,7 @@ function manifest(version = '1.0.10') {
 async function temporary(t) {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'tc-updates-'));
   t.after(async () => {
-    for (const name of ['pending-update.json', 'archive.zip'])
+    for (const name of ['pending-update.json', 'rolled-back-update.json', 'archive.zip'])
       await fs.unlink(path.join(folder, name)).catch(() => {});
     await fs.rmdir(folder);
   });
@@ -184,4 +184,60 @@ test('an active call blocks installation, duplicate clicks start one download an
   assert.equal(jobs, 1);
   assert.equal(updater.get().phase, 'error');
   assert.ok(!JSON.stringify(updater.get()).includes('private error'));
+});
+
+test('scheduled updates install once without a prompt and wait for an existing call', async (t) => {
+  let active = true, installs = 0;
+  const states = [];
+  const updater = createUpdater({
+    config, folder: await temporary(t), current: '1.0.8', automatic: true,
+    inCall: () => active, receive: async () => manifest(), notify: s => states.push(s),
+    apply: async ({installing}) => { installs++; installing(); },
+  });
+  await Promise.all([updater.check(), updater.check()]);
+  assert.equal(installs, 0);
+  assert.equal(updater.get().phase, 'waiting');
+  active = false;
+  await Promise.all([updater.activityChanged(), updater.activityChanged(), updater.check()]);
+  assert.equal(installs, 1);
+  assert.ok(states.every(s => !s.prompt));
+});
+
+test('a call starting mid-download resumes the same verified installation on hangup', async (t) => {
+  let active = false, downloads = 0, restarts = 0, waiting;
+  const paused = new Promise(resolve => { waiting = resolve; });
+  const updater = createUpdater({
+    config, folder: await temporary(t), current: '1.0.8', automatic: true,
+    inCall: () => active, receive: async () => manifest(),
+    notify: s => { if (s.phase === 'waiting') waiting(); },
+    apply: async ({waitForCall, installing}) => {
+      downloads++; active = true; await waitForCall();
+      assert.equal(active, false); installing(); restarts++;
+    },
+  });
+  const done = updater.check();
+  await paused;
+  await updater.activityChanged();
+  assert.equal(restarts, 0);
+  active = false; updater.activityChanged(); await done;
+  assert.deepEqual([downloads, restarts], [1, 1]);
+});
+
+test('a rolled-back release stays manual after relaunch; a newer signed release installs automatically', async (t) => {
+  const folder = await temporary(t);
+  let latest = manifest('1.0.9');
+  const installed = [];
+  const options = {
+    config, folder, current: '1.0.8', automatic: true, receive: async () => latest,
+    notify: () => {}, apply: async ({offer}) => { installed.push(offer.version); },
+  };
+  await fs.writeFile(path.join(folder,'pending-update.json'),JSON.stringify(latest));
+  await createUpdater({...options, failed:true}).check();
+  const restarted = createUpdater(options);
+  await restarted.check();
+  assert.deepEqual(installed, []);
+  assert.equal(restarted.get().phase,'error');
+  latest = manifest('1.0.10');
+  await restarted.check();
+  assert.deepEqual(installed,['1.0.10']);
 });

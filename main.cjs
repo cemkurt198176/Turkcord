@@ -584,6 +584,7 @@ function loadSession() {
   lastPreviewCoverage = '';
   sessionEpoch++;
   callRendering = false;
+  void updater?.activityChanged();
   syncFloatingThrottling();
   stopNetwork();
   for (const child of BrowserWindow.getAllWindows()) if (child !== mainWindow) child.destroy();
@@ -644,7 +645,8 @@ function registerDesktop() {
       current: app.getVersion(),
       folder: dataDir,
       failed: process.argv.includes('--update-failed'),
-      inCall: () => callRendering,
+      automatic: true,
+      inCall: () => callRendering || capturedSources.size > 0,
       quit: () => app.quit(),
       notify: (state) => {
         if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed())
@@ -841,6 +843,7 @@ function registerDesktop() {
   ipc('floating-shortcut', setFloatingShortcut);
   ipc('call-rendering', (active) => {
     callRendering = active === true;
+    void updater?.activityChanged();
     syncFloatingThrottling();
     if (!callRendering) {
       clearFloatingShortcut();
@@ -853,6 +856,7 @@ function registerDesktop() {
   ipc('source-board', async (action, token, draw) => {
     if (action === 'release') {
       capturedSources.delete(token);
+      void updater?.activityChanged();
       trackDisplayCoverage = [...capturedSources.values()].some((s) => s.id.startsWith('screen:'));
       if (!trackDisplayCoverage) lastPreviewCoverage = '';
       return;
@@ -1314,6 +1318,7 @@ async function start() {
     pendingSource = null;
     catalogGeneration++;
     callRendering = false;
+    void updater?.activityChanged();
     trackDisplayCoverage = false;
     lastPreviewCoverage = '';
     stopNetwork();

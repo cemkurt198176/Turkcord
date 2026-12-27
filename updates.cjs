@@ -2,12 +2,12 @@
 const { msg } = require('./app/locale-format.mjs');
 
 
-// The renderer can only choose Later or Install. Repository, version, byte
-// count and digest come from a signed release record checked here in main.
+// Repository, version, byte count and digest come from a signed release record
+// checked here in main, including when a scheduled check starts installation.
 const { createHash, verify, randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
-const { createWriteStream } = require('node:fs');
+const { createWriteStream, unlinkSync, rmdirSync } = require('node:fs');
 const { pipeline } = require('node:stream/promises');
 const path = require('node:path');
 const os = require('node:os');
@@ -165,14 +165,22 @@ async function launchInstaller(job, offer, inCall) {
   }
 }
 
-async function applyUpdate({ config, offer, progress, installing, inCall, quit }) {
+async function applyUpdate({ config, offer, progress, installing, inCall, waitForCall, quit }) {
   const job = path.join(os.tmpdir(), 'Turkcord-Update-' + randomUUID());
   await fs.mkdir(job, { mode: 0o700 });
   const archive = path.join(job, 'update.zip');
+  // A user may quit while the verified ZIP is waiting for a call to end.
+  // Once the installer owns the job it performs its own cleanup and rollback.
+  function discardOnExit() {
+    try { unlinkSync(archive); } catch {}
+    try { rmdirSync(job); } catch {}
+  }
+  process.once('exit', discardOnExit);
   try {
     await downloadPackage(config, offer, archive, progress);
-    if (inCall()) throw Error('In call');
+    await waitForCall();
     installing();
+    process.off('exit', discardOnExit);
     await launchInstaller(job, offer, inCall);
   } catch (error) {
     // After handoff the helper also cleans its own known files. Never remove
@@ -180,6 +188,8 @@ async function applyUpdate({ config, offer, progress, installing, inCall, quit }
     for (const file of [archive, path.join(job, 'Install-Update.ps1')]) await fs.unlink(file).catch(() => {});
     await fs.rmdir(job).catch(() => {});
     throw error;
+  } finally {
+    process.off('exit', discardOnExit);
   }
   quit();
 }
@@ -203,14 +213,19 @@ function createUpdater({
   receive = receiveOffer,
   apply = applyUpdate,
   failed = false,
+  automatic = false,
 }) {
   const cache = path.join(folder, 'pending-update.json');
+  const rollback = path.join(folder, 'rolled-back-update.json');
   let state = { phase: 'idle' },
     offer,
+    blockedVersion,
+    wake,
+    applying = false,
     first = true,
     checking,
     refreshingInstall = false;
-  const busy = () => ['downloading', 'installing'].includes(state.phase);
+  const busy = () => applying || ['downloading', 'installing'].includes(state.phase);
   function set(phase, extra = {}) {
     state = { phase, prompt: false, version: offer?.version, label: offer?.label, ...extra };
     notify(state);
@@ -222,11 +237,14 @@ function createUpdater({
     offer = checked;
     if (failed) {
       failed = false;
+      blockedVersion = checked.version;
+    }
+    if (checked.version === blockedVersion) {
       set('error', { error: msg('Güncelleme geri alındı. Önceki sürüm çalışıyor. Tekrar deneyebilirsin.') });
-    } else set('available', { prompt: !inCall() });
+    } else set('available', { prompt: !automatic && !inCall() });
     return true;
   }
-  function check() {
+  function refreshOffer() {
     if (busy()) return;
     // Share an in-flight check between startup, the timer and the button.
     checking ??= refresh().finally(() => {
@@ -239,16 +257,25 @@ function createUpdater({
       if (first) {
         first = false;
         try {
+          if ((await fs.stat(rollback)).size <= 8192)
+            blockedVersion = verifyUpdate(JSON.parse(await fs.readFile(rollback, 'utf8')), config).version;
+        } catch { /* No previous rollback on this installation. */ }
+        const markRollback = failed;
+        try {
           if ((await fs.stat(cache)).size > 8192) throw Error('Invalid cache');
           if (!consider(JSON.parse(await fs.readFile(cache, 'utf8')))) await fs.unlink(cache);
         } catch {
           /* No signed pending notice on this installation. */
         }
+        if (markRollback && offer && offer.version === blockedVersion)
+          await fs.writeFile(rollback, JSON.stringify(offer), { mode: 0o600 });
       }
       const record = await receive(config);
       if (consider(record)) {
         await fs.writeFile(cache + '.tmp', JSON.stringify(offer), { mode: 0o600 });
         await fs.rename(cache + '.tmp', cache);
+        if (offer.version === blockedVersion)
+          await fs.writeFile(rollback, JSON.stringify(offer), { mode: 0o600 });
       }
     } catch {
       /* Offline or invalid metadata cannot prevent startup or erase a valid notice. */
@@ -262,35 +289,66 @@ function createUpdater({
     const accepted = offer;
     refreshingInstall = true;
     try {
-      await check();
+      await refreshOffer();
     } finally {
       refreshingInstall = false;
     }
     if (offer !== accepted || busy()) return state;
     if (inCall()) return set('error', { error: callError });
+    return applyOffer();
+  }
+  // A call may begin while an archive is downloading. Keep that verified
+  // download and wait before granting the installer permission to restart.
+  async function waitForCall() {
+    while (inCall()) {
+      set('waiting');
+      await new Promise((resolve) => { wake = resolve; });
+      wake = undefined;
+    }
+  }
+  async function applyOffer() {
+    if (busy() || !offer) return state;
+    applying = true;
     set('downloading', { progress: 0 });
     try {
       await apply({
         config,
         offer,
         inCall,
+        waitForCall,
         quit,
         progress: (value) => set('downloading', { progress: value }),
         installing: () => set('installing'),
       });
     } catch {
-      set('error', {
-        error: inCall()
-          ? callError
-          : msg('Güncelleme tamamlanamadı. Bağlantını ve boş disk alanını kontrol edip tekrar dene.'),
+      if (automatic && inCall()) set('waiting');
+      else set('error', {
+        error: inCall() ? callError : msg('Güncelleme tamamlanamadı. Bağlantını ve boş disk alanını kontrol edip tekrar dene.'),
       });
+    } finally {
+      applying = false;
     }
     return state;
+  }
+  function autoInstall() {
+    if (!automatic || !offer || offer.version === blockedVersion || busy() || refreshingInstall) return state;
+    if (inCall()) return set('waiting');
+    return applyOffer();
+  }
+  async function check() {
+    await refreshOffer();
+    return autoInstall();
+  }
+  function activityChanged() {
+    if (inCall()) return;
+    if (wake) wake();
+    else if (state.phase === 'waiting') return autoInstall();
   }
   return {
     get: () => state,
     check,
     install,
+    activityChanged,
     later: () => (state.phase === 'available' ? set('available') : state),
   };
 }

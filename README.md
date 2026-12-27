@@ -116,7 +116,9 @@ Keep the portable folder together in a user-writable location. Exit Turkcord fro
 
 For v1.0 or earlier, download the [latest Windows ZIP](https://github.com/cemkurt198176/Turkcord/releases/latest/download/Turkcord-Portable-Windows-x64.zip) once. With the app closed, copy the contents of the extracted folder into your current portable folder, replacing matching files and keeping `data`. Launch `Turkcord.exe`.
 
-From v1.01 onward, the packaged app checks at startup and every four hours. **Later** keeps a **Update now** button visible across sign-in. Finish any call before installing. The app verifies the release signature and ZIP, closes, installs and restarts. If the new process exits before loading its first window, the installer restores the previous files. If the new process remains open without confirming startup, the installer leaves the previous files in a `.tc-update-*` folder for recovery. Keep that folder until you confirm the app works.
+Versions v1.01 through v1.07 check for updates at startup and every four hours. Select **Update now** once to install v1.08. Starting with v1.08, Turkcord automatically downloads and installs newer signed releases and restarts from the same portable folder. It waits for an active call or screen share to end. If a call starts during the download, the completed download waits for the call to end.
+
+The app verifies the release signature and ZIP before installation. If the new process exits before loading its first window, the installer restores the previous files. After a rollback, the same release requires a manual retry. If the new process remains open without confirming startup, the installer leaves the previous files in a `.tc-update-*` folder for recovery. Keep that folder until you confirm the app works.
 
 Starting with v1.03, Turkcord moves each profile's local settings and attachments into its own Turkcord storage area when that account opens. The first sign-in may take longer if you have large attachments. Leave the app open and keep your usual backup until you have checked your accounts. If a previously selected microphone, camera or speaker is unavailable, choose it again in settings.
 

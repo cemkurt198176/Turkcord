@@ -124,7 +124,7 @@ def run(exe, report, baseline):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--exe',type=Path,default=qa.ROOT/'release'/'Turkcord-Portable-0.6.1'/'Turkcord.exe')
+    parser.add_argument('--exe',type=Path,default=qa.qa.DEFAULT_EXE)
     parser.add_argument('--output',type=Path,default=Path(tempfile.gettempdir())/'turkcord-peer-floating-small-drop-068.json')
     parser.add_argument('--child',type=Path)
     parser.add_argument('--baseline',action='store_true')

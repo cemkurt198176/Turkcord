@@ -59,7 +59,7 @@ function mountUpdates(api) {
     const { phase, prompt, error } = state;
     const release = 'Turkcord ' + (state.label || state.version);
     const downloading = phase === 'downloading';
-    const busy = downloading || phase === 'installing';
+    const busy = downloading || phase === 'installing' || phase === 'waiting';
     const ask = phase === 'available' && prompt && !pending;
     if (ask) {
       question.textContent = t('{release} sürümüne geçmek ister misin?', { release });
@@ -78,6 +78,7 @@ function mountUpdates(api) {
     if (bar.hidden) return;
     let message = t('{release} kullanıma hazır.', { release });
     if (downloading) message = t('{release} indiriliyor…', { release });
+    else if (phase === 'waiting') message = t('Arama bittiğinde {release} otomatik olarak kurulacak.', { release });
     else if (phase === 'installing') message = t('{release} kuruluyor. Turkcord yeniden başlatılacak…', { release });
     else if (phase === 'error') message = error ? t(error) : t('Güncelleme tamamlanamadı. Lütfen tekrar dene.');
     if (status.textContent !== message) {
