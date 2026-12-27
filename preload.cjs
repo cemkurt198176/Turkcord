@@ -38,6 +38,11 @@ contextBridge.exposeInMainWorld(
         return () => ipcRenderer.off('update-state', handler);
       },
     }),
+    shareAudio: Object.freeze({
+      start: token => ipcRenderer.invoke('share-audio-start', token),
+      read: token => ipcRenderer.invoke('share-audio-read', token),
+      stop: token => ipcRenderer.invoke('share-audio-stop', token),
+    }),
     setCallRendering: (active) => ipcRenderer.invoke('call-rendering', active),
     setFloatingShortcut: (key) => ipcRenderer.invoke('floating-shortcut', key),
     onFloatingShortcut: (callback) => {

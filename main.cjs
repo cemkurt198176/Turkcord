@@ -126,6 +126,20 @@ const floatingWindows = new Map();
 const { SourceWindows } = require('./native/whiteboard/source-window.cjs');
 let sourceBoard;
 const capturedSources = new Map();
+const activeShareAudio = new Map();
+const { openAudioCapture } = require('./native/share-audio/capture.cjs');
+const supportsShareAudio = process.platform === 'win32' &&
+  Number(require('node:os').release().split('.')[2]) >= 20348 &&
+  existsSync(path.join(__dirname, 'native', 'share-audio', 'ShareAudio.exe'));
+function closeShareAudio(token) {
+  activeShareAudio.get(token)?.close();
+  activeShareAudio.delete(token);
+}
+function clearCaptures() {
+  for (const token of activeShareAudio.keys()) closeShareAudio(token);
+  capturedSources.clear();
+}
+app.on('before-quit', clearCaptures);
 const recordEvent = createDiagnostics(dataDir, app.getVersion());
 function recordStability(event, details) {
   if (quitting || !app.isReady()) return;
@@ -580,7 +594,7 @@ let protectCapture = false;
 function loadSession() {
   clearFloatingShortcut();
   sourceBoard?.reset();
-  capturedSources.clear();
+  clearCaptures();
   trackDisplayCoverage = false;
   lastPreviewCoverage = '';
   sessionEpoch++;
@@ -872,6 +886,7 @@ function registerDesktop() {
   ipc('floating-window', floatingWindowAction);
   ipc('source-board', async (action, token, draw) => {
     if (action === 'release') {
+      closeShareAudio(token);
       capturedSources.delete(token);
       void updater?.activityChanged();
       trackDisplayCoverage = [...capturedSources.values()].some((s) => s.id.startsWith('screen:'));
@@ -977,22 +992,24 @@ function registerDesktop() {
       });
     const appViews = new Map();
     for (const [name, win] of callWindows()) appViews.set(win.getMediaSourceId().split(':')[1], name);
+    const ownWindows = new Set(BrowserWindow.getAllWindows().map(w => w.getMediaSourceId().split(':')[1]));
     return sources.map((s) => ({
       id: s.id,
       name: s.name,
       image: s.thumbnail?.toDataURL() || '',
-      systemAudio: !selfCaptureOnly,
+      systemAudio: supportsShareAudio && !selfCaptureOnly && !(kind === 'window' && ownWindows.has(s.id.split(':')[1])),
+      audioUnavailableReason: kind === 'window' && ownWindows.has(s.id.split(':')[1]) ? 'own-window' :
+        (!supportsShareAudio || selfCaptureOnly ? 'unsupported-system' : undefined),
       captureView: kind === 'screen' ? 'display' : appViews.get(s.id.split(':')[1]) || null,
       captureDisplayId: kind === 'screen' ? String(s.display_id || '') : null,
     }));
   });
-  ipc('select-source', (id, withAudio) => {
+  ipc('select-source', (id) => {
     const offer = offeredSources.get(id);
     if (!offer || Date.now() - offer.time > 120000 || !captureStillAvailable(offer, screen.getAllDisplays()))
       throw new Error(t('Paylaşım kaynağını yeniden seç.'));
     pendingSource = {
       ...offer,
-      audio: Boolean(withAudio),
       time: Date.now(),
       token: require('node:crypto').randomUUID(),
     };
@@ -1004,6 +1021,24 @@ function registerDesktop() {
     offeredSources.clear();
     pendingSource = null;
   });
+  ipc('share-audio-start', async token => {
+    const source = capturedSources.get(token);
+    // The source is fixed for the lifetime of the video grant, including when
+    // the sharer explicitly enables audio later from the live share menu.
+    if (!source || !supportsShareAudio || selfCaptureOnly || activeShareAudio.has(token) ||
+        activeShareAudio.size >= 2) return false;
+    const capture = openAudioCapture(source.id);
+    activeShareAudio.set(token, capture);
+    try {
+      await capture.ready;
+      return activeShareAudio.get(token) === capture;
+    } catch {
+      if (activeShareAudio.get(token) === capture) closeShareAudio(token);
+      return false;
+    }
+  });
+  ipc('share-audio-read', token => activeShareAudio.get(token)?.read() ?? null);
+  ipc('share-audio-stop', token => closeShareAudio(token));
   session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
     const choice = pendingSource;
     pendingSource = null;
@@ -1022,11 +1057,13 @@ function registerDesktop() {
     const video = { id: choice.id, name: choice.name };
     // The Electron callback must be completed exactly once, even if a window
     // closes during the subsequent preview update.
-    callback(
-      choice.audio && request.audioRequested && !selfCaptureOnly ? { video, audio: 'loopback' } : { video }
-    );
+    callback({ video });
     capturedSources.set(choice.token, choice);
-    if (capturedSources.size > 16) capturedSources.delete(capturedSources.keys().next().value);
+    if (capturedSources.size > 16) {
+      const oldest = capturedSources.keys().next().value;
+      closeShareAudio(oldest);
+      capturedSources.delete(oldest);
+    }
     if (choice.id.startsWith('screen:')) trackDisplayCoverage = true;
     reportPreviewCoverage();
   });
@@ -1327,11 +1364,12 @@ async function start() {
   // Account transitions use loadURL in the main process. No renderer
   // navigation is required, including to a different local app document.
   mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  mainWindow.webContents.on('did-navigate', clearCaptures);
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     clearFloatingShortcut();
     if (details.reason !== 'clean-exit') recordStability('renderer', details);
     sourceBoard.reset();
-    capturedSources.clear();
+    clearCaptures();
     offeredSources.clear();
     pendingSource = null;
     catalogGeneration++;
@@ -1374,7 +1412,7 @@ async function start() {
   mainWindow.on('closed', () => {
     clearFloatingShortcut();
     sourceBoard.reset();
-    capturedSources.clear();
+    clearCaptures();
     offeredSources.clear();
     pendingSource = null;
     mainWindow = null;

@@ -155,6 +155,50 @@ test('capture constraints use the source width and never request an output heigh
   assert.deepEqual(constraints.height, { ideal: 864, max: 864 });
 });
 
+test('screen capture discards unexpected desktop audio from a video-only provider', async (t) => {
+  const video = { kind: 'video', applyConstraints: async () => {}, stop() {} };
+  let audioStopped = false;
+  const unexpected = { stop() { audioStopped = true; } };
+  let audio = [unexpected];
+  const stream = {
+    getTracks: () => [video, ...audio], getVideoTracks: () => [video], getAudioTracks: () => audio,
+    removeTrack(track) { audio = audio.filter(value => value !== track); },
+  };
+  const prior = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+  t.after(() => {
+    if (prior) Object.defineProperty(navigator, 'mediaDevices', prior);
+    else delete navigator.mediaDevices;
+  });
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getDisplayMedia: async options => {
+    assert.equal(options.audio, false);
+    return stream;
+  } } });
+  const result = await startScreenShare({ ...defaultMediaPreferences, streamAudio: false });
+  assert.equal(audioStopped, true);
+  assert.deepEqual(result.getAudioTracks(), []);
+  stopStream(result);
+});
+
+test('share audio worklet plays stereo in order and discards stale frames on overflow', async () => {
+  let Processor;
+  vm.runInNewContext(await readFile(new URL('../app/share-sound-worklet.js', import.meta.url), 'utf8'), {
+    AudioWorkletProcessor: class { port = {}; },
+    registerProcessor: (_, value) => { Processor = value; },
+  });
+  const processor = new Processor();
+  const frames = 8000;
+  const pcm = new Int16Array(2 * frames);
+  for (let frame = 0; frame < frames; frame++) {
+    pcm[2 * frame] = frame;
+    pcm[2 * frame + 1] = -frame;
+  }
+  processor.port.onmessage({ data: pcm.buffer });
+  const output = [new Float32Array(128), new Float32Array(128)];
+  processor.process([], [output]);
+  assert.equal(output[0][0], 320 / 32768);
+  assert.equal(output[1][127], -447 / 32768);
+});
+
 test('audio-thread gate honors input gain, mute, PTT and threshold', async () => {
   let Processor;
   const code = await readFile(new URL('../app/microphone-worklet.js', import.meta.url), 'utf8');

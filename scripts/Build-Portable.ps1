@@ -5,6 +5,7 @@ $releaseDir=Join-Path $root 'release'
 New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
 $tool=Join-Path $PSScriptRoot 'vendor/rcedit/rcedit-x64.exe'
 foreach($required in @($tool,"$root/native/UpdateHost.exe","$root/native/whiteboard/FilteredDisplay.exe","$root/native/whiteboard/WindowAnchor.exe",
+    "$root/native/share-audio/ShareAudio.exe",
     "$root/native/transport/runtime/vcruntime140.dll","$root/native/transport/node_modules/@number0/iroh-win32-x64-msvc/iroh.win32-x64-msvc.node")){
   if(!(Test-Path -LiteralPath $required -PathType Leaf)){throw 'Missing Windows build prerequisites. Run npm run prepare:windows first.'}
 }

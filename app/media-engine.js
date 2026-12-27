@@ -7,11 +7,13 @@ import { availableSound, synthesizeEffect } from './sound-effects.mjs';
 import { floatingShortcutAllowed, normalizeChord, keyChord } from './desktop-shortcuts.mjs';
 import { forgetWhiteboardSource } from './whiteboard-source.js';
 import { releaseSharePreview } from './share-preview.mjs';
+import { connectShareSound } from './share-sound.js';
 
 const STORAGE_KEY = 'turkcord.media.v1';
 const changes = new EventTarget();
 const speechSources = new Set();
 const captureCleanup = new WeakMap();
+const shareSoundControls = new WeakMap();
 const diagnosticsKey = 'turkcord.media.diagnostics';
 
 export function logMediaEvent(event, details = {}) {
@@ -369,63 +371,111 @@ export function applyScreenQuality(track, preferences, server = {}) {
   return operation;
 }
 
-export async function startScreenShare(preferences = readMediaPreferences(), server = {}) {
+export async function startScreenShare(preferences = readMediaPreferences(), server = {}, token, canShareAudio = false) {
   const { streamAudio } = preferences;
   const stream = await navigator.mediaDevices.getDisplayMedia({
     video: screenConstraints(preferences, server),
-    audio: streamAudio,
+    audio: false,
   });
   const video = stream.getVideoTracks()[0];
+  // The chosen window/display grants video only. Never publish an unscoped
+  // playback track, including one returned by an alternate capture provider.
+  for (const track of stream.getAudioTracks()) {
+    stream.removeTrack(track);
+    track.stop();
+  }
+  const releaseGrant = () => {
+    if (token) void window.desktop.sourceBoard('release', token).catch(() => {});
+  };
   if (!video) {
     stopStream(stream);
+    releaseGrant();
     throw Error(t('Bu kaynak görüntü sağlamadı.'));
   }
   try {
     await applyScreenQuality(video, preferences, server);
   } catch (error) {
     stopStream(stream);
+    releaseGrant();
     throw error;
   }
-  if (!stream.getAudioTracks().length) return stream;
-  let context;
+  if (!canShareAudio) {
+    if (!streamAudio) return stream;
+    stopStream(stream);
+    releaseGrant();
+    throw Error(t('Yayın sesi başlatılamadı. Ses paylaşımını kapatıp tekrar deneyebilirsin.'));
+  }
+  const control = { token, closeSound: null, pending: false };
+  shareSoundControls.set(stream, control);
+  const release = () => {
+    captureCleanup.delete(stream);
+    shareSoundControls.delete(stream);
+    control.closeSound?.();
+    releaseGrant();
+  };
+  captureCleanup.set(stream, release);
+  video.addEventListener('ended', release, { once: true });
   try {
-    context = new AudioContext();
-    await context.resume();
-    const source = context.createMediaStreamSource(stream),
-      gain = context.createGain();
-    const dest = context.createMediaStreamDestination();
-    const mixed = new MediaStream([...stream.getVideoTracks(), ...dest.stream.getAudioTracks()]);
-    source.connect(gain).connect(dest);
-    let activePrefs = readMediaPreferences();
-    const apply = () => {
-      const volume =
-        activePrefs.streamDucking && speechSources.size ? 1 - activePrefs.streamDuckStrength / 100 : 1;
-      gain.gain.setTargetAtTime(volume, context.currentTime, 0.035);
-    };
-    const unsub = watchMediaPreferences((next) => {
-      activePrefs = next;
-      apply();
-    });
-    changes.addEventListener('speech', apply);
-    apply();
-    const release = () => {
-      if (!captureCleanup.has(mixed)) return;
-      captureCleanup.delete(mixed);
-      unsub();
-      changes.removeEventListener('speech', apply);
-      source.disconnect();
-      gain.disconnect();
-      stopStream(stream);
-      stopStream(dest.stream);
-      void context.close().catch(() => {});
-    };
-    captureCleanup.set(mixed, release);
-    mixed.getVideoTracks()[0].addEventListener('ended', release, { once: true });
-    return mixed;
+    if (streamAudio) await setShareSoundEnabled(stream, true);
+    return stream;
   } catch (error) {
     stopStream(stream);
-    if (context) void context.close().catch(() => {});
     throw error;
+  }
+}
+
+export const supportsLiveShareSound = stream => shareSoundControls.has(stream);
+
+export async function setShareSoundEnabled(stream, enabled) {
+  const control = shareSoundControls.get(stream);
+  if (!control || control.pending) return;
+  if (!enabled) { control.closeSound?.(); return; }
+  if (control.closeSound) return;
+  control.pending = true;
+  let context, gain, track, disconnect, unsubscribe, closed = false;
+  const apply = () => {
+    const prefs = readMediaPreferences();
+    const volume = prefs.streamDucking && speechSources.size ? 1 - prefs.streamDuckStrength / 100 : 1;
+    gain.gain.setTargetAtTime(volume, context.currentTime, 0.035);
+  };
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    control.closeSound = null;
+    disconnect?.();
+    unsubscribe?.();
+    changes.removeEventListener('speech', apply);
+    if (track) { stream.removeTrack(track); track.stop(); }
+    gain?.disconnect();
+    if (context) void context.close().catch(() => {});
+  };
+  control.closeSound = close;
+  try {
+    context = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+    await context.resume();
+    if (closed) throw Error();
+    gain = context.createGain();
+    const dest = context.createMediaStreamDestination();
+    track = dest.stream.getAudioTracks()[0];
+    gain.connect(dest);
+    disconnect = await connectShareSound(context, gain, control.token, () => {
+      if (closed) return;
+      close();
+      stream.dispatchEvent(new Event('share-audio-interrupted'));
+    });
+    if (closed || stream.getVideoTracks()[0]?.readyState !== 'live') {
+      disconnect();
+      throw Error();
+    }
+    stream.addTrack(track);
+    unsubscribe = watchMediaPreferences(apply);
+    changes.addEventListener('speech', apply);
+    apply();
+  } catch {
+    close();
+    throw Error(t('Yayın sesi başlatılamadı. Ses paylaşımını kapatıp tekrar deneyebilirsin.'));
+  } finally {
+    control.pending = false;
   }
 }
 

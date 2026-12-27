@@ -7,7 +7,7 @@ export const shareHeights = [480, 720, 1080, 1440, 2160, 0];
 export const shareRates = [15, 30, 60];
 export const heightLabel = (height) => (height === 0 ? t('Kaynak') : height === 2160 ? '4K' : height + 'p');
 
-export function qualityControls(preferences, room, { audio = false, expanded = false } = {}) {
+export function qualityControls(preferences, room, { expanded = false } = {}) {
   const values = { ...preferences },
     changed = new Set();
   const root = el('div', 'stream-quality-controls'),
@@ -90,15 +90,6 @@ export function qualityControls(preferences, room, { audio = false, expanded = f
           [room.height && heightLabel(room.height), room.fps && frameRateLabel(room.fps)].filter(Boolean).join(' · ')
       )
     );
-  if (audio) {
-    const label = el('label', 'stream-audio-option'),
-      check = el('input');
-    check.type = 'checkbox';
-    check.checked = values.streamAudio;
-    check.onchange = () => select('streamAudio', check.checked);
-    label.append(check, document.createTextNode(t('Sistem sesini paylaş')));
-    panel.append(label);
-  }
   function select(key, value) {
     values[key] = value;
     changed.add(key);
@@ -139,6 +130,7 @@ export function qualityControls(preferences, room, { audio = false, expanded = f
   return {
     root,
     values,
+    select,
     patch: () => Object.fromEntries([...changed].map((key) => [key, values[key]])),
     panel,
     settings,

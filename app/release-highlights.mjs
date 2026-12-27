@@ -2,6 +2,9 @@ import { msg } from './locale-format.mjs';
 
 // Keep published entries so people who skip a release can read its highlights.
 export const releaseHighlights = {
+  '1.0.10': [
+    msg('Paylaşım penceresinde sesi açıp kapatabilirsin. Uygulama paylaşırken yalnızca o uygulamanın sesi, ekran paylaşırken Turkcord dışındaki uygulamaların sesi yayına gider.'),
+  ],
   '1.0.8': [
     msg('Turkcord güncellemeleri otomatik kurar. Görüşmedeysen veya ekranını paylaşıyorsan yeniden başlatmak için bitirmeni bekler.'),
   ],

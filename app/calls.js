@@ -30,6 +30,8 @@ import {
   updateMediaPreferences,
   watchMediaPreferences,
   applyScreenQuality,
+  supportsLiveShareSound,
+  setShareSoundEnabled,
   mediaDeviceError,
 } from './media-engine.js';
 import { chooseDisplayStream, editStreamQuality, showReceivedQuality } from './share.js';
@@ -74,8 +76,7 @@ let nativeRendering = false;
 function syncMedia() {
   const systemAudio = call.shared?.getAudioTracks()[0];
   const deaf = call.deaf || deafenedByServer();
-  // A system-audio share can capture local playback through Windows loopback.
-  setCallAudioMuted(deaf || Boolean(systemAudio));
+  setCallAudioMuted(deaf);
   shareAudio.bind(systemAudio);
   if (nativeRendering !== call.active) {
     nativeRendering = call.active;
@@ -391,6 +392,7 @@ const viewer = createCallViewer({
         checked: whiteboardActive(),
       });
       command(t('Yayın kalitesi'), changeShareQuality, { external: true });
+      if (supportsLiveShareSound(call.shared)) command(shareSoundLabel(), toggleShareSound);
       command(t('Kaynağı değiştir'), selectShare, { external: true });
       command(t('Ekran paylaşımını durdur'), stopShare, { danger: true, external: true });
     } else if (item.self) {
@@ -1032,6 +1034,27 @@ async function changeShareQuality() {
     if (e.name !== 'AbortError') notify(e.message);
   }
 }
+const soundChanges = new WeakSet();
+function shareSoundLabel() {
+  return call.shared?.getAudioTracks().length ? t('Yayın sesini kapat') : t('Yayın sesini aç');
+}
+async function toggleShareSound() {
+  const stream = call.shared;
+  if (!supportsLiveShareSound(stream) || soundChanges.has(stream)) return;
+  const enabled = !stream.getAudioTracks().length;
+  soundChanges.add(stream);
+  try {
+    await setShareSoundEnabled(stream, enabled);
+    if (call.shared === stream) {
+      updateMediaPreferences({ streamAudio: enabled });
+      changed();
+    }
+  } catch (error) {
+    if (call.shared === stream) notify(error.message);
+  } finally {
+    soundChanges.delete(stream);
+  }
+}
 function toggleShare(event) {
   if (!call.shared) {
     void selectShare();
@@ -1040,6 +1063,7 @@ function toggleShare(event) {
   const commands = [
     [whiteboardActive() ? t('Beyaz Tahtayı Kapat') : t('Beyaz Tahtayı Aç'), toggleWhiteboard],
     [t('Yayın kalitesi'), changeShareQuality],
+    ...(supportsLiveShareSound(call.shared) ? [[shareSoundLabel(), toggleShareSound]] : []),
     [t('Kaynağı değiştir'), selectShare],
     [t('Yayını durdur'), stopShare],
   ];
@@ -1074,6 +1098,11 @@ async function selectShare() {
       throw Error(t('Seçilen paylaşım kaynağı sona erdi.'));
     }
     call.shared = stream;
+    stream.addEventListener('share-audio-interrupted', () => {
+      if (call.shared !== stream) return;
+      changed();
+      notify(t('Yayın sesi kesildi. Sesi yeniden başlatmak için kaynağı tekrar seç.'));
+    });
     track.addEventListener(
       'ended',
       () => {

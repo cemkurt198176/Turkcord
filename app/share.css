@@ -25,6 +25,17 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.share-source-note {
+  position: absolute;
+  inset: 6px auto auto 6px;
+  max-width: calc(100% - 12px);
+  padding: 4px 8px;
+  border: 1px solid var(--tc-line);
+  border-radius: 6px;
+  background: var(--tc-panel);
+  color: var(--tc-text);
+  font-size: 13px;
+}
 .share-pages {
   display: flex;
   align-items: center;
@@ -61,6 +72,18 @@
   }
   .share-picker .share-foot {
     flex-wrap: wrap;
+  }
+  .share-tabs-bar .share-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    min-width: 0;
+  }
+  .share-tabs .sg-btn {
+    padding: 8px 4px;
+    overflow-wrap: anywhere;
+  }
+  .share-tabs .sg-icon {
+    display: none;
   }
 }
 .share-tabs-bar .share-tabs {
@@ -112,7 +135,6 @@
   overflow: auto;
 }
 .stream-quality-panel[hidden],
-.stream-audio-option[hidden],
 .stream-error:empty {
   display: none;
 }
@@ -171,15 +193,58 @@
   display: block;
   margin-bottom: 8px;
 }
-.stream-audio-option {
+.share-picker .stream-audio-option {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex: none;
+  padding: 10px 12px;
+  margin: 12px 0 0;
+  border: 1px solid var(--tc-line);
+  border-radius: 10px;
   font-size: 14px;
 }
-.stream-audio-option input {
-  width: auto;
-  accent-color: var(--tc-primary);
+.stream-audio-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stream-audio-hint {
+  color: var(--tc-muted);
+  font-size: 13px;
+  font-weight: normal;
+}
+.stream-audio-option:has(input:disabled),
+.stream-audio-option input:disabled {
+  cursor: default;
+}
+.share-picker .stream-audio-option input:checked {
+  background-color: var(--tc-checked);
+}
+.stream-audio-option input:disabled {
+  opacity: 0.5;
+}
+.stream-audio-option input:focus-visible {
+  outline: 2px solid var(--tc-text);
+  outline-offset: 3px;
+}
+.stream-audio-option + .share-grid {
+  margin-top: 12px;
+}
+@media (max-height: 570px) {
+  .share-picker > .sg-dialog-body {
+    overflow: auto;
+  }
+  .share-picker .share-grid {
+    min-height: 96px;
+  }
+}
+@media (forced-colors: active) {
+  .stream-audio-option input {
+    appearance: auto;
+  }
+  .stream-audio-option input::after {
+    display: none;
+  }
 }
 .stream-error {
   color: var(--tc-text);

@@ -7,6 +7,7 @@ import secrets
 import sys
 import tempfile
 from contextlib import ExitStack
+from share_audio_fixture import synthetic_package
 
 HERE=Path(__file__).resolve().parent
 def load(name):
@@ -67,11 +68,13 @@ def verify(exe):
             raise AssertionError('No remote speaking indicator '+str(details)) from err
         a.wait("!!document.querySelector('[data-feed=\"self:camera\"].speaking')")
         check('Main call marks both local and received microphone activity',True)
-        # Feed the enclosed audio fixture through the simulated share while the
-        # actual microphone lane is muted. No desktop or physical camera is read.
+        # A fake camera stands in for screen pixels. Generated PCM enters on the
+        # share-audio IPC boundary while the independent microphone lane is muted.
         a.js("import('./calls.js').then(m=>{if(!m.microphoneMuted())m.toggleMute()})")
-        a.js("navigator.mediaDevices.getDisplayMedia=()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false},video:{width:640,height:360}});true")
+        a.js("navigator.mediaDevices.getDisplayMedia=()=>navigator.mediaDevices.getUserMedia({audio:false,video:{width:640,height:360}});true")
         settings.floating.click(a,'.call-dock [aria-label="Ekran Paylaş"]')
+        a.wait("!!document.querySelector('.share-source')")
+        a.js("const toggle=document.querySelector('.stream-audio-option input');if(!toggle.checked)toggle.click();true")
         settings.floating.click(a,'.share-source')
         idle = "import('./peer-runtime.js').then(m=>m.otherCallers().some(p=>p.screen&&!p.watching&&p.connected&&!p.systemLevel))"
         qa.eventually(lambda: b.js(idle), 'screen announced without system audio')
@@ -119,7 +122,9 @@ if __name__=='__main__':
         os.environ['TURKCORD_TEST_FLOATING']='visible'
         os.environ['TURKCORD_RELAY_MODE']='disabled'
         import traceback
-        try: Path(sys.argv[2]).write_text(json.dumps(verify(exe),indent=2),encoding='utf-8')
+        try:
+            with synthetic_package(exe) as fixture_exe:
+                Path(sys.argv[2]).write_text(json.dumps(verify(fixture_exe),indent=2),encoding='utf-8')
         except Exception:
             Path(sys.argv[2]).write_text(traceback.format_exc(),encoding='utf-8')
             sys.exit(1)

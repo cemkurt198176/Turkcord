@@ -25,6 +25,8 @@ Turkcord includes English, German, French, Spanish, Italian, Brazilian Portugues
 - In **Voice & Video**, enable **Floating window shortcut** and choose a function key or a combination with Ctrl or Alt. The shortcut works during calls while Turkcord is minimized. Closing the main floating window ends any whiteboard you are hosting.
 - Right-click a camera or share in the floating viewer to hide it locally. Right-click a free part of the viewer and choose **Restore** for the feed to restore.
 
+On Windows build 20348 or later, the share picker has a sound switch above the previews. Choose **Applications** to share sound from the selected application and its child processes. Windows or tabs that use the same process can share an audio stream. Choose the whole display for PC playback across monitors with Turkcord's own audio excluded. During a broadcast, right-click your share to turn its sound on or off. Your microphone has a separate mute control.
+
 ## Floating windows and the whiteboard
 
 - **Grid layout → Automatic** starts with up to three feeds in one row. Drag an edge or corner to fit more or fewer feeds. Auto allows about 192 × 108 logical pixels per video and shows up to 16. Your last size is saved. Fixed and custom layouts keep their selected cells when resized.
@@ -55,7 +57,7 @@ Add new buttons, menus, tooltips, accessibility labels and error messages to eve
 
 ## Build on Windows
 
-Use Node.js 26, PowerShell 7, Visual Studio 2022 with the C++ x64 workload, Windows SDK, MSVC redistributable files and the .NET Framework 4 compiler. The first setup downloads dependencies from npm and GitHub. Run these commands from the repository root.
+Use Node.js 26, PowerShell 7, Visual Studio 2022 with the C++ x64 workload, Windows SDK 10.0.20348 or newer, MSVC redistributable files and the .NET Framework 4 compiler. The first setup downloads dependencies from npm and GitHub. Run these commands from the repository root.
 
 ```powershell
 npm ci
@@ -64,7 +66,7 @@ npm test
 npm start
 ```
 
-Preparation restores the pinned native transport packages, builds both capture helpers and the update host, and verifies the Windows resource editor. The optional local files `app/assets/brand/login.webm` and `app/assets/brand/startup.mp3` enable the animated login panel and music. Source builds use the poster when those files are absent.
+Preparation restores the pinned native transport packages, builds the screen, window and audio helpers and the update host, and verifies the Windows resource editor. The optional local files `app/assets/brand/login.webm` and `app/assets/brand/startup.mp3` enable the animated login panel and music. Source builds use the poster when those files are absent.
 
 After testing, review your changes with `git diff`, stage the files you changed, commit and push your branch. For the branch above, run `git push -u origin fix/voice-indicator` and open a pull request. Building and testing locally requires no release signing key.
 

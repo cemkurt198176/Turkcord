@@ -1,4 +1,4 @@
-# Restore the Windows-only runtime from the lock file and compile both capture helpers.
+# Restore the Windows-only runtime from the lock file and compile the native helpers.
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
@@ -32,6 +32,7 @@ try {
     if ($LASTEXITCODE) { throw 'Window anchor compilation failed.' }
 } finally { Pop-Location }
 & (Join-Path $PSScriptRoot 'Build-FilteredDisplay.ps1')
+& (Join-Path $PSScriptRoot 'Build-ShareAudio.ps1')
 
 # Download the exact branding tool used by the portable build. Never run an
 # unverified executable or leave a partial download under the final name.

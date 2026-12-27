@@ -98,6 +98,13 @@ function sourcePager(viewport, list, footer) {
   return { measure, dispose: () => observer.disconnect() };
 }
 
+function audioUnavailableMessage(reason) {
+  if (reason === 'own-window') return t('Turkcord pencereleri yalnızca görüntü paylaşır.');
+  if (reason === 'unsupported-system')
+    return t('Bu sistemde uygulama sesleri ayrı yakalanamıyor. Yalnızca görüntü paylaşılabilir.');
+  return t('Bu kaynak yalnızca görüntü paylaşır.');
+}
+
 export function chooseDisplayStream(room = null) {
   return new Promise((resolve, reject) => {
     const m = modal(t('Ekran Paylaş'));
@@ -107,7 +114,7 @@ export function chooseDisplayStream(room = null) {
       generation = 0,
       busy = false,
       settled = false;
-    const controls = qualityControls(readMediaPreferences(), room, { audio: true });
+    const controls = qualityControls(readMediaPreferences(), room);
     const tabs = el('div', 'share-tabs'),
       grid = el('div', 'share-grid'),
       status = el('p', 'stream-error');
@@ -116,9 +123,26 @@ export function chooseDisplayStream(room = null) {
     grid.tabIndex = 0;
     grid.setAttribute('role', 'region');
     status.setAttribute('role', 'status');
+    const soundRow = el('label', 'mv-toggle stream-audio-option'),
+      soundCopy = el('span', 'stream-audio-copy'),
+      soundTitle = el('strong', '', t('Sesi paylaş')),
+      soundHint = el('span', 'stream-audio-hint'),
+      sound = el('input');
+    sound.type = 'checkbox';
+    sound.setAttribute('role', 'switch');
+    soundTitle.id = 'share-sound-' + crypto.randomUUID();
+    soundHint.id = soundTitle.id + '-hint';
+    sound.setAttribute('aria-labelledby', soundTitle.id);
+    sound.setAttribute('aria-describedby', soundHint.id);
+    sound.onchange = () => {
+      controls.select('streamAudio', sound.checked);
+      status.textContent = '';
+    };
+    soundCopy.append(soundTitle, soundHint);
+    soundRow.append(soundCopy, sound);
     const bar = el('div', 'share-tabs-bar');
     bar.append(tabs, action(t('Kapat'), 'x', m.close));
-    m.body.append(bar, grid, controls.root, status);
+    m.body.append(bar, soundRow, grid, controls.root, status);
     const pager = sourcePager(grid, list, controls.root);
     const tabList = [
       ['window', t('Uygulamalar'), 'app-window'],
@@ -140,9 +164,15 @@ export function chooseDisplayStream(room = null) {
     async function pick(item) {
       if (busy) return;
       cancelButtonSound();
+      if (sound.checked && !item.systemAudio) {
+        status.textContent = t('Bu kaynağı yalnızca görüntüyle paylaşmak için ses paylaşımını kapat.');
+        sound.focus();
+        return;
+      }
       busy = true;
       grid.inert = true;
       tabs.inert = true;
+      soundRow.inert = true;
       controls.root.inert = true;
       status.textContent = '';
       let stream;
@@ -155,9 +185,11 @@ export function chooseDisplayStream(room = null) {
           stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
           await applyScreenQuality(stream.getVideoTracks()[0], controls.values, room || {});
         } else {
-          const streamAudio = controls.values.streamAudio && item.systemAudio !== false;
+          const streamAudio = sound.checked;
           const token = await window.desktop.selectSource(item.id, streamAudio);
-          stream = await startScreenShare({ ...controls.values, streamAudio }, room || {});
+          stream = await startScreenShare(
+            { ...controls.values, streamAudio }, room || {}, token, item.systemAudio === true
+          );
           bindWhiteboardSource(stream.getVideoTracks()[0], token, item.captureView, item.captureDisplayId);
         }
         if (!m.layer.isConnected) return;
@@ -180,7 +212,24 @@ export function chooseDisplayStream(room = null) {
         busy = false;
         grid.inert = false;
         tabs.inert = false;
+        soundRow.inert = false;
         controls.root.inert = false;
+      }
+    }
+    function showSoundOption(items) {
+      sound.disabled = kind === 'device' || !items.some((item) => item.systemAudio);
+      sound.checked = !sound.disabled && controls.values.streamAudio;
+      if (kind === 'device') {
+        soundHint.textContent = t('Kamera ve video cihazlarından yalnızca görüntü paylaşılır.');
+      } else if (items.length && sound.disabled) {
+        let reason;
+        if (items.some((item) => item.audioUnavailableReason === 'unsupported-system')) reason = 'unsupported-system';
+        else if (items.every((item) => item.audioUnavailableReason === 'own-window')) reason = 'own-window';
+        soundHint.textContent = audioUnavailableMessage(reason);
+      } else {
+        soundHint.textContent = kind === 'screen'
+          ? t('Turkcord hariç bilgisayarındaki uygulamaların sesi paylaşılır.')
+          : t('Seçtiğin uygulamanın sesi paylaşılır. Aynı uygulamanın diğer pencereleri ve sekmeleri de duyulabilir.');
       }
     }
     async function render() {
@@ -191,7 +240,7 @@ export function chooseDisplayStream(room = null) {
         b.setAttribute('aria-pressed', String(selected));
         if (selected) grid.setAttribute('aria-label', b.textContent);
       }
-      controls.root.querySelector('.stream-audio-option').hidden = kind === 'device';
+      showSoundOption([]);
       grid.scrollTo({ top: 0, behavior: 'instant' });
       list.replaceChildren(el('p', 'share-empty', t('Kaynaklar aranıyor…')));
       pager.measure();
@@ -203,6 +252,7 @@ export function chooseDisplayStream(room = null) {
                 .map((d, i) => ({ id: d.deviceId, name: d.label || t("Kamera {num}", { num: i + 1 }) }))
             : await window.desktop.listSources(kind);
         if (epoch !== generation || !m.layer.isConnected) return;
+        showSoundOption(items);
         list.replaceChildren();
         for (const item of items) {
           const b = el('button', 'share-source');
@@ -223,6 +273,12 @@ export function chooseDisplayStream(room = null) {
           );
           b.title = item.name;
           b.append(preview, name);
+          if (!sound.disabled && !item.systemAudio) {
+            const note = el('span', 'share-source-note', audioUnavailableMessage(item.audioUnavailableReason));
+            note.id = 'source-audio-' + crypto.randomUUID();
+            b.setAttribute('aria-describedby', note.id);
+            preview.append(note);
+          }
           b.onclick = () => void pick(item);
           list.append(b);
         }

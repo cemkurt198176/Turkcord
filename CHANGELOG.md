@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.10 — 2026-12-27
+
+- Turn sound on or off above the screen-share previews, or from the share menu during a broadcast. Your microphone stays on its own control.
+- Share a window to send audio from its application and child processes. Share a display to send PC playback with Turkcord call audio excluded. Audio capture requires Windows build 20348 or later. Older systems can share video.
+
 ## v1.09 — 2026-12-27
 
 - The first time you open Turkcord after upgrading, a “What’s new” card explains the changes in your chosen language. If you skip releases, their available highlights appear together. The card stays dismissed across launches and profile changes. A fresh installation skips it.
