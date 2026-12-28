@@ -4,9 +4,8 @@ $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $releaseDir=Join-Path $root 'release'
 New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
 $tool=Join-Path $PSScriptRoot 'vendor/rcedit/rcedit-x64.exe'
-& (Join-Path $PSScriptRoot 'Import-WolfJamHelpers.ps1')
 foreach($required in @($tool,"$root/native/UpdateHost.exe","$root/native/whiteboard/FilteredDisplay.exe","$root/native/whiteboard/WindowAnchor.exe",
-    "$root/native/share-audio/ShareAudio.exe",
+    "$root/native/share-audio/ShareAudio.exe","$root/native/WolfJamTimeline.exe",
     "$root/native/transport/runtime/vcruntime140.dll","$root/native/transport/node_modules/@number0/iroh-win32-x64-msvc/iroh.win32-x64-msvc.node")){
   if(!(Test-Path -LiteralPath $required -PathType Leaf)){throw 'Missing Windows build prerequisites. Run npm run prepare:windows first.'}
 }
@@ -70,7 +69,7 @@ $resources=Join-Path $folder 'resources/app'
 New-Item -ItemType Directory -Force $resources | Out-Null
 $appFiles=@('main.cjs','profile-compat.cjs','profile-transfer.cjs','updates.cjs','update-config.json','desktop-safety.cjs','accounts.cjs','portable-profiles.cjs','sync-store.cjs','sync-ipc.cjs','preload.cjs','peer-contract.cjs','peer-referral.cjs','peer-ledger.cjs','peer-network.cjs','peer-vault.cjs','peer-profile.cjs','peer-rooms.cjs','peer-room-invite.cjs','peer-room-proofs.cjs','peer-mail.cjs','peer-mail-runtime.cjs','transport-process.cjs','package.json')
 $bundled=[Collections.Generic.List[string]]::new()
-$appFiles += 'wolfjam.cjs','wolfjam-window.cjs','wolfjam-monitor.cjs'
+$appFiles += 'wolfjam.cjs','wolfjam-monitor.cjs'
 foreach($file in $appFiles){
  $bundled.Add($file)
  Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $resources $file) -Force
@@ -79,6 +78,7 @@ foreach ($dir in @('app','native','vendor')) {
   $sourceDir=Join-Path $root $dir
   foreach ($item in Get-ChildItem -LiteralPath $sourceDir -File -Recurse -Force) {
     $relative=[IO.Path]::GetRelativePath($root,$item.FullName)
+    if($relative.Replace('\','/') -in @('native/WolfJamTab.exe','native/WolfJamTransport.exe')){continue}
     if($item.Extension -in @('.cs','.cpp','.map')){continue}
     # The worker imports the native binding directly. Omit the cross-platform
     # development package, its test fixtures and npm's temporary files.

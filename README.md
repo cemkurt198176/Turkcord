@@ -57,7 +57,7 @@ Add new buttons, menus, tooltips, accessibility labels and error messages to eve
 
 ## Build on Windows
 
-WolfJam uses two Windows helpers supplied by Kemal for identifying its browser tab and controlling the corresponding media session. For a fresh source checkout, extract a portable build containing WolfJam, then run `./scripts/Import-WolfJamHelpers.ps1 -PortableFolder 'C:\path\to\Turkcord-Portable'` before the steps below. The script verifies both binaries against their pinned SHA-256 hashes. The portable ZIP already contains them.
+WolfJam opens ordinary YouTube watch links in Turkcord’s bundled Chromium browser. Each listener opts in and can show or close their own window. A read-only Windows media session supplies timing when it can identify the video in Turkcord. Friends exchange the room’s track ID, timing and controls. YouTube handles playback and ads on each device. If a listener’s video timing disappears, WolfJam waits until Windows reports the current video advancing again. Once every listener has a matching timeline, a delayed listener can automatically rejoin at an uninterrupted friend’s position. Missing or conflicting readings leave playback alone. If autoplay is blocked, open the WolfJam tab and press Play.
 
 Use Node.js 26, PowerShell 7, Visual Studio 2022 with the C++ x64 workload, Windows SDK 10.0.20348 or newer, MSVC redistributable files and the .NET Framework 4 compiler. The first setup downloads dependencies from npm and GitHub. Run these commands from the repository root.
 
@@ -68,7 +68,7 @@ npm test
 npm start
 ```
 
-Preparation restores the pinned native transport packages, builds the screen, window and audio helpers and the update host, and verifies the Windows resource editor. The optional local files `app/assets/brand/login.webm` and `app/assets/brand/startup.mp3` enable the animated login panel and music. Source builds use the poster when those files are absent.
+Preparation restores the pinned native transport packages, builds the screen, window and audio helpers and the update host, and verifies the Windows resource editor. The optional local files `app/assets/brand/login.webm` and `app/assets/brand/startup.mp3` enable the animated login panel and music. Source builds use the poster when those files are absent. The maintainer has confirmed permission to distribute the login video and startup audio with the Turkcord portable application.
 
 After testing, review your changes with `git diff`, stage the files you changed, commit and push your branch. For the branch above, run `git push -u origin fix/voice-indicator` and open a pull request. Building and testing locally requires no release signing key.
 

@@ -1,8 +1,8 @@
 import { WolfJam, command, trackKey, upcoming, ListenerAccess, validListener } from './wolfjam-core.mjs';
-import { ListeningGroup, POLL_MS, timestamp, listenerStates, freshPosition, durationMismatch } from './wolfjam-sync.mjs';
+import { timestamp, majorityPosition, recoveryReference, PlaybackContinuity } from './wolfjam-sync.mjs';
 import { msg, t } from './i18n.js';
 import { el, glyph, textButton, notify } from './ui.js';
-import { read, write, getProfile } from './state.js';
+import { getProfile } from './state.js';
 
 const api = () => window.desktop?.wolfJam;
 const labels = {
@@ -25,7 +25,7 @@ const labels = {
   error: msg('YouTube açılamadı. /play ve bağlantıyla tekrar dene.'),
 };
 const label = code => t(labels[code]);
-let scope = null, dialog, currentKey, pendingOpen, lastOpen = -Infinity;
+let scope = null, dialog, currentKey = null;
 let rendered = '';
 function feedback(code) {
   if (dialog?.open) dialog.querySelector('[role=status]').textContent = label(code);
@@ -41,224 +41,169 @@ const myName = () => {
   return profile.name || profile.username || t('Sen');
 };
 const jam = new WolfJam({ send, changed, feedback, name:myName });
-const access = new ListenerAccess(read('wolfJamEnabled',true));
+// Listening is an explicit choice on this computer for the current voice room.
+const access = new ListenerAccess(false);
 let members = () => [];
-let group, interval, view, openedKey, launchGeneration = 0;
-let sampleNow, frozen, deferredStart, disabledBy;
+let interval, openRevision, localMedia = 'waiting', disabledBy;
+let localReport, driftSince, lastCorrection=-Infinity, pollBusy=false;
+let continuity, recoveryId=0, nextRecoveryId=0, correctionLock;
 const enabled = () => access.enabled;
-const broadcast = packet => {
-  for (const peer of jam.peers) send(peer,packet);
-};
-function stopTracking(action = 'release') {
-  clearInterval(interval);
-  if (group) broadcast({type:'position',key:group.key,mode:'off'});
-  group = view = sampleNow = frozen = null;
-  // The tab guard must remain attached until the requested close runs.
-  if (action === 'dismiss') {
-    const generation = ++launchGeneration;
-    void api()?.dismiss().catch(()=>false).then(closed=>{
-      if (!closed && generation === launchGeneration && !currentKey) feedback('unmanaged');
-    });
-  } else if (action !== 'detach') void api()?.stop().catch(()=>{});
+const broadcast = packet => { for (const peer of jam.peers) send(peer,packet); };
+function participants() {
+  const people = new Map(members().map(p=>[p.id,{name:p.name || p.id}]));
+  for (const peer of jam.peers) if (peer.allowed()) people.set(peer.id,{name:peer.name,peer});
+  return people;
+}
+function referenceTime() {
+  const now=performance.now();
+  const live=reports().filter(p=>p && !p.ended && (now-p.at)<4500).map(p=>p.time+(now-p.at)/1000).sort((a,b)=>a-b);
+  if (!live.length || (live.length===2 && live[1]-live[0]>2)) return jam.linkPosition();
+  return Math.min(86399,live[Math.floor((live.length-1)/2)]);
+}
+function revisionOfRoom() {
+  return [currentKey,jam.state?.seek?.rev || 0,jam.state?.playback?.rev || 0].join('/');
+}
+function applyRecovery(plan) {
+  const now=performance.now(), local=localReport;
+  if (!local || !enabled() || jam.pausedBy || plan.revision!==openRevision ||
+      !recoveryId || plan.recovery!==recoveryId || now-local.at>2500 || local.ended ||
+      !Number.isFinite(plan.target) || plan.target<0 || plan.target>=local.duration ||
+      Math.abs(plan.duration-local.duration)>1 || !Number.isFinite(plan.duration)) return;
+  const lag=plan.target-(local.time+(now-local.at)/1000);
+  if (lag>3 && correctionLock) return;
+  recoveryId=0;
+  continuity.interrupted=false;
+  local.recovery=0;
+  if (lag>3) {
+    correctionLock={time:plan.target,at:now};
+    lastCorrection=now;
+    navigate(true,plan.target);
+  }
+}
+function reconcileReturns() {
+  if (jam.coordinator || !currentKey || jam.pausedBy) return;
+  const now=performance.now(), readings=reports(), target=recoveryReference(readings,now);
+  if (target===null) return;
+  const plans=[];
+  if (enabled() && localReport?.recovery) plans.push([null,localReport]);
+  for (const peer of jam.peers) {
+    if (peer.allowed() && peer.access?.mode==='on' && peer.report?.recovery) plans.push([peer,peer.report]);
+  }
+  for (const [peer,report] of plans) {
+    const plan={type:'link-rejoin',key:currentKey,revision:revisionOfRoom(),target,
+      duration:report.duration,recovery:report.recovery};
+    if (peer) send(peer,plan);
+    else applyRecovery(plan);
+  }
 }
 function toggleListening() {
   access.toggle();
-  write('wolfJamEnabled',access.personal);
   applyListening();
+  if (enabled() && currentKey && !jam.pausedBy) void api()?.show();
 }
 function applyListening(actor) {
-  const startAt = group?.joinTime(performance.now()) || 0;
-  const generation = ++launchGeneration;
   disabledBy = access.blocked ? actor : null;
-  clearTimeout(pendingOpen);
-  deferredStart = null;
-  stopTracking('detach');
-  openedKey = null;
   broadcast(access.packet());
-  if (dialog?.open) dialog.querySelector('[role=status]').textContent = '';
-  startTracking();
-  if (!enabled()) {
-    void api()?.disable().catch(()=>false).then(stopped=>{
-      if (!stopped && generation === launchGeneration && !enabled()) feedback('checkTab');
-    });
-  } else if (currentKey) {
-    const delay = Math.max(0,lastOpen+1300-Date.now());
-    pendingOpen = setTimeout(()=>openVideo(startAt),delay);
-  }
-  paint();
+  changed(jam.state);
 }
-function participants() {
-  const people = new Map(members().map(p=>[p.id,{name:p.name || p.id}]));
-  for (const peer of jam.peers) {
-    if (peer.allowed()) people.set(peer.id,{name:peer.name,peer});
-  }
-  return people;
-}
-function updateListeners(local) {
-  const ids=[];
-  for (const {peer} of participants().values()) {
-    // Older clients can join the call without speaking the WolfJam protocol.
-    if (peer?.access?.mode === 'on') ids.push(peer);
-  }
-  local.setListeners(ids);
-}
-function startTracking() {
-  clearInterval(interval);
-  if (!currentKey) return;
-  const local = group = new ListeningGroup(currentKey,jam.state.seek?.rev);
-  local.revision = jam.state.playback?.rev;
-  let busy = false, finished = false, measured;
-  async function poll() {
-    if (busy || local !== group) return;
-    jam.checkReplicas();
-    updateListeners(local);
-    if (!enabled()) {
-      if (!jam.coordinator && !jam.pausedBy && local.listenersFinished(performance.now())) jam.finishTrack();
-      else paint();
-      return;
-    }
-    if (openedKey !== currentKey || !api()) {
-      if (local.openFailed || !api()) {
-        view = local.updatePosition({mode:'waiting',time:0,duration:0,issue:'open'},performance.now());
-        broadcast(view.packet);
-        paint();
-      }
-      return;
-    }
-    const revision = local.seekRev;
-    const request = local.nextSeek(measured);
-    const shared = !!jam.pausedBy;
-    // Start in a hold when another enabled voice member is still loading.
-    const hold = shared || local.shouldHold(view?.local,performance.now());
-    busy = true;
-    let sample = null;
-    if (!finished) {
-      try { sample = await api().sample(jam.state.queue[0],hold,request); } catch {}
-    }
-    busy = false;
-    if (local !== group) return;
-    if (request && local.seekRev===revision && !sample?.seeked && local.goal?.attempts===1)
-      feedback('seekFailed');
-    if (sample?.closeFailed) {
-      feedback('unmanaged');
-      delete sample.closeFailed;
-    }
-    if (sample?.duration) measured=sample;
-    if (revision!==local.seekRev) { void poll(); return; }
-    // A real browser jump uses exactly the same revision-checked request as
-    // the slider. Send it before drift correction can undo a backward seek.
-    if (sample?.browserSeek && !request && !local.goal && (local.listeners.size || jam.pausedBy)) {
-      jam.seek(sample.time,sample.duration);
-      if (revision!==local.seekRev) return;
-    }
-    view = local.updatePosition(finished ? view.local : sample,performance.now(),!!jam.pausedBy);
-    finished = view.local.mode === 'ended';
-    if (jam.pausedBy && !frozen && view.local.duration) frozen = view.local;
-    broadcast(view.packet);
-    if (view.complete && !jam.coordinator) jam.finishTrack();
-    else paint();
-  }
-  sampleNow = poll;
-  interval = setInterval(poll,POLL_MS);
-  void poll();
-}
-function openVideo(startAt=0) {
-  clearTimeout(pendingOpen);
-  if (!enabled()) return feedback('disabled');
-  if (!currentKey || !jam.state || !api()) return;
-  if (jam.pausedBy) { deferredStart=startAt; return; }
-  const key = currentKey, generation=++launchGeneration;
-  lastOpen = Date.now();
-  void api().open(jam.state.queue[0],startAt).then(mode => {
-    if (key !== currentKey || generation !== launchGeneration || !enabled()) return;
-    if (mode === 'unmanaged') feedback('unmanaged');
-    if (mode === 'closeFailed') feedback('closeFailed');
-    openedKey = key;
-    void sampleNow?.();
-  }).catch(() => {
-    if (key === currentKey && generation === launchGeneration && enabled()) {
-      if (group) group.openFailed=true;
-      feedback('error');
-    }
+api()?.onClosed?.(key => {
+  if (key===currentKey && enabled()) { access.toggle(); applyListening(); }
+});
+function navigate(force=false,seconds=jam.linkPosition()) {
+  const state=jam.state;
+  if (!api() || !currentKey || !enabled() || jam.pausedBy) return;
+  const revision=revisionOfRoom();
+  if (!force && openRevision===revision) return;
+  if (openRevision!==revision) { lastCorrection=-Infinity; correctionLock=null; }
+  continuity=new PlaybackContinuity(performance.now());
+  recoveryId=0;
+  if (openRevision!==revision) for (const peer of jam.peers) peer.report=null;
+  openRevision=revision;
+  localReport=null; driftSince=null;
+  localMedia='waiting';
+  void api().open(state.queue[0],seconds,currentKey).catch(()=>{
+    if (openRevision===revision) { localMedia='error'; feedback('error'); paint(); }
   });
 }
-async function retryChrome() {
-  if (!currentKey || openedKey!==currentKey || !enabled() || jam.pausedBy ||
-      !view?.local?.canRetryChrome || group.retrying) return;
-  const local=group;
-  const offset=Math.floor(local.goal?.time ?? local.joinTime(performance.now()));
-  local.retrying=true;
-  paint();
-  try {
-    const result=await api().retryChrome(jam.state.queue[0],offset);
-    if (local!==group) return;
-    if (result==='unavailable') return feedback('retryFailed');
-    lastOpen=Date.now();
-    if (result==='unmanaged') feedback('unmanaged');
-    void sampleNow?.();
-  } catch {
-    if (local===group) feedback('error');
-  } finally {
-    local.retrying=false;
-  }
+function reports() {
+  const peers=[...jam.peers].filter(peer=>peer.allowed() && peer.access?.mode==='on');
+  return [...(enabled() ? [localReport] : []),...peers.map(p=>p.report)];
 }
-function changed(state,reason) {
-  const key = state && trackKey(state);
-  const session = state?.id ?? null;
-  if (access.session !== session) {
+async function refreshMedia() {
+  jam.checkReplicas();
+  const key=currentKey, revision=openRevision, observer=continuity;
+  if (key && !jam.coordinator && !enabled() && !jam.pausedBy) {
+    const readings=reports();
+    if (readings.length && readings.every(p=>p?.ended && performance.now()-p.at<4500)) jam.finishTrack();
+  }
+  if (!key || !revision || pollBusy) return;
+  let info;
+  pollBusy=true;
+  try { info=await api()?.sample(jam.state.queue[0]); } catch { info=null; }
+  finally { pollBusy=false; }
+  if (key!==currentKey || revision!==openRevision || observer!==continuity) return;
+  info ??= {mode:'waiting'};
+  const now=performance.now();
+  localMedia=info.mode;
+  if (!jam.coordinator && info.title && info.title!=='YouTube' && !jam.state.title) jam.setTitle(key,info.title);
+  const paused=!!jam.pausedBy;
+  const otherPlaying=[...jam.peers].some(p=>p.allowed() && p.access?.mode==='on' &&
+    p.report && !p.report.ended && now-p.report.at<3500);
+  const ready=observer.observe(info,now,otherPlaying);
+  if (!paused && ready) {
+    if (correctionLock && Math.abs(info.time-correctionLock.time-(now-correctionLock.at)/1000)<2)
+      correctionLock=null;
+    if (observer.interrupted && !recoveryId) recoveryId=++nextRecoveryId;
+    localReport={time:info.time,duration:info.duration,at:now,ended:ready.ended,recovery:recoveryId};
+    broadcast({type:'link-clock',key,revision,time:info.time,duration:info.duration,
+      ended:ready.ended,recovery:recoveryId});
+  } else {
+    localReport=null;
+    broadcast({type:'link-wait',key,revision});
+  }
+  reconcileReturns();
+  const readings=reports();
+  if (!jam.coordinator && readings.every(p=>p?.ended && now-p.at<4500)) {
+    jam.finishTrack();
+    return;
+  }
+  const target=localReport && !paused && !correctionLock && !readings.some(p=>p?.recovery) ?
+    majorityPosition(readings,localReport,now) : null;
+  if (target==null) driftSince=null;
+  else if (driftSince==null) driftSince=now;
+  else if (now-driftSince>=3500 && now-lastCorrection>45000) {
+    lastCorrection=now;
+    correctionLock={time:target,at:now};
+    navigate(true,target);
+  }
+  paint();
+}
+function changed(state) {
+  const session=state?.id ?? null;
+  if (access.session!==session) {
     access.enter(session);
-    disabledBy = null;
+    disabledBy=null;
     broadcast(access.packet());
   }
-  if (key !== currentKey) {
-    if (dialog?.open) dialog.querySelector('[role=status]').textContent = '';
-    const first = !currentKey;
-    const launch = key && enabled();
-    if (currentKey) stopTracking(launch ? 'detach' : reason);
-    openedKey = null;
-    currentKey = key;
-    deferredStart = null;
-    clearTimeout(pendingOpen);
-    if (key) {
-      // Coalesce rapid peer changes. Title and queue updates keep the same
-      // track key and cannot open additional tabs.
-      if (launch) {
-        const delay = lastOpen + 1300 - Date.now();
-        if (delay <= 0) openVideo();
-        else pendingOpen = setTimeout(openVideo,delay);
-      }
-      startTracking();
-      if (jam.coordinator && first && enabled()) notify(t('WolfJam ses kanalına katıldı'));
-    }
-  } else if (key && state.seek && state.seek.rev>group.seekRev) {
-    group.beginSeek(state.seek);
-    if (jam.pausedBy) frozen = {...state.seek,mode:'held'};
-    void sampleNow?.();
-  } else if (key && state.playback?.rev !== group?.revision) {
-    if (jam.pausedBy) frozen = view?.local?.duration ? view.local : null;
-    else {
-      frozen = null;
-      if (deferredStart != null) {
-        const offset = Math.floor(group?.goal?.time ?? (group?.joinTime(performance.now()) || deferredStart));
-        deferredStart = null;
-        openVideo(offset);
-      }
-    }
-    void sampleNow?.();
+  const next=state && trackKey(state);
+  if (next!==currentKey || jam.pausedBy) {
+    recoveryId=0; correctionLock=null;
+    for (const peer of jam.peers) peer.report=null;
+    localReport=null; driftSince=null;
   }
-  // If the first client leaves during the lookup, the next one can
-  // supply the title without reopening the video or resetting the clock.
-  if (key && !jam.coordinator && !state.title && !group.titleRequested) {
-    group.titleRequested=true;
-    void api()?.title(state.queue[0]).then(title => {
-      if (title) jam.setTitle(key,title);
-    }).catch(() => {});
-  }
-  if (group) group.revision = state?.playback?.rev;
+  currentKey=next;
+  if (!currentKey || !enabled() || jam.pausedBy) {
+    if (openRevision) void api()?.stop();
+    openRevision=null;
+    localMedia='waiting';
+  } else navigate();
+  if (state && !interval) interval=setInterval(refreshMedia,1000);
+  if (!state) { clearInterval(interval); interval=null; }
   paint();
 }
 
 export function changeJamScope(next,participants = () => []) {
+  if (next !== scope && access.personal) access.toggle();
   members = participants;
   dialog?.close();
   jam.leave();
@@ -276,8 +221,8 @@ export function bindJam(grant, channel) {
   function leave() {
     if (detached) return;
     detached = true;
-    group?.reports.delete(peer);
     jam.remove(peer);
+    reconcileReturns();
     paint();
   }
   channel.onclose = leave;
@@ -302,7 +247,7 @@ export function bindJam(grant, channel) {
     if (packet?.type === 'listening') {
       if (!validListener(packet) || packet.rev < (peer.access?.rev ?? 0)) return;
       peer.access = packet;
-      if (packet.mode!=='on') group?.reports.delete(peer);
+      if (packet.mode!=='on') { peer.report=null; reconcileReturns(); }
       paint();
       return;
     }
@@ -310,10 +255,25 @@ export function bindJam(grant, channel) {
       if (access.accept(packet)==='changed') applyListening(peer.name);
       return;
     }
-    if (packet?.type === 'position') {
-      if (peer.access?.mode === 'on') group?.report(peer,packet,performance.now());
+    if (packet?.type==='link-wait' && currentKey && packet.key===currentKey && packet.revision===revisionOfRoom()) {
+      peer.report=null;
       return;
     }
+    if (packet?.type==='link-rejoin') {
+      if (peer===jam.coordinator && packet.key===currentKey) applyRecovery(packet);
+      return;
+    }
+    if (packet?.type==='link-clock') {
+      if (!currentKey || packet.key!==currentKey || peer.access?.mode!=='on' ||
+          packet.revision!==revisionOfRoom() ||
+          (packet.recovery!==undefined && (!Number.isSafeInteger(packet.recovery) || packet.recovery<0)) ||
+          !Number.isFinite(packet.time) || !Number.isFinite(packet.duration) || packet.duration<=0 ||
+          packet.duration>=86400 || packet.time<0 || packet.time>packet.duration || typeof packet.ended!=='boolean' || (packet.ended && packet.time!==packet.duration)) return;
+      peer.report={time:packet.time,duration:packet.duration,ended:packet.ended,recovery:packet.recovery || 0,at:performance.now()};
+      reconcileReturns();
+      return;
+    }
+    if (packet?.type === 'position') return;
     jam.receive(peer,packet);
   };
   return leave;
@@ -325,7 +285,7 @@ export function jamCommand(text, chat) {
     notify(t('Önce bu sunucuda bir ses kanalına katıl.'));
     return true;
   }
-  if (currentKey && !parsed.next && parsed.video && parsed.video === jam.state?.queue[0]) openVideo();
+  if (currentKey && !parsed.next && parsed.video && parsed.video === jam.state?.queue[0]) navigate(true);
   else feedback(jam.request(parsed.video,parsed.next));
   return true;
 }
@@ -334,93 +294,17 @@ function title(s) {
   if (s.type==='playlist') return s.queue.length ? t('Çalma listesi hazır') : t('Bitti');
   return s.title || 'YouTube · ' + s.queue[0];
 }
-// The native range handles pointer capture, touch, and keyboard controls.
-// Draw previews locally. Only a committed change goes to the room.
-function paintSeek(progress,current) {
-  const track=progress.querySelector('.wj-scrub');
-  const slider=track.querySelector('input');
-  const bar=track.querySelector('progress');
-  const tip=track.querySelector('output');
-  const time=progress.querySelector('time');
-  const duration=current?.duration;
-  const key=currentKey;
-  const draw=(value,preview)=>{
-    bar.value=value;
-    time.textContent=timestamp(value)+' / '+timestamp(duration);
-    slider.setAttribute('aria-valuetext',time.textContent);
-    tip.hidden=!preview;
-    if (preview) {
-      tip.textContent=timestamp(value);
-      tip.style.left='clamp(26px,'+(value/duration*100)+'%,100% - 26px)';
-    }
-  };
-  if (slider.dataset.drag===key && key) return;
-  delete slider.dataset.drag;
-  track.hidden=!duration;
-  if (!duration) {
-    time.textContent='';
-    bar.value=0;
-    bar.max=1;
-    slider.disabled=true;
-    return;
-  }
-  bar.max=duration;
-  slider.max=duration;
-  slider.value=current.time;
-  slider.disabled=['ended','checking'].includes(current.mode);
-  slider.setAttribute('aria-label',t('Herkes için konumu değiştir'));
-  draw(current.time,false);
-  slider.onpointerdown=()=>{ slider.dataset.drag=key; draw(slider.valueAsNumber,true); };
-  slider.oninput=()=>{
-    slider.dataset.drag=key;
-    draw(slider.valueAsNumber,true);
-  };
-  slider.onchange=()=>{
-    const value=Math.min(slider.valueAsNumber,Math.max(0,duration-.1));
-    delete slider.dataset.drag;
-    tip.hidden=true;
-    if (key===currentKey && !slider.disabled) jam.seek(value,duration);
-  };
-  const cancel=()=>{ delete slider.dataset.drag; tip.hidden=true; paint(); };
-  slider.onpointercancel=cancel;
-  slider.onblur=()=>{ if (slider.dataset.drag) cancel(); };
-  slider.onpointerup=()=>setTimeout(()=>{ if (slider.dataset.drag===key && !slider.matches(':active')) cancel(); },0);
-  slider.onclick=event=>event.stopPropagation();
-}
 function showTrack(node,s) {
-  node.hidden = !s;
+  node.hidden=!s;
   if (!s) return;
   node.classList.toggle('wj-off',!enabled());
-  node.querySelector('.wj-tag').textContent = enabled() ? t('Bot etiketi') : t('KAPALI');
-  const progress = node.querySelector('.wj-sync');
-  const pausedBy = jam.pausedBy;
-  const remote = !enabled() && group?.positions(performance.now()).find(p=>p.duration && !['ended','checking'].includes(p.mode));
-  const current = remote || (pausedBy && frozen) || (group?.goal && !view?.local?.duration ? group.goal : view?.local);
-  progress.hidden = !pausedBy && !remote && (!enabled() || !openedKey);
-  if (progress.hidden) {
-    paintSeek(progress,null);
-  } else {
-    const correcting = view?.hold && current?.mode==='held';
-    const mode = pausedBy ? 'shared' : correcting ? 'correcting' : group?.goal ? 'seeking' : current?.mode || 'waiting';
-    const labels = {
-      waiting:current?.issue==='start' && Date.now()-lastOpen > 3000
-        ? t('YouTube sekmende oynat')
-        : Date.now()-lastOpen > 6000
-        ? t('YouTube’da oynatmayı kontrol et')
-        : t('Tarayıcı bekleniyor'),
-      checking:t('Bitiş kontrolü'),
-      seeking:t('Konum bekleniyor'),
-      paused:t('Duraklatıldı'),
-      shared:t('Duraklatan: {name}', { name: pausedBy }),
-      correcting:t('Eşitlenmemiş kullanıcılar nedeniyle duraklatıldı'),
-      held:t('Eşitleniyor'),
-      playing:view?.synced ? t('Eşitlendi') : t('Çalıyor'),
-      ended:view?.pending ? t('Bekleniyor') + ' · ' + view.pending : t('Bitti'),
-    };
-    progress.classList.toggle('wj-wait',['shared','correcting','held','checking','ended','seeking'].includes(mode));
-    paintSeek(progress,current);
-    progress.querySelector('.wj-mode').textContent = labels[mode];
-  }
+  node.querySelector('.wj-tag').textContent=enabled() ? t('Bot etiketi') : t('KAPALI');
+  const progress=node.querySelector('.wj-sync');
+  progress.hidden=!currentKey;
+  progress.querySelector('time').textContent=timestamp(jam.linkPosition());
+  const mode=jam.pausedBy ? t('Duraklatan: {name}',{name:jam.pausedBy}) :
+    !enabled() ? t('Senin için kapalı') : localMedia==='playing' ? t('Çalıyor') : t('YouTube sekmende oynat');
+  progress.querySelector('.wj-mode').textContent=mode;
   const name = node.querySelector('.wj-title');
   name.textContent = name.title = title(s);
   const count = upcoming(s).length;
@@ -428,7 +312,6 @@ function showTrack(node,s) {
 }
 const card = '<span class="wj-head"><span class="wj-icon">♫</span><b>WolfJam</b><span class="wj-tag"></span><span class="wj-count"></span></span>' +
   '<span class="wj-title" dir="auto"></span><span class="wj-sync" hidden>' +
-  '<span class="wj-scrub" hidden><progress aria-hidden="true"></progress><input type="range" min="0" step="0.1" class="wj-seek"><output hidden></output></span>' +
   '<span class="wj-bottom"><span class="wj-mode"></span><time></time></span></span>';
 export const jamRow = '<div class="wj-card wj-roster" hidden>' +
   card.replace('class="wj-head"','class="wj-head" role="button" tabindex="0"') + '</div>';
@@ -441,51 +324,13 @@ export function refreshJamRows() {
     showTrack(row,jam.state);
   }
 }
-function timingDetail(row,now,rows) {
-  const p=row.position;
-  if (!row.self && !row.peer) return t('WolfJam bağlantısı yok · uygulama sürümünü kontrol et');
-  if (!p) return t('Zaman bilgisi bekleniyor');
-  if (!freshPosition(p,now)) return t('Zaman bilgisi kesildi · ses bağlantısını kontrol et');
-  if (p.mode==='paused') return t('YouTube duraklatıldı · orada oynat');
-  const issues={
-    detecting:t('Açılan YouTube sekmesi aranıyor'),
-    metadata:t('Video başlığı bekleniyor · YouTube sekmesini kontrol et'),
-    start:row.self
-      ? t('Medya oturumu yok · YouTube’da oynat. Tekrar durursa youtube.com için otomatik oynatmaya izin ver.')
-      : t('Dinleyicinin YouTube’da oynatması bekleniyor'),
-    title:t('Medya başlığı farklı · reklam oynatılıyor olabilir. İstenen sekmede oynatmayı kontrol et.'),
-    stale:t('Eski oynatma bilgisi · yeni sekmede oynat'),
-    browser:row.self
-      ? t('Windows’ta eşleşen YouTube oynatıcısı yok · açılan sekmede kal ve bir kez oynat.')
-      : t('Windows’ta eşleşen YouTube oynatıcısı yok'),
-    ambiguous:t('Birden fazla oynatıcı eşleşiyor · yinelenen sekmeleri kapat'),
-    monitor:t('Windows medya denetimleri yeniden deneniyor'),
-    timeline:t('Oynatma zamanı yok · tarayıcının medya denetimlerini kontrol et'),
-    seek:t('Yeni konum bekleniyor'),
-    control:t('Tarayıcı duraklatılamadı'),
-    open:t('Video açılamadı'),
-  };
-  if (issues[p.issue]) return issues[p.issue];
-  if (p.mode==='waiting') return t('Tarayıcı bekleniyor');
-  if (p.mode==='ended' || p.mode==='checking') return t('Video bitiyor');
-  if (durationMismatch(p,rows,now))
-    return t('Video süreleri farklı · istenen YouTube sekmesini kontrol et');
-  return t('Oynatma süreleri farklı');
-}
 function paintPeople() {
   if (!dialog?.open) return;
-  const list = dialog.querySelector('.wj-people');
-  const people = participants();
-  const rows = [{id:'me',name:myName(),self:true,enabled:enabled(),
-    position:openedKey || group?.openFailed ? view?.packet : null}];
-  for (const [id,{name,peer}] of people) {
-    const status = peer?.access;
-    rows.push({id,name,peer,status,enabled:status?.mode==='on',
-      position:group?.reports.get(peer)});
-  }
-  const now=performance.now();
-  const states = listenerStates(rows,now,!!jam.pausedBy,group?.hold);
-  dialog.querySelector('.wj-listeners .wj-total').textContent = String(rows.length);
+  const list=dialog.querySelector('.wj-people');
+  const rows=[{id:'me',name:myName(),self:true,enabled:enabled()}];
+  for (const [id,{name,peer}] of participants())
+    rows.push({id,name,peer,status:peer?.access,enabled:peer?.access?.mode==='on'});
+  dialog.querySelector('.wj-listeners .wj-total').textContent=String(rows.length);
   const existing = new Map([...list.children].map(row=>[row.dataset.id,row]));
   rows.forEach(({id,name,self,peer,status,enabled:on},i)=>{
     let row = existing.get(id);
@@ -504,18 +349,12 @@ function paintPeople() {
     const label = row.querySelector('strong'), state = row.querySelector('.wj-state');
     const who = self ? t('{name} (sen)', { name }) : name;
     if (label.textContent!==who) label.textContent = label.title = who;
-    const text = states[i]==='off' ? t('KAPALI') : states[i]==='synced'
-      ? t('Eşitlenmiş') : t('Eşitlenmemiş');
-    if (state.textContent!==text) state.textContent = text;
-    const detail=row.querySelector('.wj-detail');
-    const reason=status && status.sharedControls!==true
-      ? t('Eski WolfJam sürümü · Türkcord’u güncelleyip yeniden başlat')
-      : currentKey && on ? (states[i]==='unsynced' ? timingDetail(rows[i],now,rows) :
-      !self && rows[i].position?.syncWait ? t('Diğer dinleyiciler bekleniyor') : '') : '';
-    if (detail.textContent!==reason) detail.textContent=reason;
-    detail.hidden=!reason;
-    state.title=reason || text;
-    row.dataset.status = states[i];
+    const text=on ? t('Etkin') : t('KAPALI');
+    state.textContent=text;
+    const detail=row.querySelector('.wj-detail'), reading=self ? localReport : peer?.report;
+    detail.hidden=!on || !currentKey;
+    detail.textContent=reading && performance.now()-reading.at<4500 ? timestamp(reading.time) : t('Zaman bilgisi bekleniyor');
+    row.dataset.status=on ? 'on' : 'off';
     const button = row.querySelector('button');
     const action = on ? t('Devre dışı bırak') : t('Etkinleştir');
     if (button.textContent!==action) button.textContent = action;
@@ -552,8 +391,7 @@ function paint() {
   showTrack(dialog.querySelector('.wj-card'),s);
   paintPeople();
   paintTransport();
-  dialog.querySelector('.wj-recovery').hidden=!(currentKey && openedKey===currentKey &&
-    enabled() && !jam.pausedBy && !group?.retrying && view?.local?.canRetryChrome);
+  dialog.querySelector('.wj-recovery').hidden=!(currentKey && enabled() && !jam.pausedBy);
   const content = dialog.querySelector('.wj-settings section');
   const on = enabled();
   const signature = JSON.stringify([s?.id, s?.type, s?.queue, on, disabledBy]);
@@ -572,7 +410,17 @@ function paint() {
   }
   const tools = el('div','wj-tools');
   const idle = s.type==='playlist';
-  if (!idle) tools.append(textButton('', () => jam.togglePause(), 'wj-transport'));
+  if (!idle) {
+    tools.append(textButton('', () => jam.togglePause(referenceTime()), 'wj-transport'));
+    const form=el('form','wj-time-form'), seconds=el('input');
+    seconds.type='number'; seconds.min='0'; seconds.max='86399'; seconds.step='1';
+    seconds.placeholder=t('Saniye'); seconds.setAttribute('aria-label',t('Saniye')); seconds.required=true;
+    const seek=textButton(t('Herkes için konumu değiştir'),null); seek.type='submit';
+    form.append(seconds,seek);
+    form.onsubmit=event=>{ event.preventDefault(); jam.seek(seconds.valueAsNumber,86400); };
+    tools.append(form);
+    if (s.queue.length===1) tools.append(textButton(t('Bitti'),()=>jam.complete(),'wj-finish'));
+  }
   if (idle && s.queue.length) tools.append(textButton(t('Listeyi oynat'), () => jam.advance(), 'wj-start'));
   if (!idle && s.queue.length > 1) tools.append(textButton(t('Sonrakini oynat'), () => jam.advance(), 'wj-next'));
   tools.append(textButton(t('Botu çıkar'), () => jam.dismiss(), 'wj-dismiss'));
@@ -601,7 +449,7 @@ function paintPlaylist(ids) {
         name.title = name.textContent;
         row.classList.toggle('wj-unknown',!title);
       };
-      void api().title(id).then(display,()=>display(''));
+      display(id);
     }
     row.querySelector('.wj-index').textContent = String(i+1).padStart(2,'0');
     return row;
@@ -625,6 +473,7 @@ export function showJam() {
   const form = el('form'), field = el('input');
   field.placeholder = t('YouTube bağlantısı yapıştır');
   field.setAttribute('aria-label',field.placeholder);
+  form.className='wj-queue-form';
   field.maxLength = 1040;
   field.required = true;
   const queue = textButton(t('Sıraya ekle'),null,'wj-queue');
@@ -647,8 +496,9 @@ export function showJam() {
   personal.append(el('small'),textButton('',toggleListening,'wj-toggle'));
   const recovery = el('div','wj-recovery');
   recovery.hidden=true;
-  recovery.append(el('small','',t('Edge oynatma zamanını bildirmedi. Yeniden denersen bu video yalnızca bu bilgisayarda Edge’de kapanıp Chrome’da açılır.')),
-    textButton(t('Chrome’da yeniden dene'),retryChrome,'wj-retry'));
+  recovery.append(
+    textButton(t('WolfJam sekmesini göster'),()=>api()?.show(),'wj-open-player'),
+    textButton(t('Odanın zamanına dön'),()=>navigate(true,referenceTime()),'wj-catch-up'));
   const columns = el('div','wj-columns'), controls = el('div','wj-settings');
   const pane = el('aside','wj-playlist');
   const heading = el('h3','',t('Çalma listesi'));
@@ -667,12 +517,12 @@ export function showJam() {
   people.setAttribute('aria-label',t('Ses kanalı dinleyicileri'));
   listeners.append(voice,people);
   controls.append(personal, now, recovery, el('section'), form, status, listeners,
-    el('small','',t('Herkes için konumu değiştirmek üzere çubuğu sürükle. WolfJam oynatma süreni kanalla paylaşır. YouTube’da otomatik oynatmayı kapalı tut.')));
+    el('small','',t('Oda saati ortaktır. YouTube oynatmayı başlatmazsa WolfJam sekmesinde oynat düğmesine bas.')));
   columns.append(controls,pane);
   box.append(header,columns);
   const refresh = setInterval(()=>{
     // Active playback already refreshes the roster with every sample.
-    if (dialog===box && box.open && !openedKey) { paintPeople(); paintTransport(); }
+    if (dialog===box && box.open) { paintPeople(); paintTransport(); }
   },500);
   box.onclose = () => { clearInterval(refresh); box.remove(); };
   document.body.append(box);

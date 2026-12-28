@@ -38,6 +38,7 @@ function validTarget({time,duration}) {
 }
 
 function validState(m) {
+  if (m.linkTime !== undefined && (!Number.isFinite(m.linkTime) || m.linkTime<0 || m.linkTime>=86400)) return false;
   if (m.seek !== undefined && (!m.seek || m.type!=='state' || !validTarget(m.seek) ||
       !Number.isSafeInteger(m.seek.rev) || m.seek.rev<1)) return false;
   if (m.version !== undefined && (!Number.isSafeInteger(m.version) || m.version < 1)) return false;
@@ -94,8 +95,8 @@ export function validListener(m) {
 // controls. A temporary coordinator serializes edits and automatic ends.
 // null means this replica orders edits until it leaves the voice channel.
 export class WolfJam {
-  constructor({ send, changed, feedback, now = Date.now, name = ()=>'Listener' }) {
-    Object.assign(this, { send, changed, feedback, now, name });
+  constructor({ send, changed, feedback, now = Date.now, clock = () => performance.now(), name = ()=>'Listener' }) {
+    Object.assign(this, { send, changed, feedback, now, clock, name });
     this.peers = new Set();
     this.last = new Map();
     this.retired = new Set();
@@ -104,13 +105,34 @@ export class WolfJam {
     this.coordinator = null;
     this.state = null;
   }
+  // The room clock measures elapsed room time. Each device uses its own
+  // monotonic clock, so differences between Windows clock settings do not matter.
+  linkPosition() {
+    const a=this.anchor;
+    if (!a) return 0;
+    return Math.max(0,Math.min(86399,a.seconds + (a.paused ? 0 : (this.clock()-a.at)/1000)));
+  }
+  anchorState(remoteSeconds) {
+    const s=this.state, key=s && trackKey(s);
+    if (!key) { this.anchor=null; return; }
+    const seek=s.seek?.rev || 0, paused=!!s.playback?.by, prior=this.anchor;
+    let seconds;
+    if (!prior || prior.key!==key) seconds=remoteSeconds ?? s.seek?.time ?? 0;
+    else if (seek!==prior.seek) seconds=remoteSeconds ?? s.seek.time;
+    else if (paused!==prior.paused) seconds=remoteSeconds ?? this.linkPosition();
+    else return;
+    this.anchor={key,seek,paused,seconds,at:this.clock()};
+  }
+  sendState(peer) {
+    this.send(peer,this.anchor ? {...this.state,linkTime:this.linkPosition()} : this.state);
+  }
   add(peer) {
     this.peers.add(peer);
     if (this.state && !this.coordinator) {
       // Two copies that were both ordering edits can meet on a new link.
       // Only the first snapshot on that link may reconcile the replicas.
       this.reconnecting.add(peer);
-      this.send(peer, this.state);
+      this.sendState(peer);
     }
   }
   remove(peer) {
@@ -139,7 +161,8 @@ export class WolfJam {
     this.publish();
   }
   publish() {
-    for (const peer of this.peers) this.send(peer, this.state);
+    this.anchorState();
+    for (const peer of this.peers) this.sendState(peer);
     this.changed(this.state);
   }
   // A full data-channel buffer can drop a state update. Position reports
@@ -209,15 +232,18 @@ export class WolfJam {
     this.state.seek = {rev:(this.state.seek?.rev ?? 0)+1,time,duration};
     this.broadcast();
   }
-  togglePause() {
+  togglePause(time) {
     const s = this.state;
     if (s?.type !== 'state') return;
-    if (!this.coordinator) return this.applyPause(this.name(),!this.pausedBy);
+    if (!this.coordinator) return this.applyPause(this.name(),!this.pausedBy,time);
     // Send the desired state and revision, never an unconditional toggle.
     const request = { type:'transport', id:s.id, seq:s.seq, rev:s.playback?.rev ?? 0, pause:!this.pausedBy };
+    if (request.pause && Number.isFinite(time) && time>=0 && time<86400) request.time=time;
     if (!this.send(this.coordinator,request)) this.feedback('offline');
   }
-  applyPause(name,pause) {
+  applyPause(name,pause,time) {
+    if (pause && this.anchor && Number.isFinite(time) && time>=0 && time<86400)
+      this.anchor={...this.anchor,seconds:time,at:this.clock()};
     const by = pause ? sanitize(String(name)).slice(0,80) || 'Listener' : null;
     this.state.playback = { rev:(this.state.playback?.rev ?? 0)+1, by };
     this.broadcast();
@@ -237,10 +263,17 @@ export class WolfJam {
       const end = { type:'end', id:this.state.id, reason, seq:this.state.seq };
       for (const p of this.peers) this.send(p, end);
     }
+    this.anchor=null;
     this.coordinator = this.state = null;
     this.reconnecting.clear();
     this.last.clear();
     this.changed(null,reason);
+  }
+  complete() {
+    const s=this.state;
+    if (!s || s.type!=='state' || this.pausedBy || s.queue.length!==1) return;
+    if (this.coordinator) this.send(this.coordinator,{type:'complete',id:s.id,seq:s.seq});
+    else this.finishTrack();
   }
   finishTrack() {
     if (!this.state || this.coordinator || this.state.type==='playlist' || this.pausedBy) return;
@@ -333,6 +366,7 @@ export class WolfJam {
       if (m.version) this.state.version=m.version;
       if (m.seek) this.state.seek = {rev:m.seek.rev,time:m.seek.time,duration:m.seek.duration};
       if (rev) this.state.playback = {rev,by};
+      this.anchorState(m.linkTime);
       this.changed(this.state);
     } else if (s && m.id === s.id) {
       if (this.coordinator) {
@@ -343,8 +377,10 @@ export class WolfJam {
         }
         if (m.type === 'result' && ['duplicate','invalid','queued','appended','started','replaced','full','slow'].includes(m.code))
           this.feedback(m.code);
+      } else if (m.type==='complete' && m.seq===s.seq) {
+        this.complete();
       } else if (m.type==='sync') {
-        this.send(peer,s);
+        this.sendState(peer);
       } else if (m.type==='dismiss' && m.seq===s.seq) {
         this.dismiss();
       } else if (m.type==='advance' && m.seq===s.seq && validId(m.video) && m.video===upcoming(s)[0]) {
@@ -354,7 +390,7 @@ export class WolfJam {
         this.applySeek(m.time,m.duration);
       } else if (m.type === 'transport' && s.type==='state' && m.seq===s.seq &&
                  m.rev===(s.playback?.rev ?? 0) && m.pause===!this.pausedBy) {
-        this.applyPause(peer.name || peer.id,m.pause);
+        this.applyPause(peer.name || peer.id,m.pause,m.time);
       } else if (m.type === 'request' && typeof m.next === 'boolean') {
         if (m.append !== undefined && (m.append !== true || !m.next)) return;
         const code = this.applyRequest(peer.id, m.video, m.next, m.append===true);

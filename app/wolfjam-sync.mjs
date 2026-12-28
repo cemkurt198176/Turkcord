@@ -276,3 +276,93 @@ export class ListeningGroup {
     return { local, pending, complete, synced, hold:correcting, packet };
   }
 }
+
+// Compare only current, matching track reports. A split vote cannot decide
+// which timeline a listener should follow. Require a tight cluster and a
+// clearly separated outlier so network jitter never restarts a browser tab.
+export function majorityPosition(reports,local,now) {
+  const values=[];
+  for (const p of reports) {
+    if (!p || !Number.isFinite(p.at) || now-p.at>4500 || now<p.at ||
+        !Number.isFinite(p.time) || !Number.isFinite(p.duration) ||
+        Math.abs(p.duration-local.duration)>1 || p.time<0 || p.time>=p.duration) return null;
+    values.push(p.time+(now-p.at)/1000);
+  }
+  values.sort((a,b)=>a-b);
+  const localTime=local.time+(now-local.at)/1000;
+  if (values.length<3) return null;
+  let best=[];
+  for (let i=0;i<values.length;i++) {
+    const cluster=values.slice(i).filter(t=>t-values[i]<=1.5);
+    if (cluster.length>best.length) best=cluster;
+  }
+  if (best.length<=values.length/2) return null;
+  const target=best[Math.floor(best.length/2)];
+  return Math.abs(target-localTime)>4 && target<local.duration-3 ? target : null;
+}
+
+// A browser can keep publishing the last song timestamp while no song is
+// playing. After a gap, require a new OS anchor and stable forward progress.
+export class PlaybackContinuity {
+  constructor(startedAt) {
+    this.startedAt=startedAt;
+    this.gap=null;
+    this.last=null;
+    this.stableSince=null;
+    this.interrupted=false;
+    this.everPlayed=false;
+  }
+  observe(sample,now,otherPlaying) {
+    if (sample?.ended && this.everPlayed) return {ended:true};
+    const usable=sample?.mode==='playing' && Number.isFinite(sample.time) &&
+      Number.isFinite(sample.duration) && sample.duration>0 && sample.time>=0 && sample.time<sample.duration &&
+      Number.isFinite(sample.sourceAgeMs) && sample.sourceAgeMs>=0;
+    if (!usable) {
+      this.gap ??= this.everPlayed ? now : this.startedAt;
+      if (now-this.gap>=1500 && (this.everPlayed || otherPlaying)) this.interrupted=true;
+      this.last=null;
+      this.stableSince=null;
+      return null;
+    }
+    const last=this.last;
+    if (last && (Math.abs(last.duration-sample.duration)>1 ||
+        Math.abs(sample.time-last.time-(now-last.at)/1000)>2)) {
+      this.interrupted ||= this.everPlayed;
+      this.gap=last.at;
+      this.stableSince=null;
+    }
+    if (now-sample.sourceAgeMs<(this.gap ?? this.startedAt)-250) {
+      this.interrupted ||= this.everPlayed || otherPlaying;
+      this.stableSince=null;
+      return null;
+    }
+    this.gap=null;
+    this.stableSince ??= now;
+    this.last={time:sample.time,duration:sample.duration,at:now};
+    if (now-this.stableSince<1500) return null;
+    this.everPlayed=true;
+    return {ended:false};
+  }
+}
+
+// Only listeners who kept playing can guide a returning listener. A single
+// uninterrupted friend is enough in a two-person room. Disagreement needs a
+// strict majority. Never coordinate a batch while anyone's reading is missing.
+export function recoveryReference(reports,now) {
+  if (reports.length<2 || !reports.some(p=>p?.recovery) ||
+      reports.some(p=>!p || p.ended || p.at>now || now-p.at>3500 ||
+        Math.abs(p.duration-reports[0].duration)>1)) return null;
+  const anchors=reports.filter(p=>!p.recovery);
+  const times=(anchors.length ? anchors : reports).map(p=>p.time+(now-p.at)/1000).sort((a,b)=>a-b);
+  // Without an uninterrupted reference, acknowledge a group already in sync
+  // but never restart a listener on the basis of other interrupted clocks.
+  if (!anchors.length && times.at(-1)-times[0]>1.5) return null;
+  let group=[];
+  for (let i=0;i<times.length;i++) {
+    const near=times.slice(i).filter(t=>t-times[i]<=1.5);
+    if (near.length>group.length) group=near;
+  }
+  if (group.length*2<=times.length) return null;
+  const time=group[Math.floor(group.length/2)];
+  return time<reports[0].duration-3 ? time : null;
+}

@@ -591,12 +591,12 @@ function stopNetwork() {
 }
 app.on('before-quit', stopNetwork);
 const wolfJam = require('./wolfjam.cjs')({
-  shell,
+  BrowserWindow, session, closed:key => mainWindow?.webContents.send('wolfjam-closed',key),
 });
 app.on('before-quit', () => wolfJam.stop());
 let protectCapture = false;
 function loadSession() {
-  wolfJam.stop();
+  wolfJam.reset();
   clearFloatingShortcut();
   sourceBoard?.reset();
   clearCaptures();
@@ -877,15 +877,13 @@ function registerDesktop() {
     }
   });
   ipc('floating-shortcut', setFloatingShortcut);
-  ipc('wolfjam-open', (video,startAt,retryChrome) => {
+  ipc('wolfjam-open', (video,seconds,key) => {
     if (!callRendering) throw Error('No voice call');
-    return wolfJam.open(video,startAt,retryChrome);
+    return wolfJam.open(video,seconds,key);
   });
-  ipc('wolfjam-sample', (video, hold, seek) => callRendering ? wolfJam.sample(video, hold, seek) : null);
-  ipc('wolfjam-disable', () => wolfJam.disable());
-  ipc('wolfjam-dismiss', () => wolfJam.dismiss());
+  ipc('wolfjam-show', () => callRendering && wolfJam.show());
+  ipc('wolfjam-sample', video => callRendering ? wolfJam.sample(video) : null);
   ipc('wolfjam-stop', () => wolfJam.stop());
-  ipc('wolfjam-title', video => callRendering ? wolfJam.title(video) : '');
   ipc('call-rendering', (active) => {
     callRendering = active === true;
     void updater?.activityChanged();

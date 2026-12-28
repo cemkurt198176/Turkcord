@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.14 — 2026-12-28
+
+- WolfJam has its own Chromium window for ordinary YouTube links. Room pause closes that window for listeners who joined, and resume opens the link at the saved room time. Closing the window yourself leaves everyone else playing.
+- Listeners can see available Windows playback times and catch up to a matching majority. When a listener’s video timeline returns after an interruption, WolfJam waits for matching playback readings from the room and reopens only a delayed listener’s link at the group’s time.
+
+- This release also includes the owned-space and signed friendship recovery fixes listed under v1.13.
+
 ## v1.13 — 2026-12-28
 
 - Spaces you own reappear in your sidebar when the local listing is lost. Turkcord uses the original channels and message history. It preserves your owner controls.

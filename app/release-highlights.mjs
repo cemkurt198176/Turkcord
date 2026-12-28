@@ -2,6 +2,10 @@ import { msg } from './locale-format.mjs';
 
 // Keep published entries so people who skip a release can read its highlights.
 export const releaseHighlights = {
+  '1.0.14': [
+    msg('Yayın zamanın kesintiden sonra tekrar okunabildiğinde WolfJam seni odadaki videonun kaldığı yere getirir. Reklam için düğmeye basman gerekmez.'),
+    msg('WolfJam artık kendi tarayıcısında açılır. Sekmeyi kapattığında yalnızca sen dinlemeden çıkarsın. Odadan duraklatıp devam ettiğinizde bağlantı kaldığınız zamandan açılır.'),
+  ],
   '1.0.13': [
     msg('Sahibi olduğun bir sunucu listenden kaybolursa Turkcord kayıtlı kanallarını geri getirir. Arkadaşlarınla yeniden bağlandığında eksik arkadaşlık onayları ve kanal izinleri eşitlenir.'),
   ],
