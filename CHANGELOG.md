@@ -1,11 +1,15 @@
 # Changelog
 
+## v1.12 — 2026-12-28
+
+- **WolfJam** — Open the music note in a space voice channel to build a YouTube playlist with friends. Queue tracks, pause, seek or skip together. Each person can turn listening off on their own PC.
+- **Animated avatars** — Choose from 54 characters in **Profile settings → Avatar**. Customize your outfit and background, then preview and save. Your character moves when you speak in a call. Friends on earlier builds see the still portrait.
+- If you use v1.11 with automatic updates enabled, Turkcord waits for your call or screen share to finish before installing v1.12. To install manually, quit from the tray, extract the portable folder over your existing copy, and keep the adjacent `data` folder.
+
 ## v1.11 — 2026-12-27
 
 - Open Turkcord to sign in or register. A valid remembered profile opens directly on the same Windows account.
 - Fixed a copied-data issue that could show a migration form even though the password-protected profile and chat history were still present. Turkcord can recognize the original signed profile and reopen it with the existing local password or a valid remembered session.
-- The integrated v1.11 build includes Kemal’s WolfJam. Use the music note in a space voice channel to queue YouTube videos, start a playlist, pause, seek or turn listening off on your PC.
-- In the integrated build, choose from 54 animated characters in Profile settings → Avatar. Customize an outfit and background and preview the character before saving. In calls it responds to your voice. Earlier builds show the still portrait.
 
 ## v1.10 — 2026-12-27
 
