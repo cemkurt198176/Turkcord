@@ -1,7 +1,7 @@
 import { t, tp, getLanguage, msg } from './i18n.js';
 import { getPreferences } from './settings-store.js';
 import { settingsFilePicker } from './settings-nav.js';
-import { peerState } from './embedded-peers.js';
+import { peerState, confirmOwnedRecovery } from './embedded-peers.js';
 import { hasDirectoryAdapter } from './rendezvous.js';
 import { openSpaceInvitePicker } from './space-invite.js';
 import { snapshotSpace, instantiateSpace } from './space-templates.js';
@@ -245,10 +245,10 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     const cancel = button(t('Vazgeç'), dismiss);
     const ok = button(
       title,
-      () => {
+      async () => {
         dismiss();
         try {
-          action();
+          await action();
         } catch (e) {
           notify(e.message, true);
         }
@@ -355,6 +355,12 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
       f = node('form', 'sgs-form'),
       name = textField(meta.name),
       desc = node('textarea', 'st-field');
+    if (srv.owner === 'me' && srv.channels.some(ch => ch.recoveryPending)) {
+      const title = t('Kanal erişimini yeniden kur');
+      const description = t('Bu kanalların adları bir üyeden kurtarıldı. Onayladığında kanallar sana özel açılır. Diğer üyelerin erişimini kanal ayarlarından verebilirsin.');
+      sec.append(node('p', 'st-help', description), button(title, () =>
+        confirm(title, description, async () => { await confirmOwnedRecovery(serverId); refresh(); })));
+    }
     name.required = true;
     desc.maxLength = 1024;
     desc.value = srv.bio || '';

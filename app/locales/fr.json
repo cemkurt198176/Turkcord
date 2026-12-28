@@ -1,4 +1,7 @@
 {
+  "Kanal erişimini yeniden kur": "Rétablir l’accès aux salons",
+  "Bu kanalların adları bir üyeden kurtarıldı. Onayladığında kanallar sana özel açılır. Diğer üyelerin erişimini kanal ayarlarından verebilirsin.": "Les noms de ces salons ont été récupérés auprès d’un membre. Confirme pour rouvrir les salons en privé. Tu pourras ensuite autoriser les autres membres dans les paramètres de chaque salon.",
+  "Sahibi olduğun bir sunucu listenden kaybolursa Turkcord kayıtlı kanallarını geri getirir. Arkadaşlarınla yeniden bağlandığında eksik arkadaşlık onayları ve kanal izinleri eşitlenir.": "Si un serveur qui t’appartient disparaît de ta liste, Turkcord restaure ses salons enregistrés. Quand tes amis se reconnectent, les confirmations d’amitié manquantes et les permissions des salons sont synchronisées.",
   "Bu sürümde neler yeni?": "Quoi de neuf ?",
   "Turkcord güncellemeleri otomatik kurar. Görüşmedeysen veya ekranını paylaşıyorsan yeniden başlatmak için bitirmeni bekler.": "Turkcord installe désormais les mises à jour automatiquement. Si tu es en appel ou que tu partages ton écran, le redémarrage attendra que tu aies terminé.",
   "Artık bir güncellemeden sonra Turkcord’u ilk açtığında yeni özellikleri ve düzeltmeleri burada görebilirsin. Birkaç sürümü atladıysan o sürümlerin notları da aynı kartta görünür.": "À la première ouverture après une mise à jour, retrouve ici les nouveautés et les correctifs de Turkcord. Si tu as sauté des versions, tu y verras aussi leurs principaux changements.",

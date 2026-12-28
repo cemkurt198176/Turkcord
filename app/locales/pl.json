@@ -1,4 +1,7 @@
 {
+  "Kanal erişimini yeniden kur": "Przywróć dostęp do kanałów",
+  "Bu kanalların adları bir üyeden kurtarıldı. Onayladığında kanallar sana özel açılır. Diğer üyelerin erişimini kanal ayarlarından verebilirsin.": "Nazwy kanałów odzyskano z kopii jednego z członków. Potwierdź, aby ponownie otworzyć kanały tylko dla siebie. Dostęp dla innych osób możesz nadać w ustawieniach kanału.",
+  "Sahibi olduğun bir sunucu listenden kaybolursa Turkcord kayıtlı kanallarını geri getirir. Arkadaşlarınla yeniden bağlandığında eksik arkadaşlık onayları ve kanal izinleri eşitlenir.": "Jeśli Twój serwer zniknie z listy, Turkcord przywróci zapisane kanały. Po ponownym połączeniu ze znajomymi aplikacja uzupełni brakujące potwierdzenia znajomości i zsynchronizuje uprawnienia do kanałów.",
   "Bu sürümde neler yeni?": "Co nowego?",
   "Turkcord güncellemeleri otomatik kurar. Görüşmedeysen veya ekranını paylaşıyorsan yeniden başlatmak için bitirmeni bekler.": "Turkcord instaluje teraz aktualizacje automatycznie. Jeśli rozmawiasz lub udostępniasz ekran, aplikacja poczeka z ponownym uruchomieniem, aż skończysz.",
   "Artık bir güncellemeden sonra Turkcord’u ilk açtığında yeni özellikleri ve düzeltmeleri burada görebilirsin. Birkaç sürümü atladıysan o sürümlerin notları da aynı kartta görünür.": "Przy pierwszym uruchomieniu po aktualizacji zobaczysz tu nowe funkcje i poprawki. Jeśli od ostatniej aktualizacji ukazało się kilka wersji, znajdziesz tu również najważniejsze zmiany z tych wydań.",

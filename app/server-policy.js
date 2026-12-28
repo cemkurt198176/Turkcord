@@ -18,32 +18,47 @@ export function memberRoles(server, actor) {
   return server.roles.filter((role) => ids.has(role.id));
 }
 export function serverCan(server, actor, permission, channelId, now = Date.now()) {
+  const allowed = localServerCan(server, actor, permission, channelId, now);
+  if (!channelId || actor === 'me' || !server?.members.includes(actor) || server.bans?.includes(actor)) return allowed;
+  const discrepancy = server.channels.find(ch => ch.id === channelId)?.signedExceptions?.[actor];
+  if (!discrepancy || !['view','send','react','manageMessages','manageChannels','connect','speak','stream'].includes(permission))
+    return allowed;
+  const [before, signed] = discrepancy;
+  return allowed === permits(before, permission) ? permits(signed, permission) : allowed;
+}
+export function localServerCan(server, actor, permission, channelId, now = Date.now()) {
   if (!server || !Object.hasOwn(serverPermissions, permission)) return false;
   const channel = channelId ? server.channels.find((ch) => ch.id === channelId) : null;
   if (channelId && !channel) return false;
-  if (actor === (server.owner || 'me')) return true;
+  if (actor === (server.owner || (server.joinedByGrant ? null : 'me'))) return true;
   if (!server.members.includes(actor) || server.bans?.includes(actor)) return false;
   if (actor === 'me' && server.embeddedRoom && server.joinedByGrant && Number.isInteger(channel?.peerRights))
     return permits(channel.peerRights, permission);
+  const recovered = channel?.recoveredAccess || channel?.restoredMembers;
+  const saved = recovered?.[actor];
   const roles = memberRoles(server, actor);
+  if (channel?.ownerRecoveryLock && channel.private && !roles.some(r => channel.viewerRoles?.includes(r.id)))
+    return false;
   const channelManager = roles.some((r) => r.manage || r.permissions?.manageChannels);
   function granted(key) {
     const values = roles.map((r) => r.permissions?.[key]).filter((v) => typeof v === 'boolean');
     if (values.length) return values.includes(true);
     if (key === 'manageChannels' && channelManager) return true;
-    return server.everyone?.[key] ?? baseline[key] ?? false;
+    return server.everyone?.[key] ?? (Number.isInteger(saved) ? permits(saved, key) : baseline[key] ?? false);
   }
   let current = channel;
   const visited = new Set();
   while (current) {
     if (visited.has(current.id)) return false;
     visited.add(current.id);
-    if (current.private && !channelManager && !roles.some((r) => current.viewerRoles?.includes(r.id)))
+    if (current.private && !(current === channel && Number.isInteger(saved)) &&
+        !channelManager && !roles.some((r) => current.viewerRoles?.includes(r.id)))
       return false;
     if (!current.parent) break;
     current = server.channels.find((other) => other.id === current.parent);
     if (!current) return false;
   }
+  if (saved === null && !channelManager && !roles.some(r => channel?.viewerRoles?.includes(r.id))) return false;
   if (!granted('view')) return false;
   if ((server.timeouts?.[actor] || 0) > now && permission !== 'view') return false;
   if (

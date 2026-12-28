@@ -327,7 +327,7 @@ class PeerNetwork extends EventEmitter {
     return this.ledger.isRetired(id) || this.contact(id)?.state === 'blocked';
   }
   scopeInfo(scope) {
-    const row = this.rooms.rows.get(scope) || this.rooms.local.get(scope);
+    const row = this.rooms.rows.get(scope) || this.rooms.local.get(scope) || this.rooms.hints?.get(scope);
     if (row) return { scope: row.scope, local: row.local, row };
     if (typeof scope === 'string' && scope.startsWith('dm/n1.')) {
       const peer = this.ledger.contacts().find((c) => directScope(c.id, this.ledger.id) === scope)?.id;
@@ -659,7 +659,7 @@ class PeerNetwork extends EventEmitter {
           route: this.routes.get(c.id) || null,
           connectionError: this.connectionErrors.get(c.id) || null,
         })),
-      rooms: [...this.rooms.rows.values()].map((r) => ({
+      rooms: this.rooms.statusRows().map((r) => ({
         id: roomId(r.policy.owner, r.policy.source),
         scope: r.scope,
         local: r.local,
@@ -678,6 +678,8 @@ class PeerNetwork extends EventEmitter {
             : [],
         accepted: r.accepted && r.policy.until > Date.now(),
         rev: r.policy.rev,
+        ...(r.recoveryPending ? { recoveryPending: true } : {}),
+        ...(r.policy.deleted ? { deleted: true } : {}),
         until: r.policy.until,
         members: r.policy.members,
         ...(r.policy.appearance ? { appearance: r.policy.appearance } : {}),
@@ -1205,6 +1207,13 @@ class PeerNetwork extends EventEmitter {
       inventory.push({
         scope: info.scope,
         rev: info.row?.policy.rev || 0,
+        ...(info.row ? { policyTag: info.row.signature } : {}),
+        ...(info.row?.policy.owner === this.ledger.id
+          ? {
+              choiceSeq:
+                this.rooms.participation.get(roomId(this.ledger.id, info.row.policy.source), id)?.seq || 0,
+            }
+          : {}),
         heads: heads.map(({ origin, seq }) => [origin, seq]),
       });
     }
@@ -1213,8 +1222,10 @@ class PeerNetwork extends EventEmitter {
       canShow = this.canShowProfile(id);
     await this.send(id, 'hello', {
       name: this.profile.name,
+      friendship: this.ledger.generation(id),
       presence: this.presence,
       inventory,
+      roomSync: 1,
       profileTag: canShow ? profile?.tag : null,
     });
   }
@@ -1242,7 +1253,7 @@ class PeerNetwork extends EventEmitter {
         b?.kind === 'request' &&
         privacy &&
         !privacy.everyone &&
-        this.contact(id)?.state !== 'outgoing' &&
+        !['outgoing', 'friend'].includes(this.contact(id)?.state) &&
         !(privacy.server && this.common(id).some((s) => s.row)) &&
         !(privacy.mutual && b.referral !== undefined)
       )
@@ -1265,7 +1276,28 @@ class PeerNetwork extends EventEmitter {
       if (reply) await this.send(id, 'ledger', reply);
       return;
     }
-    if (this.ledger.isRetired() || this.isBlocked(id)) return;
+    if (this.ledger.isRetired() || this.ledger.isRetired(id)) return;
+    if (p.kind === 'hello' && mediaToken(b?.friendship)) {
+      const withdrawal = this.ledger.friendWithdrawal(id, b.friendship);
+      if (withdrawal) {
+        await this.send(id, 'ledger', withdrawal);
+        return;
+      }
+      if (this.ledger.canReconcileFriend(id, b.friendship)) {
+        await this.send(id, 'friend-sync', { get: b.friendship });
+      }
+    }
+    if (this.isBlocked(id)) return;
+    if (p.kind === 'friend-sync') {
+      if (mediaToken(b?.get)) {
+        const proof = this.ledger.friendshipProof(id, b.get);
+        if (proof) await this.send(id, 'friend-sync', { proof });
+      } else if (this.ledger.reconcileFriend(id, b?.proof)) {
+        this.emitUpdate();
+        this.wakePeers([id]);
+      }
+      return;
+    }
     if (p.kind === 'leave') {
       if (typeof b?.ack === 'string' && b.ack.length === 36 && Number.isSafeInteger(b.seq)) {
         this.rooms.participation.ack(id, b.ack, b.seq);
@@ -1281,6 +1313,22 @@ class PeerNetwork extends EventEmitter {
     }
     if (p.kind === 'room') {
       if (this.ledger.isRetired(b?.policy?.owner)) return;
+      if (typeof b?.wantPolicy === 'string') {
+        if (b.wantPolicy.length > 150 || !Number.isSafeInteger(b.rev)) return;
+        const row = this.rooms.rows.get(b.wantPolicy);
+        const selfRights = this.rooms.rights(row, this.ledger.id);
+        const peerRights = this.rooms.rights(row, id);
+        if (
+          row &&
+          row.policy.rev === b.rev &&
+          peerRights !== null && selfRights !== null &&
+          (row.policy.owner === id || row.policy.owner === this.ledger.id || (peerRights > 0 && selfRights > 0)) &&
+          this.participating(row, id) &&
+          !this.isBlocked(row.policy.owner)
+        )
+          await this.send(id, 'room', { policy: row.policy, signature: row.signature });
+        return;
+      }
       if (b.ack) {
         this.rooms.ack(id, b.ack, b.rev);
         return;
@@ -1326,7 +1374,51 @@ class PeerNetwork extends EventEmitter {
         await this.send(id, 'profile', { get: b.profileTag });
       for (const ad of b.inventory) {
         if (this.closed) break;
+        if (!ad || typeof ad.scope !== 'string' || ad.scope.length > 150) continue;
         const info = common.find((s) => s.scope === ad.scope);
+        if (Number.isSafeInteger(ad.rev) && ad.rev > 0) {
+          const known = this.rooms.rows.get(ad.scope);
+          if (
+            b.roomSync === 1 &&
+            known?.policy.owner === id &&
+            Number.isSafeInteger(ad.choiceSeq) &&
+            ad.choiceSeq >= 0
+          ) {
+            const room = roomId(id, known.policy.source);
+            const choice = this.rooms.participation.get(room, this.ledger.id);
+            if (choice && choice.seq > ad.choiceSeq)
+              await this.send(id, 'leave', { room, state: choice.state, seq: choice.seq, sig: choice.sig });
+          }
+          const knownRevision = known?.policy.rev || this.rooms.recoveryRev(ad.scope);
+          const divergentOwnerCopy =
+            known?.policy.owner === this.ledger.id &&
+            knownRevision === ad.rev &&
+            typeof ad.policyTag === 'string' &&
+            ad.policyTag.length === 88 &&
+            ad.policyTag !== known.signature;
+          if (
+            b.roomSync === 1 &&
+            (ad.rev > knownRevision || divergentOwnerCopy) &&
+            (ad.scope.startsWith('server/') || ad.scope.startsWith('dm/ng.'))
+          ) {
+            await this.send(id, 'room', { wantPolicy: ad.scope, rev: ad.rev });
+            continue;
+          } else if (
+            known?.policy.owner === this.ledger.id &&
+            !known.policy.members.some(([who]) => who === id)
+          ) {
+            const withdrawal = this.rooms.db
+              .prepare('SELECT doc FROM withdrawals WHERE peer=? AND scope=?')
+              .get(id, ad.scope);
+            if (withdrawal) {
+              const doc = JSON.parse(withdrawal.doc);
+              if (doc.policy.rev >= ad.rev) await this.send(id, 'room', doc);
+            } else if (b.roomSync === 1 && ad.rev < known.policy.rev && this.ledger.trusted(id))
+              await this.send(id, 'room', { wantPolicy: ad.scope, rev: ad.rev });
+          } else if (info?.row?.policy.rev > ad.rev && info.row.policy.owner === this.ledger.id) {
+            await this.send(id, 'room', { policy: info.row.policy, signature: info.row.signature });
+          }
+        }
         if (
           !info ||
           (info.row?.policy.rev || 0) !== ad.rev ||

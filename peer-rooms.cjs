@@ -59,6 +59,16 @@ function clean(p) {
     until: p.until,
     members,
   };
+  if (p.deleted !== undefined) {
+    check(
+      p.deleted === true &&
+        !p.revoked &&
+        members.length === 1 &&
+        members[0][0] === p.owner &&
+        members[0][1] === 63
+    );
+    result.deleted = true;
+  }
   if (p.appearance !== undefined) {
     check(p.type !== 'group' && !p.revoked);
     result.appearance = cleanSpaceAppearance(p.appearance);
@@ -141,11 +151,122 @@ class RoomStore {
     );
     this.proofs = new RoomProofs(this);
     this.participation = new Participation(this);
+    this.participation.restoreChoices();
+    // Keep the latest owner-signed policies alongside the identity as well as in
+    // the room database. Losing one file must not reauthorize a revoked member.
+    ledger.db.exec(
+      'CREATE TABLE IF NOT EXISTS authored_rooms(owner TEXT,scope TEXT,rev INTEGER NOT NULL,doc TEXT NOT NULL,PRIMARY KEY(owner,scope)) WITHOUT ROWID'
+    );
+    ledger.db.exec(
+      'CREATE TABLE IF NOT EXISTS member_room_heads(identity TEXT,scope TEXT,rev INTEGER NOT NULL,signature TEXT NOT NULL,PRIMARY KEY(identity,scope)) WITHOUT ROWID'
+    );
+    ledger.db.exec(
+      'CREATE TABLE IF NOT EXISTS owner_hints(owner TEXT,scope TEXT,rev INTEGER NOT NULL,doc TEXT NOT NULL,PRIMARY KEY(owner,scope)) WITHOUT ROWID'
+    );
+    this.db.exec(
+      'CREATE TABLE IF NOT EXISTS withdrawals(peer TEXT,scope TEXT,doc TEXT NOT NULL,PRIMARY KEY(peer,scope)) WITHOUT ROWID;'
+    );
     this.reload();
+    this.restoreOwnerCheckpoints();
+    for (const [key, row] of this.rows) {
+      if (row.policy.owner !== ledger.id) {
+        check(scope(signedPolicy(row)) === key);
+        this.rememberMemberHead(key, row);
+      }
+    }
+  }
+  rememberMemberHead(key, doc) {
+    this.ledger.db
+      .prepare(
+        'INSERT INTO member_room_heads VALUES(?,?,?,?) ON CONFLICT(identity,scope) DO UPDATE SET rev=excluded.rev,signature=excluded.signature WHERE excluded.rev>member_room_heads.rev'
+      )
+      .run(this.ledger.id, key, doc.policy.rev, doc.signature);
+  }
+  memberHead(key) {
+    return this.ledger.db
+      .prepare('SELECT rev,signature FROM member_room_heads WHERE identity=? AND scope=?')
+      .get(this.ledger.id, key);
+  }
+  checkpoint(key, doc) {
+    this.ledger.db
+      .prepare(
+        'INSERT INTO authored_rooms VALUES(?,?,?,?) ON CONFLICT(owner,scope) DO UPDATE SET rev=excluded.rev,doc=excluded.doc WHERE excluded.rev>authored_rooms.rev'
+      )
+      .run(this.ledger.id, key, doc.policy.rev, JSON.stringify(doc));
+    this.ledger.db
+      .prepare('DELETE FROM owner_hints WHERE owner=? AND scope=? AND rev < ?')
+      .run(this.ledger.id, key, doc.policy.rev);
+  }
+  restoreOwnerCheckpoints() {
+    const self = this.ledger.id;
+    for (const [key, row] of this.rows) {
+      if (row.policy.owner !== self) continue;
+      const doc = { policy: row.policy, signature: row.signature };
+      check(scope(signedPolicy(doc)) === key);
+      this.checkpoint(key, doc);
+    }
+    let restored = false;
+    for (const item of this.ledger.db
+      .prepare('SELECT scope,doc,rev FROM authored_rooms WHERE owner=?')
+      .all(self)) {
+      const current = this.rows.get(item.scope);
+      if (this.recoveryRev(item.scope) >= item.rev) continue;
+      if (current && current.policy.rev >= item.rev) {
+        if (current.policy.rev === item.rev && current.signature !== JSON.parse(item.doc).signature)
+          this.quarantine(item.scope, { policy: current.policy, signature: current.signature });
+        continue;
+      }
+      this.restoreOwnerRow(item);
+      restored = true;
+    }
+    if (restored) this.reload();
+  }
+  restoreOwnerRow(item) {
+    const doc = JSON.parse(item.doc),
+      policy = signedPolicy(doc);
+    check(policy.owner === this.ledger.id && scope(policy) === item.scope && policy.rev === item.rev);
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.prepare('DELETE FROM deliveries WHERE scope=?').run(item.scope);
+      this.db
+        .prepare('DELETE FROM withdrawals WHERE scope=? AND peer IN (SELECT value FROM json_each(?))')
+        .run(item.scope, JSON.stringify(policy.members.map(([member]) => member)));
+      this.save(doc, true);
+      for (const [member] of policy.members)
+        if (member !== policy.owner) this.enqueue(member, item.scope, doc);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  statusRows() {
+    return [...this.rows.values(), ...this.hints.values()];
+  }
+  recoveryRev(key) {
+    return (
+      this.ledger.db.prepare('SELECT rev FROM owner_hints WHERE scope=? AND owner=?').get(key, this.ledger.id)
+        ?.rev || 0
+    );
+  }
+  quarantine(key, doc) {
+    const self = this.ledger.id;
+    if (this.recoveryRev(key) >= doc.policy.rev) return false;
+    check(
+      this.ledger.db.prepare('SELECT count(*) AS n FROM owner_hints WHERE owner=?').get(self).n < 2048 ||
+        this.recoveryRev(key)
+    );
+    this.ledger.db
+      .prepare('INSERT OR REPLACE INTO owner_hints VALUES(?,?,?,?)')
+      .run(self, key, doc.policy.rev, JSON.stringify(doc));
+    this.db.prepare('DELETE FROM deliveries WHERE scope=?').run(key);
+    this.reload();
+    return true;
   }
   reload() {
     this.rows = new Map();
     this.local = new Map();
+    this.hints = new Map();
     for (const row of this.db.prepare('SELECT * FROM rooms').all()) {
       const doc = JSON.parse(row.doc),
         r = {
@@ -154,8 +275,42 @@ class RoomStore {
           local: localScope(doc.policy, this.ledger.id),
           scope: row.scope,
         };
+      if (doc.policy.owner === this.ledger.id && this.recoveryRev(row.scope) >= doc.policy.rev) {
+        this.db.prepare('DELETE FROM deliveries WHERE scope=?').run(row.scope);
+        continue;
+      }
+      if (doc.policy.owner !== this.ledger.id) {
+        const choice = this.participation.get(
+          roomId(doc.policy.owner, doc.policy.source),
+          this.ledger.id
+        )?.state;
+        if (choice === 'left' || choice === 'declined') r.accepted = false;
+        const head = this.memberHead(row.scope);
+        if (
+          head &&
+          (head.rev > doc.policy.rev || (head.rev === doc.policy.rev && head.signature !== doc.signature))
+        ) {
+          this.db.prepare('DELETE FROM deliveries WHERE scope=?').run(row.scope);
+          continue;
+        }
+      }
       this.rows.set(row.scope, r);
       this.local.set(r.local, r);
+    }
+    for (const { scope: key, doc } of this.ledger.db
+      .prepare('SELECT scope,doc FROM owner_hints WHERE owner=?')
+      .all(this.ledger.id)) {
+      if (this.rows.has(key)) continue;
+      const { policy } = JSON.parse(doc);
+      const row = {
+        scope: key,
+        local: localScope(policy, this.ledger.id),
+        accepted: true,
+        recoveryPending: true,
+        policy: { ...policy, members: [[this.ledger.id, 63]] },
+      };
+      this.hints.set(key, row);
+      this.local.set(row.local, row);
     }
   }
   save(doc, accepted) {
@@ -186,7 +341,18 @@ class RoomStore {
   receiveProof(row, page, blocked) {
     return this.proofs.receive(row, page, blocked);
   }
-  publish({ source, channel, type, title, name, members, appearance }) {
+  publish({
+    source,
+    channel,
+    type,
+    title,
+    name,
+    members,
+    appearance,
+    deleted,
+    confirmRecovery,
+    expectedRevision,
+  }) {
     check(uuid.test(source) && Array.isArray(members));
     const owner = this.ledger.id,
       now = Date.now();
@@ -213,20 +379,29 @@ class RoomStore {
       members,
       rev: 1,
       until: PERMANENT,
+      ...(deleted !== undefined ? { deleted } : {}),
       ...(visual ? { appearance: visual } : {}),
     });
     check(p.members.some(([id, rights]) => id === owner && rights === 63));
     const key = scope(p),
-      prior = this.rows.get(key)?.policy;
+      current = this.rows.get(key)?.policy,
+      hint =
+        !current &&
+        this.ledger.db.prepare('SELECT doc FROM owner_hints WHERE scope=? AND owner=?').get(key, owner),
+      prior = current || (hint && JSON.parse(hint.doc).policy);
+    if (expectedRevision !== undefined) check(expectedRevision === (prior?.rev || 0));
+    if (hint) check(confirmRecovery === true && p.members.length === 1 && p.members[0][0] === owner);
+    if (current?.deleted) return;
     if (
-      prior &&
+      current &&
       prior.until > now + 86400000 &&
       JSON.stringify({ ...prior, rev: 1, until: 0, archive: undefined, anchors: undefined }) ===
         JSON.stringify({ ...p, until: 0 })
     )
       return;
     if (!prior) check(this.rows.size < 2048);
-    p.rev = (prior?.rev || 0) + 1;
+    p.rev = hint ? Math.max(Date.now(), prior.rev + 1) : (prior?.rev || 0) + 1;
+    check(Number.isSafeInteger(p.rev));
     if (prior?.archive?.length) p.archive = prior.archive;
     const anchors = this.proofs.checkpoint(key, prior, p);
     if (anchors.length) p.anchors = anchors;
@@ -235,7 +410,13 @@ class RoomStore {
       signature: sign(null, bytes(policy), this.ledger.signingKey()).toString('base64'),
     });
     const doc = seal(p),
-      { archive: oldPermits, anchors: oldAnchors, appearance: oldAppearance, ...masked } = p;
+      {
+        archive: oldPermits,
+        anchors: oldAnchors,
+        appearance: oldAppearance,
+        deleted: deletedMarker,
+        ...masked
+      } = p;
     // Include former members so that withdrawing access also wakes delivery.
     const recipients = new Set([...(prior?.members || []), ...p.members].map(([id]) => id));
     recipients.delete(owner);
@@ -249,8 +430,12 @@ class RoomStore {
       for (const id of recipients) {
         if (!present(p, id)) {
           this.enqueue(id, key, withdrawn.get(id));
+          this.db
+            .prepare('INSERT OR REPLACE INTO withdrawals VALUES(?,?,?)')
+            .run(id, key, JSON.stringify(withdrawn.get(id)));
           continue;
         }
+        this.db.prepare('DELETE FROM withdrawals WHERE peer=? AND scope=?').run(id, key);
         let forwards = [];
         if (positive(prior, id) && positive(p, id)) {
           // Preserve still-pending withdrawals when a newer policy overtakes a queued update.
@@ -270,6 +455,7 @@ class RoomStore {
       this.db.exec('ROLLBACK');
       throw error;
     }
+    this.checkpoint(key, doc);
     this.reload();
     return recipients;
   }
@@ -293,6 +479,8 @@ class RoomStore {
       const p = signedPolicy(doc),
         key = scope(p),
         prior = this.rows.get(key);
+      const head = this.memberHead(key);
+      if (head && !prior) check(p.rev > head.rev || (p.rev === head.rev && head.signature === doc.signature));
       check(
         p.owner === owner &&
           roomId(owner, p.source) === id &&
@@ -333,6 +521,8 @@ class RoomStore {
       this.db.exec('ROLLBACK');
       throw error;
     }
+    for (const [key, doc] of updates) this.rememberMemberHead(key, doc);
+    this.participation.rememberChoice(id);
     this.reload();
   }
   choose(id, join) {
@@ -360,6 +550,7 @@ class RoomStore {
       this.db.exec('ROLLBACK');
       throw error;
     }
+    this.participation.rememberChoice(id);
     this.reload();
   }
   delivery(peer, key) {
@@ -385,11 +576,61 @@ class RoomStore {
       key = scope(p),
       prior = this.rows.get(key),
       direct = p.owner === peer;
-    check(endpoint(peer) && p.owner !== self && p.until > Date.now());
+    check(endpoint(peer) && p.until > Date.now());
+    if (p.owner === self) {
+      check(
+        peer !== self &&
+          this.ledger.trusted(peer) &&
+          !p.revoked &&
+          present(p, peer) &&
+          p.members.some(([id, rights]) => id === self && rights === 63)
+      );
+      // Only a locally retained checkpoint can vouch for current access. An
+      // old backup on a friend's device can prove authorship, not freshness.
+      if (prior) {
+        if (p.rev > prior.policy.rev || (p.rev === prior.policy.rev && doc.signature !== prior.signature))
+          return this.quarantine(key, { policy: p, signature: doc.signature });
+        if (p.rev === prior.policy.rev || present(prior.policy, peer)) return false;
+        // The returned, originally authored grant establishes that this peer
+        // may receive a targeted withdrawal even after an outbox was lost.
+        const { appearance, archive, anchors, deleted, ...masked } = prior.policy;
+        const policy = { ...masked, title: '', name: '', members: [], revoked: peer };
+        const withdrawal = {
+          policy,
+          signature: sign(null, bytes(policy), this.ledger.signingKey()).toString('base64'),
+        };
+        this.db
+          .prepare('INSERT OR REPLACE INTO withdrawals VALUES(?,?,?)')
+          .run(peer, key, JSON.stringify(withdrawal));
+        this.enqueue(peer, key, withdrawal);
+        return true;
+      }
+      const checkpoint = this.ledger.db
+        .prepare('SELECT scope,doc,rev FROM authored_rooms WHERE owner=? AND scope=?')
+        .get(self, key);
+      if (
+        checkpoint &&
+        checkpoint.rev >= p.rev &&
+        this.recoveryRev(key) < checkpoint.rev &&
+        (checkpoint.rev > p.rev || JSON.parse(checkpoint.doc).signature === doc.signature)
+      ) {
+        this.restoreOwnerRow(checkpoint);
+        this.reload();
+        return true;
+      }
+      return this.quarantine(key, { policy: p, signature: doc.signature });
+    }
     if (p.revoked !== undefined) check(p.revoked === self);
+    const head = this.memberHead(key);
+    if (head && p.rev < head.rev) return false;
+    if (head && p.rev === head.rev) check(doc.signature === head.signature);
     if (direct) check(this.ledger.trusted(peer) || (p.revoked === self && prior));
     else {
-      check(prior && prior.policy.owner === p.owner && peer !== self);
+      const matchedHead =
+        !prior &&
+        head?.signature === doc.signature &&
+        this.participation.get(roomId(p.owner, p.source), self)?.state === 'joined';
+      check((matchedHead || prior?.policy.owner === p.owner) && peer !== self);
       if (p.revoked === self) checkCarrier(p, peer, doc.carrier);
       else {
         check(
@@ -397,10 +638,8 @@ class RoomStore {
             this.ledger.contact?.(peer)?.state !== 'blocked'
         );
         check(
-          prior.accepted &&
-            positive(prior.policy, peer) &&
+          (matchedHead || (prior.accepted && positive(prior.policy, peer) && present(prior.policy, self))) &&
             positive(p, peer) &&
-            present(prior.policy, self) &&
             present(p, self)
         );
       }
@@ -426,7 +665,12 @@ class RoomStore {
       (r) =>
         r.policy.source === p.source && r.policy.owner === p.owner && r.accepted && present(r.policy, self)
     );
-    const accepted = p.members.length > 0 && (prior?.accepted || joined);
+    const choice = this.participation.get(roomId(p.owner, p.source), self)?.state;
+    const accepted =
+      p.members.length > 0 &&
+      choice !== 'left' &&
+      choice !== 'declined' &&
+      (prior?.accepted || joined || (!prior && choice === 'joined'));
     const verified = { policy: p, signature: doc.signature };
     const forwards = [];
     if (doc.forward !== undefined) {
@@ -467,6 +711,7 @@ class RoomStore {
       this.db.exec('ROLLBACK');
       throw error;
     }
+    this.rememberMemberHead(key, verified);
     this.reload();
     return true;
   }
@@ -489,7 +734,8 @@ class RoomStore {
       this.db.prepare('DELETE FROM deliveries WHERE scope=? AND peer=?').run(key, peer);
   }
   rights(row, id) {
-    if (!row?.accepted || row.policy.until <= Date.now()) return null;
+    if (!row?.accepted || row.recoveryPending || row.policy.deleted || row.policy.until <= Date.now())
+      return null;
     return row.policy.members.find(([key]) => key === id)?.[1] ?? null;
   }
   close() {
@@ -510,6 +756,38 @@ class Participation {
     );
     this.getStmt = this.db.prepare('SELECT * FROM participation WHERE room=? AND peer=?');
     this.putStmt = this.db.prepare('INSERT OR REPLACE INTO participation VALUES(?,?,?,?,?,?,?)');
+    store.ledger.db.exec(
+      'CREATE TABLE IF NOT EXISTS my_room_choices(identity TEXT,room TEXT,owner TEXT,state TEXT,seq INTEGER,sig TEXT,PRIMARY KEY(identity,room)) WITHOUT ROWID'
+    );
+  }
+  rememberChoice(room) {
+    const identity = this.store.ledger.id,
+      note = this.get(room, identity);
+    if (!note) return;
+    this.store.ledger.db
+      .prepare(
+        'INSERT INTO my_room_choices VALUES(?,?,?,?,?,?) ON CONFLICT(identity,room) DO UPDATE SET owner=excluded.owner,state=excluded.state,seq=excluded.seq,sig=excluded.sig WHERE excluded.seq>my_room_choices.seq'
+      )
+      .run(identity, room, note.owner, note.state, note.seq, note.sig);
+  }
+  restoreChoices() {
+    const identity = this.store.ledger.id,
+      ledger = this.store.ledger.db;
+    const valid = (n) =>
+      verify(
+        null,
+        choiceBytes(n.owner, n.room, identity, n.state, n.seq),
+        publicKey(identity),
+        Buffer.from(n.sig, 'base64')
+      );
+    for (const note of this.db.prepare('SELECT * FROM participation WHERE peer=?').all(identity)) {
+      if (valid(note)) this.rememberChoice(note.room);
+    }
+    for (const note of ledger.prepare('SELECT * FROM my_room_choices WHERE identity=?').all(identity)) {
+      const current = this.get(note.room, identity);
+      if ((!current || note.seq > current.seq) && valid(note))
+        this.putStmt.run(note.room, identity, note.owner, note.state, note.seq, note.sig, 1);
+    }
   }
   get(room, peer) {
     return this.getStmt.get(room, peer);

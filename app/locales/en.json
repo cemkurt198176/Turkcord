@@ -1,4 +1,7 @@
 {
+  "Kanal erişimini yeniden kur": "Restore channel access",
+  "Bu kanalların adları bir üyeden kurtarıldı. Onayladığında kanallar sana özel açılır. Diğer üyelerin erişimini kanal ayarlarından verebilirsin.": "A member’s copy helped recover these channel names. Confirm to reopen the channels for yourself. You can give others access in channel settings.",
+  "Sahibi olduğun bir sunucu listenden kaybolursa Turkcord kayıtlı kanallarını geri getirir. Arkadaşlarınla yeniden bağlandığında eksik arkadaşlık onayları ve kanal izinleri eşitlenir.": "If a server you own disappears from your list, Turkcord restores its saved channels. When friends reconnect, missing friendship confirmations and channel permissions sync again.",
   "Bu sürümde neler yeni?": "What’s new?",
   "Turkcord güncellemeleri otomatik kurar. Görüşmedeysen veya ekranını paylaşıyorsan yeniden başlatmak için bitirmeni bekler.": "Turkcord now installs updates automatically. If you’re in a call or sharing your screen, it waits until you’re done before restarting.",
   "Artık bir güncellemeden sonra Turkcord’u ilk açtığında yeni özellikleri ve düzeltmeleri burada görebilirsin. Birkaç sürümü atladıysan o sürümlerin notları da aynı kartta görünür.": "The first time you open Turkcord after an update, you’ll see what’s new and what’s been fixed. If you skipped a few releases, you’ll find their highlights here too.",

@@ -49,6 +49,180 @@ function room(nodes) {
   };
   return { publish, join, config };
 }
+// Exercise the real network handlers and two independent stores. Only the
+// transport is replaced, so every frame, signature and permission is checked.
+function wire(nodes) {
+  const { PeerNetwork } = require('../peer-network.cjs');
+  const packets = [];
+  for (const n of nodes) {
+    n.net = Object.assign(Object.create(PeerNetwork.prototype), {
+      rooms: n.store,
+      ledger: n.ledger,
+      rate: new Map(),
+      seen: new Map(),
+      position: new Map(),
+      profile: { name: 'Test' },
+      presence: 'online',
+      history: { heads: () => [] },
+      get: () => null,
+      emitUpdate() {},
+      pruneMediaCalls() {},
+      wakePeers() {},
+      mail: { async pump() {} },
+      async send(id, kind, body) {
+        packets.push({ id, kind, body });
+        await nodes.find((p) => p.id === id).net.receive(n.id, { v: 1, kind, body });
+      },
+    });
+  }
+  return packets;
+}
+test('ordinary peer inventories restore acknowledged owner and member policies and preserve consent', async (t) => {
+  const [owner, member, outsider] = peers(t, 3),
+    nodes = [owner, member, outsider];
+  const { publish, join, config } = room(nodes);
+  publish([owner, member]);
+  join(member);
+  const key = [...owner.store.rows.keys()][0];
+  const original = owner.store.rows.get(key);
+  const packets = wire(nodes);
+  owner.store.db.prepare('DELETE FROM rooms WHERE scope=?').run(key);
+  owner.store.reload();
+  await member.net.pump(owner.id);
+  assert.equal(owner.store.rows.get(key).signature, original.signature);
+  assert.equal(owner.store.rows.get(key).local, 'server/' + config.source + '/text');
+  member.store.db.prepare('DELETE FROM rooms WHERE scope=?').run(key);
+  member.store.reload();
+  await owner.net.pump(member.id);
+  assert.equal(member.store.rows.get(key).accepted, true);
+  const space = roomId(owner.id, config.source);
+  // The owner forgot this member's previous ACKed join decision.
+  owner.store.db.prepare('DELETE FROM participation WHERE room=? AND peer=?').run(space, member.id);
+  await owner.net.pump(member.id);
+  assert.equal(owner.store.participation.get(space, member.id).state, 'joined');
+  member.store.leave(space);
+  member.store.db.prepare('DELETE FROM participation WHERE room=? AND peer=?').run(space, member.id);
+  member.store.participation.restoreChoices();
+  assert.equal(member.store.participation.get(space, member.id).state, 'left');
+  member.store.db.prepare('DELETE FROM rooms WHERE scope=?').run(key);
+  member.store.reload();
+  await owner.net.pump(member.id);
+  assert.equal(member.store.rows.get(key).accepted, false);
+  const sent = packets.length;
+  await owner.net.receive(outsider.id, { v: 1, kind: 'room', body: { wantPolicy: key, rev: 1 } });
+  assert.equal(packets.length, sent, 'no permission roster sent to outsider');
+});
+test('complete owner cache loss only exposes verified metadata until explicit owner-only recovery', async (t) => {
+  const [owner, member, outsider] = peers(t, 3),
+    nodes = [owner, member, outsider];
+  const { publish, join, config } = room(nodes);
+  publish([owner, member]);
+  join(member);
+  const key = [...owner.store.rows.keys()][0],
+    original = owner.store.rows.get(key);
+  owner.store.db.exec('DELETE FROM rooms; DELETE FROM deliveries');
+  owner.ledger.db.exec('DELETE FROM authored_rooms');
+  owner.store.reload();
+  wire(nodes);
+  assert.throws(() =>
+    owner.store.receive(member.id, {
+      policy: { ...original.policy, title: 'forged' },
+      signature: original.signature,
+    })
+  );
+  assert.throws(() => owner.store.receive(outsider.id, original));
+  await member.net.pump(owner.id);
+  assert.equal(owner.store.rows.size, 0, 'unconfirmed copy grants no history or media rights');
+  const [hint] = owner.store.statusRows();
+  assert.equal(hint.recoveryPending, true);
+  assert.equal(hint.policy.name, config.name);
+  assert.deepEqual(hint.policy.members, [[owner.id, 63]]);
+  assert.throws(() => publish([owner, member]));
+  assert.throws(() =>
+    owner.store.publish({ ...config, confirmRecovery: true, members: original.policy.members })
+  );
+  owner.store.publish({ ...config, confirmRecovery: true, members: [[owner.id, 63]] });
+  assert.equal(owner.store.rights(owner.store.rows.get(key), member.id), null);
+  assert.ok(owner.store.rows.get(key).policy.rev > original.policy.rev);
+  await owner.net.pump(member.id);
+  assert.equal(member.store.rows.get(key).accepted, false);
+  assert.equal(member.store.receive(owner.id, original), false);
+});
+test('channel deletion persists across stale backups and redelivers acknowledged revocations', async (t) => {
+  const [owner, member] = peers(t, 2),
+    nodes = [owner, member];
+  const { publish, join, config } = room(nodes);
+  publish(nodes);
+  join(member);
+  const key = [...owner.store.rows.keys()][0],
+    original = owner.store.rows.get(key);
+  const dump = JSON.stringify({ policy: original.policy, signature: original.signature });
+  owner.store.publish({ ...config, deleted: true, members: [[owner.id, 63]] });
+  const tomb = owner.store.queue(member.id)[0];
+  assert.equal(tomb.policy.revoked, member.id);
+  assert.equal(tomb.policy.deleted, undefined, 'compatible with older recipients');
+  owner.store.ack(member.id, key, tomb.policy.rev);
+  wire(nodes);
+  await member.net.pump(owner.id);
+  assert.equal(member.store.rights(member.store.rows.get(key), member.id), null);
+  owner.store.db.prepare('UPDATE rooms SET doc=? WHERE scope=?').run(dump, key);
+  owner.store.reload();
+  owner.store.restoreOwnerCheckpoints();
+  assert.equal(owner.store.rows.get(key).policy.deleted, true);
+  assert.equal(publish(nodes), undefined, 'stale renderer cannot recreate deleted channel');
+  member.store.db.prepare('UPDATE rooms SET doc=?,accepted=1 WHERE scope=?').run(dump, key);
+  member.store.reload();
+  assert.equal(
+    member.store.rows.has(key),
+    false,
+    'an old room database cannot roll back a recorded withdrawal'
+  );
+  assert.equal(member.store.receive(owner.id, original), false);
+});
+test('a later signed copy from a newly admitted member quarantines obsolete owner permissions', async (t) => {
+  const [owner, oldMember, newMember] = peers(t, 3),
+    nodes = [owner, oldMember, newMember];
+  const { publish, join, config } = room(nodes);
+  publish([owner, oldMember]);
+  join(oldMember);
+  const key = [...owner.store.rows.keys()][0];
+  const first = owner.store.rows.get(key);
+  const backup = JSON.stringify({ policy: first.policy, signature: first.signature });
+  publish([owner, newMember]);
+  join(newMember);
+  const rev2 = newMember.store.rows.get(key).policy.rev;
+  assert.throws(() =>
+    owner.store.publish({
+      ...config,
+      expectedRevision: 1,
+      members: [
+        [owner.id, 63],
+        [oldMember.id, 63],
+      ],
+    })
+  );
+  owner.store.db.prepare('UPDATE rooms SET doc=? WHERE scope=?').run(backup, key);
+  owner.ledger.db.prepare('UPDATE authored_rooms SET doc=?,rev=1 WHERE scope=?').run(backup, key);
+  owner.store.reload();
+  wire(nodes);
+  await newMember.net.pump(owner.id);
+  assert.equal(owner.store.rows.get(key), undefined);
+  assert.ok(owner.store.statusRows()[0].recoveryPending);
+  assert.equal(owner.store.rights(owner.store.local.get(first.local), oldMember.id), null);
+  assert.deepEqual(owner.store.queue(oldMember.id), []);
+  owner.store.restoreOwnerCheckpoints();
+  assert.equal(owner.store.rows.get(key), undefined, 'older local backup still quarantined after restart');
+  assert.throws(() =>
+    owner.store.publish({ ...config, expectedRevision: 1, confirmRecovery: true, members: [[owner.id, 63]] })
+  );
+  owner.store.publish({
+    ...config,
+    expectedRevision: rev2,
+    confirmRecovery: true,
+    members: [[owner.id, 63]],
+  });
+  assert.deepEqual(owner.store.rows.get(key).policy.members, [[owner.id, 63]]);
+});
 test('retained member forwards original owner policy and roster-free targeted withdrawal during owner outage', (t) => {
   const [a, b, c, d] = peers(t, 4),
     { publish, join } = room([a, b, c, d]);

@@ -30,6 +30,61 @@ function close(...ls) {
   for (const p of ls) p.close();
 }
 
+test('both signatures repair a lost contact row, while newer decisions and different peers take precedence', (t) => {
+  const [a, b] = pair(), other = peer('Other');
+  t.after(() => close(a, b, other));
+  connect(a, b);
+  const generation = a.generation(b.id), proof = b.friendshipProof(a.id, generation);
+  a.db.prepare('DELETE FROM contacts WHERE id=?').run(b.id);
+  assert.equal(a.reconcileFriend(other.id, proof), false);
+  assert.throws(() => a.reconcileFriend(b.id, [proof[0], { ...proof[1], value: 'different' }]));
+  assert.equal(a.trusted(b.id), false);
+  assert.equal(a.reconcileFriend(b.id, proof), true);
+  assert.equal(a.reconcileFriend(b.id, proof), false);
+  a.block(b.id);
+  assert.equal(a.reconcileFriend(b.id, proof), false);
+  a.unblock(b.id);
+  assert.equal(a.reconcileFriend(b.id, proof), false);
+  a.db.prepare('DELETE FROM contacts WHERE id=?').run(b.id);
+  assert.equal(a.reconcileFriend(b.id, proof), false, 'a retained withdrawal survives a missing projection');
+  a.db.prepare('DELETE FROM controls WHERE peer=?').run(b.id);
+  assert.equal(a.reconcileFriend(b.id, proof), false, 'a completely unknown contact needs fresh consent');
+});
+
+test('a fresh invitation after a restore uses the existing friend consent without a second prompt', (t) => {
+  const [a, b] = pair();
+  t.after(() => close(a, b));
+  connect(a, b);
+  const previous = a.generation(b.id);
+  a.db.prepare('DELETE FROM contacts WHERE id=?').run(b.id);
+  a.db.prepare('DELETE FROM controls WHERE peer=?').run(b.id);
+  a.request(b.friendCode());
+  tick(a, b);
+  assert.equal(b.contact(a.id).state, 'friend');
+  tick(b, a);
+  assert.notEqual(a.generation(b.id), previous);
+  assert.equal(a.generation(b.id), b.generation(a.id));
+  assert.deepEqual(b.targets(), []);
+});
+
+test('a saved removal can repair a peer advertising a stale friendship even after acknowledgment', (t) => {
+  for (const action of ['remove', 'block']) {
+    const [a, b] = pair();
+    t.after(() => close(a, b));
+    connect(a, b);
+    const before = b.contact(a.id);
+    a[action](b.id);
+    tick(a, b);
+    assert.deepEqual(a.targets(), []);
+    b.saveContact(before.id, before.name, before.state, before.generation, before.remote_seq);
+    const revoke = a.friendWithdrawal(b.id, b.generation(a.id));
+    b.receive(a.id, revoke);
+    assert.equal(b.contact(a.id).state, 'removed');
+    assert.equal(a.contact(b.id).state, action === 'block' ? 'blocked' : 'removed');
+    assert.equal(b.receive(a.id, revoke).changed, false);
+  }
+});
+
 test('mutual consent, transport identity binding, signed logs, recipient-bound acknowledgments', () => {
   const [a, b] = pair(),
     third = peer('Can');

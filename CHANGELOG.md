@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.13 — 2026-12-28
+
+- Spaces you own reappear in your sidebar when the local listing is lost. Turkcord uses the original channels and message history. It preserves your owner controls.
+- Reconnecting friends can repair a missing friendship confirmation and catch up on signed channel permissions. A removed or blocked friend stays removed or blocked.
+- When a member holds the only surviving copy of a channel and the owner has lost all local permission records, the owner can recover its name and reopen it privately from Server Settings.
+
 ## v1.12 — 2026-12-28
 
 - **WolfJam** — Open the music note in a space voice channel to build a YouTube playlist with friends. Queue tracks, pause, seek or skip together. Each person can turn listening off on their own PC.

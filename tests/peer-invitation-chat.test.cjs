@@ -48,6 +48,47 @@ function connect(a, b) {
   deliver(b, a);
 }
 
+test('a reconnect repairs an acknowledged friendship on either side before direct history access', async (t) => {
+  for (const restoreRequester of [true, false]) {
+    const a = node(t, 'Ada'), b = node(t, 'Kemal');
+    a.ledger.request(b.ledger.friendCode());
+    deliver(a, b);
+    const [restored, intact] = restoreRequester ? [a, b] : [b, a];
+    const before = restored.ledger.contact(intact.ledger.id);
+    b.ledger.accept(a.ledger.id);
+    deliver(b, a);
+    // Restore precisely the pending peer's pre-accept snapshot. Both delivery queues are empty.
+    restored.ledger.saveContact(before.id, before.name, before.state, before.generation, before.remote_seq);
+    restored.ledger.db.prepare("DELETE FROM controls WHERE peer=? AND json_extract(frame,'$.kind')='accept'").run(before.id);
+    assert.deepEqual(restored.common(before.id), []);
+    assert.deepEqual(intact.ledger.targets(), []);
+    const scope = directScope(a.ledger.id, b.ledger.id);
+    intact.history.write(scope, 'create', null, { text: 'Message while disconnected' }, randomUUID());
+    const packets = [];
+    for (const [source, target] of [[intact, restored], [restored, intact]]) {
+      source.settings = source.ledger.db;
+      source.settings.exec('CREATE TABLE receipts(peer,scope,origin,seq,PRIMARY KEY(peer,scope,origin))');
+      Object.assign(source, {
+        profile: { name: source.ledger.name }, presence: 'online', position: new Map(), rate: new Map(),
+        seen: new Map(), get: () => null, canShowProfile: () => false, mail: { async pump() {} },
+        async send(id, kind, body) {
+          assert.equal(id, target.ledger.id);
+          packets.push(kind);
+          await target.receive(source.ledger.id, { v: 1, kind, body });
+        },
+      });
+    }
+    await intact.pump(restored.ledger.id);
+    assert.deepEqual(packets, ['hello', 'friend-sync', 'friend-sync', 'want', 'history', 'receipt']);
+    assert.equal(restored.ledger.generation(before.id), before.generation);
+    assert.equal(restored.common(before.id)[0].scope, scope);
+    assert.deepEqual(restored.history.project(scope).map(row => row.text), ['Message while disconnected']);
+    packets.length = 0;
+    await intact.pump(restored.ledger.id);
+    assert.deepEqual(packets, ['hello', 'receipt']);
+  }
+});
+
 test('room edits, friend requests and messages wake only affected peers', async (t) => {
   const a = node(t, 'Owner'),
     b = node(t, 'Guest'),

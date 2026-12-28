@@ -1,9 +1,8 @@
 import { t } from './i18n.js';
-import { getProfile, listServers } from './state.js';
+import { getProfile, listServers, read } from './state.js';
+import { reconcileOwnedSpaces, localChannelGrants, publishableMembers } from './owned-spaces.mjs';
 import { getPreferences } from './settings-store.js';
-import { serverCan } from './server-policy.js';
 import { inviteRoster } from './invite-roster.mjs';
-import { AUDIENCE, SPEAKER, DEAFENED } from './peer-rights.mjs';
 import { newestAppearance, replicatedAppearance } from './space-icon.mjs';
 let snapshot = null,
   service = null,
@@ -62,19 +61,18 @@ function project(value) {
     value.people.map(({ route, ...person }) => person),
   ]);
   if (data === lastProjection) return;
-  lastProjection = data;
   // The shell remounts on servers-change. A delivery receipt or a member's RSVP
   // must not tear down the owner's composer, picker or invitation dialog.
   const acceptedSpaces = value.rooms.filter(
     (r) =>
-      r.owner !== value.id && r.accepted && r.type !== 'group' && r.members.some(([id]) => id === value.id)
+      r.owner !== value.id && !r.deleted && r.accepted && r.type !== 'group' && r.members.some(([id]) => id === value.id)
   );
   const appearances = new Map();
   for (const r of acceptedSpaces) {
     const latest = newestAppearance(appearances.get(r.id), r.appearance);
     if (latest) appearances.set(r.id, latest);
   }
-  const roomsKey = JSON.stringify([
+  const guestRoomsKey = [
     acceptedSpaces.map((r) => [
       r.id,
       r.title,
@@ -84,10 +82,24 @@ function project(value) {
       r.members.find(([id]) => id === value.id)?.[1],
     ]),
     [...appearances],
-  ]);
+  ];
   const known = new Map([...value.people, ...value.contacts].map((c) => [c.id, c]));
+  const contacts = new Set(value.contacts.map(c => c.id));
   const existed = service.stored();
+  const catalog = read('servers', []);
+  let repairedIndex = false, ownerRoomsKey;
   service.change((s) => {
+    repairedIndex = reconcileOwnedSpaces(s, value, known, catalog);
+    ownerRoomsKey = Object.entries(s.serverInfo).filter(([, r]) => r.ownerRecord)
+      .map(([id, r]) => [id, r.title, r.channels.map(c => [c.id, c.name, c.type, Boolean(c.recoveryPending)])]);
+    for (const [actor, person] of Object.entries(s.people)) {
+      if (person.endpoint && !contacts.has(person.endpoint) &&
+          ['friend','incoming','outgoing'].includes(s.relations[actor])) {
+        s.relations[actor] = 'none';
+        for (const dm of s.conversations)
+          if (!dm.group && dm.people.includes(actor) && dm.friendRequest) dm.friendRequest.state = 'none';
+      }
+    }
     for (const c of known.values()) {
       if (c.id === value.id) continue;
       s.people[c.actor] = {
@@ -121,7 +133,7 @@ function project(value) {
     }
     const joined = new Map();
     for (const r of value.rooms) {
-      if (!r.accepted || !r.members.some(([id]) => id === value.id)) continue;
+      if (r.deleted || !r.accepted || !r.members.some(([id]) => id === value.id)) continue;
       if (r.type === 'group') {
         const id = r.local.slice(3),
           people = r.members.map(([e]) => (e === value.id ? null : known.get(e)?.actor)).filter(Boolean);
@@ -178,6 +190,9 @@ function project(value) {
       )
         dm.archived = true;
   });
+  if (repairedIndex) service.storage.setItem('turkcord.v1.servers', JSON.stringify(catalog));
+  lastProjection = data;
+  const roomsKey = JSON.stringify([guestRoomsKey, ownerRoomsKey]);
   window.dispatchEvent(new Event('social-change'));
   if (lastRooms !== roomsKey) {
     lastRooms = roomsKey;
@@ -283,27 +298,15 @@ async function publishCurrentSpace(source, additional) {
     // Stage only in the detached snapshot until the peer accepts a grant.
     current.members = [...new Set([...current.members, ...additional])];
   }
-  const contacts = snapshot.contacts.filter((c) => c.state === 'friend' && current.members.includes(c.actor));
   const grants = snapshot.rooms.filter((r) => r.source === source && r.owner === snapshot.id);
+  const known = new Map([...snapshot.people, ...snapshot.contacts].map(c => [c.id, c]));
+  const invited = new Set(pending.keys());
   for (const ch of current.channels) {
-    const members = [[snapshot.id, 63]];
-    for (const c of contacts) {
-      if (!serverCan(current, c.actor, 'view', ch.id)) continue;
-      let rights = 0;
-      for (const [bit, key] of [
-        [1, 'send'],
-        [2, 'react'],
-        [4, 'manageMessages'],
-        [8, 'manageChannels'],
-        [16, 'connect'],
-        [32, 'stream'],
-      ])
-        if (serverCan(current, c.actor, key, ch.id)) rights |= bit;
-      if (rights & SPEAKER && !serverCan(current, c.actor, 'speak', ch.id))
-        rights = (rights & ~SPEAKER) | AUDIENCE;
-      if (current.voiceModeration?.[c.actor]?.deafened && rights & (SPEAKER | AUDIENCE)) rights |= DEAFENED;
-      members.push([c.id, rights]);
-    }
+    const prior = grants.find(r => r.channel === ch.id);
+    if (ch.recoveryPending || prior?.recoveryPending || prior?.deleted) continue;
+    if (!prior && current.ownerRevisions?.[ch.id]) continue;
+    const desired = localChannelGrants(current, ch, known, snapshot.id);
+    const members = publishableMembers(snapshot.id, desired, current.ownerGrantBaselines?.[ch.id], prior, invited, known);
     await runPeer('publishRoom', {
       source,
       channel: ch.id,
@@ -312,6 +315,7 @@ async function publishCurrentSpace(source, additional) {
       title: name,
       members,
       appearance,
+      expectedRevision: prior?.rev || 0,
     });
     if (pending.size) {
       const added = members.filter(([id]) => pending.has(id)).map(([id]) => pending.get(id));
@@ -326,7 +330,8 @@ async function publishCurrentSpace(source, additional) {
     }
   }
   for (const old of grants)
-    if (!current.channels.some((ch) => ch.id === old.channel))
+    if (!old.deleted && !old.recoveryPending && current.deletedChannels?.includes(old.channel) &&
+        !current.channels.some((ch) => ch.id === old.channel))
       await runPeer('publishRoom', {
         source,
         channel: old.channel,
@@ -334,8 +339,18 @@ async function publishCurrentSpace(source, additional) {
         name: old.name,
         title: name,
         members: [[snapshot.id, 63]],
+        deleted: true,
+        expectedRevision: old.rev,
         appearance,
       });
+  await refresh();
+}
+export async function confirmOwnedRecovery(source) {
+  const rows = snapshot.rooms.filter(r => r.source === source && r.owner === snapshot.id && r.recoveryPending);
+  for (const r of rows) {
+    await runPeer('publishRoom', { source, channel: r.channel, type: r.type, title: r.title, name: r.name,
+      members: [[snapshot.id, 63]], confirmRecovery: true, expectedRevision: r.rev });
+  }
   await refresh();
 }
 export async function installEmbeddedPeers(social) {

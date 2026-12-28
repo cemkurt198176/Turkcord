@@ -1,4 +1,7 @@
 {
+  "Kanal erişimini yeniden kur": "チャンネルへのアクセスを復元",
+  "Bu kanalların adları bir üyeden kurtarıldı. Onayladığında kanallar sana özel açılır. Diğer üyelerin erişimini kanal ayarlarından verebilirsin.": "メンバーが保存していた情報からチャンネル名を復元しました。確定すると、自分だけが使える状態でチャンネルが再開します。他のメンバーにはチャンネル設定からアクセスを許可できます。",
+  "Sahibi olduğun bir sunucu listenden kaybolursa Turkcord kayıtlı kanallarını geri getirir. Arkadaşlarınla yeniden bağlandığında eksik arkadaşlık onayları ve kanal izinleri eşitlenir.": "自分が所有するサーバーが一覧から消えた場合、保存されているチャンネルを復元します。フレンドと再接続すると、未反映だったフレンド申請の承認やチャンネルの権限も同期されます。",
   "Bu sürümde neler yeni?": "新しくなった点",
   "Turkcord güncellemeleri otomatik kurar. Görüşmedeysen veya ekranını paylaşıyorsan yeniden başlatmak için bitirmeni bekler.": "Turkcord がアップデートを自動でインストールするようになりました。通話中や画面共有中は、終了するまで再起動を待ちます。",
   "Artık bir güncellemeden sonra Turkcord’u ilk açtığında yeni özellikleri ve düzeltmeleri burada görebilirsin. Birkaç sürümü atladıysan o sürümlerin notları da aynı kartta görünür.": "アップデート後に初めて Turkcord を開くと、新機能や修正点をここで確認できます。いくつかのバージョンをまとめて更新した場合は、その間の主な変更点も表示されます。",

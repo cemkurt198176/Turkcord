@@ -2,6 +2,9 @@ import { msg } from './locale-format.mjs';
 
 // Keep published entries so people who skip a release can read its highlights.
 export const releaseHighlights = {
+  '1.0.13': [
+    msg('Sahibi olduğun bir sunucu listenden kaybolursa Turkcord kayıtlı kanallarını geri getirir. Arkadaşlarınla yeniden bağlandığında eksik arkadaşlık onayları ve kanal izinleri eşitlenir.'),
+  ],
   '1.0.12': [
     msg('Ses kanalındaki nota düğmesiyle WolfJam’i açıp arkadaşlarınla bir çalma listesi hazırlayabilirsin.'),
     msg('Profil ayarlarında Avatar bölümünden 54 karakterden birini seçebilirsin. Karakterin görüşmede sen konuştukça hareket eder.'),

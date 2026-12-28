@@ -33,6 +33,7 @@ const operations = Object.freeze([
 ]);
 const frames = Object.freeze([
   'ledger',
+  'friend-sync',
   'hello',
   'history',
   'signal',

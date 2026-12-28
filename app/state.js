@@ -40,7 +40,9 @@ export function listServers() {
     rooms = social.serverInfo;
   const grants = Object.entries(rooms).filter(([, room]) => room.joinedByGrant);
   return [
-    ...local.filter((s) => !Object.hasOwn(social.membershipVersions || {}, s.id)),
+    ...local.filter((s) => rooms[s.id]?.ownerRecord || !Object.hasOwn(social.membershipVersions || {}, s.id)),
+    ...Object.values(rooms).filter(room => room.ownerRecord && !local.some(s => s.id === room.ownerRecord.id))
+      .map(room => room.ownerRecord),
     ...grants.map(([id, room]) => ({
       id,
       name: room.title,

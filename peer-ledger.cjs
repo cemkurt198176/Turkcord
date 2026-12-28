@@ -308,6 +308,70 @@ class PeerLedger {
   generation(id) {
     return this.trusted(id) ? this.contact(id).generation : null;
   }
+  canReconcileFriend(peer, generation) {
+    if (
+      !validKey(peer) || typeof generation !== 'string' || !UUID.test(generation) ||
+      this.isRetired() || this.isRetired(peer)
+    ) return false;
+    const row = this.contact(peer);
+    if (!row) {
+      // An authenticated peer can help repair an existing contact history. A
+      // fresh identity restore with no local history still needs a new request.
+      return Boolean(this.db.prepare('SELECT 1 FROM controls WHERE peer=? LIMIT 1').get(peer));
+    }
+    if (row.state === 'friend') return row.generation !== generation;
+    return ['incoming', 'outgoing'].includes(row.state) && row.generation === generation;
+  }
+  friendshipProof(peer, generation) {
+    if (!generation || this.generation(peer) !== generation) return null;
+    const select = this.db.prepare(
+      "SELECT frame FROM controls WHERE peer=? AND json_extract(frame,'$.generation')=? AND json_extract(frame,'$.kind')=? ORDER BY seq DESC LIMIT 1"
+    );
+    const request = select.get(peer, generation, 'request');
+    const accept = select.get(peer, generation, 'accept');
+    return request && accept ? [JSON.parse(request.frame), JSON.parse(accept.frame)] : null;
+  }
+  friendWithdrawal(peer, generation) {
+    const row = this.contact(peer);
+    if (!row || row.generation !== generation || !['blocked', 'removed'].includes(row.state)) return null;
+    const record = this.db.prepare(
+      "SELECT frame FROM controls WHERE peer=? AND author=? AND json_extract(frame,'$.kind')='revoke' AND json_extract(frame,'$.generation')=? ORDER BY seq DESC LIMIT 1"
+    ).get(peer, this.id, generation);
+    return record ? JSON.parse(record.frame) : null;
+  }
+  reconcileFriend(peer, proof) {
+    if (!Array.isArray(proof) || proof.length !== 2) return false;
+    const [request, accept] = proof;
+    const generation = request?.generation;
+    if (
+      request?.kind !== 'request' || accept?.kind !== 'accept' || accept.generation !== generation ||
+      !this.canReconcileFriend(peer, generation)
+    ) return false;
+    const outgoing = request.from === this.id;
+    validateFrame(request, outgoing ? this.id : peer, outgoing ? peer : this.id);
+    validateFrame(accept, outgoing ? peer : this.id, outgoing ? this.id : peer);
+    const local = outgoing ? request : accept;
+    const remote = outgoing ? accept : request;
+    return this.transaction(() => {
+      const row = this.contact(peer);
+      if (row && row.remote_seq > remote.seq) return false;
+      const withdrawal = this.db.prepare('SELECT generation,seq FROM withdrawals WHERE peer=?').get(peer);
+      if (withdrawal && (withdrawal.generation === generation || withdrawal.seq >= remote.seq)) return false;
+      const latest = this.db.prepare(
+        'SELECT seq,frame FROM controls WHERE peer=? AND author=? ORDER BY seq DESC LIMIT 1'
+      );
+      for (const f of proof) {
+        const head = latest.get(peer, f.from);
+        if (head && (head.seq > f.seq || (head.seq === f.seq && JSON.parse(head.frame).sig !== f.sig))) return false;
+      }
+      if (!row) this.checkRoom(false);
+      for (const f of proof) this.logControl(peer, f);
+      this.db.prepare('DELETE FROM queue WHERE peer=? AND id IN (?,?)').run(peer, request.id, accept.id);
+      this.db.prepare('UPDATE identity SET seq=max(seq,?) WHERE singleton=1').run(local.seq);
+      this.saveContact(peer, remote.value, 'friend', generation, remote.seq);
+      return true;
+    });
+  }
   targets() {
     return this.db
       .prepare('SELECT DISTINCT peer FROM queue ORDER BY peer')
@@ -367,7 +431,13 @@ class PeerLedger {
     this.logControl(f.to, f);
   }
   logControl(peer, f) {
-    this.db.prepare('INSERT INTO controls VALUES(?,?,?,?)').run(peer, f.from, f.seq, JSON.stringify(f));
+    const inserted = this.db.prepare('INSERT OR IGNORE INTO controls VALUES(?,?,?,?)')
+      .run(peer, f.from, f.seq, JSON.stringify(f)).changes;
+    if (!inserted) {
+      const saved = this.db.prepare('SELECT frame FROM controls WHERE peer=? AND author=? AND seq=?')
+        .get(peer, f.from, f.seq);
+      check(saved && JSON.parse(saved.frame).sig === f.sig, msg('Geçersiz eş kaydı.'));
+    }
   }
   dropQueue(peer) {
     this.db.prepare('DELETE FROM queue WHERE peer=?').run(peer);
@@ -538,7 +608,7 @@ class PeerLedger {
     }
     if (f.kind === 'request') {
       if (!row) this.checkRoom(true);
-      else if (row.state !== 'incoming') {
+      else if (!['incoming', 'friend', 'outgoing'].includes(row.state)) {
         check(
           this.db.prepare("SELECT COUNT(*) AS n FROM contacts WHERE state='incoming'").get().n < MAX_INVITES,
           msg('İstek kutusu dolu.')
@@ -556,6 +626,12 @@ class PeerLedger {
           state = 'friend';
           this.queueFrame(this.make('accept', peer, generation, this.name));
         }
+      } else if (row?.state === 'friend') {
+        // The authenticated friend explicitly invited us again after a restore.
+        // Their new signed request renews our already active mutual contact.
+        this.dropQueue(peer);
+        state = 'friend';
+        this.queueFrame(this.make('accept', peer, generation, this.name));
       } else {
         this.dropQueue(peer);
       }

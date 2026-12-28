@@ -186,6 +186,7 @@ export function openChannelSettings(
               for (const q of r.channels) if (removed.has(q.parent)) removed.add(q.id);
             }
             r.channels = r.channels.filter((v) => !removed.has(v.id));
+            r.deletedChannels = [...new Set([...(r.deletedChannels || []), ...removed])];
             r.invites = (r.invites || []).filter((v) => !removed.has(v.channelId));
             for (const id of removed) {
               if (r.mutedChannels) delete r.mutedChannels[id];
