@@ -1,3 +1,4 @@
+@import url('./character-picker.css');
 /* Shared settings shell for account, server and channel preferences. */
 .st-overlay,
 .sh-social-dialog.st-overlay {

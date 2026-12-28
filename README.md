@@ -57,6 +57,8 @@ Add new buttons, menus, tooltips, accessibility labels and error messages to eve
 
 ## Build on Windows
 
+WolfJam uses two Windows helpers supplied by Kemal for identifying its browser tab and controlling the corresponding media session. For a fresh source checkout, extract a portable build containing WolfJam, then run `./scripts/Import-WolfJamHelpers.ps1 -PortableFolder 'C:\path\to\Turkcord-Portable'` before the steps below. The script verifies both binaries against their pinned SHA-256 hashes. The portable ZIP already contains them.
+
 Use Node.js 26, PowerShell 7, Visual Studio 2022 with the C++ x64 workload, Windows SDK 10.0.20348 or newer, MSVC redistributable files and the .NET Framework 4 compiler. The first setup downloads dependencies from npm and GitHub. Run these commands from the repository root.
 
 ```powershell

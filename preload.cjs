@@ -43,6 +43,15 @@ contextBridge.exposeInMainWorld(
       read: token => ipcRenderer.invoke('share-audio-read', token),
       stop: token => ipcRenderer.invoke('share-audio-stop', token),
     }),
+    wolfJam: Object.freeze({
+      open: (video,startAt) => ipcRenderer.invoke('wolfjam-open', video,startAt),
+      retryChrome: (video,startAt) => ipcRenderer.invoke('wolfjam-open', video,startAt,true),
+      disable: () => ipcRenderer.invoke('wolfjam-disable'),
+      dismiss: () => ipcRenderer.invoke('wolfjam-dismiss'),
+      sample: (video, hold, seek) => ipcRenderer.invoke('wolfjam-sample', video, hold, seek),
+      stop: () => ipcRenderer.invoke('wolfjam-stop'),
+      title: video => ipcRenderer.invoke('wolfjam-title', video),
+    }),
     setCallRendering: (active) => ipcRenderer.invoke('call-rendering', active),
     setFloatingShortcut: (key) => ipcRenderer.invoke('floating-shortcut', key),
     onFloatingShortcut: (callback) => {

@@ -48,6 +48,7 @@ import {
   downloadAttachmentBlob,
 } from './attachment-preview.js';
 import { cachedAttachment } from './attachment-channel.js';
+import { jamCommand, jamRow, refreshJamRows } from './wolfjam.js';
 import { voiceParticipants } from './peer-runtime.js';
 import {
   messageAddress,
@@ -388,7 +389,7 @@ export function mountSocial({
                     key = 'server/' + serverId + '/' + c.id,
                     connected = localCallScope() === key;
                   const participants = voiceTypes.has(c.type) ? channelVoiceMembers(s, key) : [];
-                  return `<div class="sh-channel-wrap ${selected ? 'is-active' : ''}"><button class="sh-channel ${muted(server.mutedChannels?.[c.id]) ? 'is-muted' : ''} ${selected ? 'selected' : ''} ${c.parent ? 'is-thread' : ''}" ${click('channel', keyAttr(c.id))}>${icon(channelIcons[c.type])}<span>${x(c.name)}</span>${connected ? '<small class="sh-connected">●</small>' : ''}</button><div class="sh-channel-tools">${canManageSpace(server) ? ib('invite', t('Davet Et'), 'userplus', keyAttr(c.id)) + ib('channel-settings', t('Kanalı Düzenle'), 'settings', keyAttr(c.id)) : ''}</div></div>${participants.map((peer) => voiceMemberRow(s, key, peer)).join('')}`;
+                  return `<div class="sh-channel-wrap ${selected ? 'is-active' : ''}"><button class="sh-channel ${muted(server.mutedChannels?.[c.id]) ? 'is-muted' : ''} ${selected ? 'selected' : ''} ${c.parent ? 'is-thread' : ''}" ${click('channel', keyAttr(c.id))}>${icon(channelIcons[c.type])}<span>${x(c.name)}</span>${connected ? '<small class="sh-connected">●</small>' : ''}</button><div class="sh-channel-tools">${canManageSpace(server) ? ib('invite', t('Davet Et'), 'userplus', keyAttr(c.id)) + ib('channel-settings', t('Kanalı Düzenle'), 'settings', keyAttr(c.id)) : ''}</div></div>${participants.map((peer) => voiceMemberRow(s, key, peer)).join('')}${connected ? jamRow : ''}`;
                 })
                 .join(''))
         );
@@ -975,6 +976,7 @@ export function mountSocial({
     if (nextSidebar !== sidebarMarkup) {
       sidebarMarkup = nextSidebar;
       sidebar.innerHTML = sidebarMarkup;
+      refreshJamRows();
       sidebar.querySelector('.sh-side-scroll').scrollTop = sidePos;
     }
     if (route.call && content.querySelector('.call-stage,.call-room,.call-view,[data-call]')) return;
@@ -2253,6 +2255,12 @@ export function mountSocial({
       k = scope(s),
       d = new FormData(f);
     try {
+      if (f.dataset.form === 'message' && jamCommand(String(d.get('body') || ''), k)) {
+        const field = f.querySelector('textarea[name=body]');
+        field.value = '';
+        field.dispatchEvent(new Event('input', { bubbles:true }));
+        return;
+      }
       if (f.dataset.form === 'forward') {
         if (f.dataset.sending) return;
         const msg = service.message(k, f.dataset.key),
@@ -2644,6 +2652,7 @@ export function mountSocial({
       const scroll = sidebar.querySelector('.sh-side-scroll')?.scrollTop || 0;
       sidebarMarkup = next;
       sidebar.innerHTML = next;
+      refreshJamRows();
       sidebar.querySelector('.sh-side-scroll').scrollTop = scroll;
     }
     const panel = content.querySelector('.sh-members');
@@ -2695,7 +2704,7 @@ export function mountSocial({
     }
     if (e.target.name === 'body') {
       service.change((s) => {
-        s.drafts[scope(s)] = v;
+        s.drafts[scope(s)] = /^\s*\/play(?:\s|$)/i.test(v) ? '' : v;
       });
       e.target.style.height = 'auto';
       e.target.style.height = Math.min(e.target.scrollHeight, 150) + 'px';

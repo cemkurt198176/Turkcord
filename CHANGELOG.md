@@ -4,6 +4,8 @@
 
 - Open Turkcord to sign in or register. A valid remembered profile opens directly on the same Windows account.
 - Fixed a copied-data issue that could show a migration form even though the password-protected profile and chat history were still present. Turkcord can recognize the original signed profile and reopen it with the existing local password or a valid remembered session.
+- The integrated v1.11 build includes Kemal’s WolfJam. Use the music note in a space voice channel to queue YouTube videos, start a playlist, pause, seek or turn listening off on your PC.
+- In the integrated build, choose from 54 animated characters in Profile settings → Avatar. Customize an outfit and background and preview the character before saving. In calls it responds to your voice. Earlier builds show the still portrait.
 
 ## v1.10 — 2026-12-27
 

@@ -5,6 +5,7 @@ import { t } from './i18n.js';
 import { read, write } from './state.js';
 import { fetchAttachment } from './attachment-channel.js';
 import { loadAttachment } from './social-service.mjs';
+import { bindJam, changeJamScope } from './wolfjam.js';
 import { connectPeer } from './peer-session.js';
 import { readMediaPreferences, watchMediaPreferences } from './media-engine.js';
 import { outgoingScreen } from './display-publication.js';
@@ -164,6 +165,7 @@ export function localCall(
   deafen = deaf;
   if (scope !== currentScope) {
     currentScope = scope;
+    changeJamScope(scope, () => provider?.participants?.(scope) || []);
     for (const entry of [...sessions.values()]) if (entry.purpose === 'call') entry.stop();
     watchedScreens.clear();
     clearInterval(poll);
@@ -337,6 +339,7 @@ async function accept(adapter, grant) {
     const link = await connectPeer(grant, {
       history: window.desktop.history,
       loadLocal: loadAttachment,
+      onJam: scope.startsWith('server/') ? bindJam : undefined,
       onRemote(lane, track) {
         if (stopped || scope !== currentScope) return;
         if (lane === 'screen' || lane === 'system') {

@@ -4,6 +4,7 @@ $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $releaseDir=Join-Path $root 'release'
 New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
 $tool=Join-Path $PSScriptRoot 'vendor/rcedit/rcedit-x64.exe'
+& (Join-Path $PSScriptRoot 'Import-WolfJamHelpers.ps1')
 foreach($required in @($tool,"$root/native/UpdateHost.exe","$root/native/whiteboard/FilteredDisplay.exe","$root/native/whiteboard/WindowAnchor.exe",
     "$root/native/share-audio/ShareAudio.exe",
     "$root/native/transport/runtime/vcruntime140.dll","$root/native/transport/node_modules/@number0/iroh-win32-x64-msvc/iroh.win32-x64-msvc.node")){
@@ -69,6 +70,7 @@ $resources=Join-Path $folder 'resources/app'
 New-Item -ItemType Directory -Force $resources | Out-Null
 $appFiles=@('main.cjs','profile-compat.cjs','profile-transfer.cjs','updates.cjs','update-config.json','desktop-safety.cjs','accounts.cjs','portable-profiles.cjs','sync-store.cjs','sync-ipc.cjs','preload.cjs','peer-contract.cjs','peer-referral.cjs','peer-ledger.cjs','peer-network.cjs','peer-vault.cjs','peer-profile.cjs','peer-rooms.cjs','peer-room-invite.cjs','peer-room-proofs.cjs','peer-mail.cjs','peer-mail-runtime.cjs','transport-process.cjs','package.json')
 $bundled=[Collections.Generic.List[string]]::new()
+$appFiles += 'wolfjam.cjs','wolfjam-window.cjs','wolfjam-monitor.cjs'
 foreach($file in $appFiles){
  $bundled.Add($file)
  Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $resources $file) -Force

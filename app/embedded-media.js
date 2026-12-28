@@ -248,6 +248,8 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
         scope,
         purpose: 'call',
         offerer,
+        localCall: local,
+        remoteCall: remote.nonce,
         remoteId: remote.actor,
         displayName,
         get expiresAt() {

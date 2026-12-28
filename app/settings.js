@@ -1,4 +1,5 @@
 import { getLanguage, languages, msg, setLanguage, t, tp } from './i18n.js';
+import { characterPicker } from './character-picker.js';
 import { emblems, currentEmblem, emblemImage } from './brand.js';
 import { profileForServer } from './server-policy.js';
 import { getSocialService } from './social-service.mjs';
@@ -297,7 +298,9 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (popup) popup.close();
+      const enlarged = popup?.card.querySelector('.char-zoom[aria-expanded="true"]');
+      if (enlarged) enlarged.click();
+      else if (popup) popup.close();
       else if (search.value) {
         search.value = '';
         renderLinks();
@@ -712,6 +715,16 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
       ['banner', t('Profil Afişi')],
     ]) {
       const controls = [btn(t('Görsel yükle'), () => pickImage(label, (v) => setProfile({ [key]: v })))];
+      if (key === 'avatar') {
+        const chooseCharacter = btn(t('Karakter seç'), () =>
+          dialog(t('Karakter seç'), (api) => characterPicker(api, p.avatar, (value) => {
+            setProfile({ avatar: value });
+            refresh();
+          })), 'st-btn st-choose-character'
+        );
+        chooseCharacter.prepend(icon('palette'));
+        controls.push(chooseCharacter);
+      }
       if (p[key])
         controls.push(
           btn(t('Kaldır'), () => {

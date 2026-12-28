@@ -66,7 +66,7 @@ export function bridgeCandidate(sdp, { address, port } = {}) {
 // purpose and lease per session. Exactly one endpoint is designated offerer.
 export async function connectPeer(
   grant,
-  { history, loadLocal, onRemote = () => {}, onState = () => {}, onChange = () => {}, onError = () => {} }
+  { history, loadLocal, onJam, onRemote = () => {}, onState = () => {}, onChange = () => {}, onError = () => {} }
 ) {
   const { scope, purpose, offerer, signal, authorize, revoked } = grant;
   const call = purpose === 'call';
@@ -121,6 +121,7 @@ export async function connectPeer(
         .then(() => grant.mediaBridge.close())
         .catch(() => {});
   }
+  let jamChannel, detachJam;
   function close(reason) {
     if (ended) return;
     ended = true;
@@ -130,6 +131,7 @@ export async function connectPeer(
     clearTimeout(directTimer);
     revoked.removeEventListener('abort', cancel);
     unsubscribe?.();
+    detachJam?.();
     journal?.close();
     files?.close();
     pc.close();
@@ -213,6 +215,11 @@ export async function connectPeer(
     }, DIRECT_ICE_GRACE);
   }
   function bind(channel) {
+    if (!ended && call && onJam && !jamChannel && channel.label === 'wolfjam-v3') {
+      jamChannel = channel;
+      detachJam = onJam(grant, channel);
+      return;
+    }
     if (!call && loadLocal && channel.label === 'files-v1' && !files) {
       files = attachFileChannel(channel, { scope, history, authorize, loadLocal });
       return;
@@ -366,6 +373,7 @@ export async function connectPeer(
         bind(pc.createDataChannel('history-v1', { ordered: true }));
         if (loadLocal) bind(pc.createDataChannel('files-v1', { ordered: true }));
       }
+      if (call && onJam && pc.createDataChannel) bind(pc.createDataChannel('wolfjam-v3', { ordered:true }));
       await pc.setLocalDescription(await pc.createOffer());
       sendDescription();
     }

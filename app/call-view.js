@@ -3,8 +3,27 @@ import { action, avatar, el, placeOverlay } from './ui.js';
 import { activeAudioLevel, maintainPlayback } from './call-media.mjs';
 import { decorateWhiteboard } from './whiteboard.js';
 import { previewStreamFor } from './share-preview.mjs';
+import { characterFeed } from './characters/call.mjs';
 
 const waitingForShare = (item) => item.lane === 'screen' && !item.self && (!item.watching || !item.stream);
+const portraits = new WeakMap();
+
+// Keep the live camera unobstructed. When it is on, the animated portrait
+// fits in the existing name tag instead of replacing the video.
+function cameraBadge(label, item) {
+  const badge = label.firstElementChild;
+  const next = item.stream && item.lane === 'camera'
+    ? characterFeed(label, item.user?.avatar, activeAudioLevel(item.speaking), item.speaking) : null;
+  if (next === badge) return;
+  badge?.remove();
+  if (next) label.prepend(next);
+}
+
+function cameraLabel(label, item) {
+  const text = item.name + (item.connected === false ? ' · ' + t('Bağlanıyor…') : '');
+  if (label.textContent !== text) label.textContent = text;
+  cameraBadge(label, item);
+}
 
 export function syncFeed(parent, item) {
   const doc = parent.ownerDocument,
@@ -40,10 +59,18 @@ export function syncFeed(parent, item) {
     if (video === current) return video;
     next = video;
   } else {
-    const signature = JSON.stringify([item.name, item.user?.avatar, item.user?.icon, item.user?.color]);
-    if (current?.dataset.avatar === signature) return current;
-    next = avatar(item.user || { name: item.name, color: '#615257' }, 'call-avatar');
-    next.dataset.avatar = signature;
+    const user = item.user;
+    if (item.lane === 'camera') {
+      next = characterFeed(parent, user?.avatar, activeAudioLevel(item.speaking), item.speaking);
+      if (next && next === current) return next;
+    }
+    if (!next) {
+      const prev = portraits.get(current);
+      if (prev && prev.name === item.name && prev.avatar === user?.avatar &&
+        prev.icon === user?.icon && prev.color === user?.color) return current;
+      next = avatar(user || { name: item.name, color: '#615257' }, 'call-avatar');
+      portraits.set(next, { name: item.name, avatar: user?.avatar, icon: user?.icon, color: user?.color });
+    }
   }
   if (current?.tagName === 'VIDEO') {
     current.pause();
@@ -94,11 +121,19 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
       const tile = tiles.get(item.key);
       if (tile?.isConnected) {
         tile.classList.toggle('speaking', activeAudioLevel(item.speaking));
+        if (item.lane === 'camera') {
+          if (!item.stream) syncFeed(tile.firstElementChild, item);
+          cameraBadge(tile.children[1], item);
+        }
         if (item.self && item.lane === 'screen') syncFeed(tile.firstElementChild, item);
         maintainPlayback(tile.querySelector('.feed-hit > video'), item.lane === 'camera', restored);
       }
       if (full && fullKey === item.key) {
         full.classList.toggle('speaking', activeAudioLevel(item.speaking));
+        if (item.lane === 'camera') {
+          if (!item.stream) syncFeed(full.querySelector('.expanded-feed'), item);
+          cameraBadge(full.querySelector('.tile-label'), item);
+        }
         if (item.self && item.lane === 'screen') syncFeed(full.querySelector('.expanded-feed'), item);
         maintainPlayback(full.querySelector('.expanded-feed > video'), item.lane === 'camera', restored);
       }
@@ -408,7 +443,7 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
     if (waiting && item.watching) hit.setAttribute('aria-disabled', 'true');
     else hit.removeAttribute('aria-disabled');
     syncFeed(hit, item);
-    label.textContent = item.name + (item.connected === false ? ' · ' + t('Bağlanıyor…') : '');
+    cameraLabel(label, item);
     const activate = () => {
       if (waiting) {
         if (!item.watching) item.setWatching(true);
@@ -479,8 +514,7 @@ export function createCallViewer({ sources, visible = sources, redraw, menuContr
     syncFeed(feed, item);
     full.classList.toggle('speaking', activeAudioLevel(item.speaking));
     full.dataset.callConnected = String(item.connected !== false);
-    full.querySelector('.tile-label').textContent =
-      item.name + (item.connected === false ? ' · ' + t('Bağlanıyor…') : '');
+    cameraLabel(full.querySelector('.tile-label'), item);
     decorateWhiteboard(full, item);
   }
   async function fullscreen(item) {

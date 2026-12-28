@@ -1,3 +1,4 @@
+import { jamCommand, showJam } from './wolfjam.js';
 import { t } from './i18n.js';
 // One call owns the local devices. The main view and floating windows reuse
 // its feeds. Changing a view must not restart a microphone or a peer session.
@@ -610,12 +611,17 @@ function callChat() {
   input.value = s.drafts[key] || '';
   input.oninput = () =>
     service.change((s) => {
-      s.drafts[key] = input.value;
+      s.drafts[key] = /^\s*\/play(?:\s|$)/i.test(input.value) ? '' : input.value;
     });
   form.onsubmit = (e) => {
     e.preventDefault();
     if (!input.value.trim()) return;
     try {
+      if (jamCommand(input.value, key)) {
+        input.value = '';
+        input.oninput();
+        return;
+      }
       service.send(key, { text: input.value });
       input.value = '';
       refresh();
@@ -1352,6 +1358,7 @@ export function showCall(header, content, settings, navigate = callNavigate) {
     )
   );
   other.append(
+    ...(call.info?.serverId ? [action('WolfJam', 'music-2', showJam)] : []),
     action(t('Ekran Paylaş'), 'monitor-up', toggleShare, call.shared ? 'on' : ''),
     action(t('Aktivite Seç'), 'sparkles', activity),
     action(t('Ses Paneli'), 'audio-lines', (e) => board(e.currentTarget)),

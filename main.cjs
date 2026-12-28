@@ -590,8 +590,13 @@ function stopNetwork() {
   prior?.close();
 }
 app.on('before-quit', stopNetwork);
+const wolfJam = require('./wolfjam.cjs')({
+  shell,
+});
+app.on('before-quit', () => wolfJam.stop());
 let protectCapture = false;
 function loadSession() {
+  wolfJam.stop();
   clearFloatingShortcut();
   sourceBoard?.reset();
   clearCaptures();
@@ -872,11 +877,21 @@ function registerDesktop() {
     }
   });
   ipc('floating-shortcut', setFloatingShortcut);
+  ipc('wolfjam-open', (video,startAt,retryChrome) => {
+    if (!callRendering) throw Error('No voice call');
+    return wolfJam.open(video,startAt,retryChrome);
+  });
+  ipc('wolfjam-sample', (video, hold, seek) => callRendering ? wolfJam.sample(video, hold, seek) : null);
+  ipc('wolfjam-disable', () => wolfJam.disable());
+  ipc('wolfjam-dismiss', () => wolfJam.dismiss());
+  ipc('wolfjam-stop', () => wolfJam.stop());
+  ipc('wolfjam-title', video => callRendering ? wolfJam.title(video) : '');
   ipc('call-rendering', (active) => {
     callRendering = active === true;
     void updater?.activityChanged();
     syncFloatingThrottling();
     if (!callRendering) {
+      wolfJam.stop();
       clearFloatingShortcut();
       trackDisplayCoverage = false;
       lastPreviewCoverage = '';
@@ -1365,6 +1380,9 @@ async function start() {
   // navigation is required, including to a different local app document.
   mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
   mainWindow.webContents.on('did-navigate', clearCaptures);
+  mainWindow.webContents.on('did-navigate', () => wolfJam.stop());
+  mainWindow.on('closed', () => wolfJam.stop());
+  mainWindow.webContents.on('render-process-gone', () => wolfJam.stop());
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     clearFloatingShortcut();
     if (details.reason !== 'clean-exit') recordStability('renderer', details);
