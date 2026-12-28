@@ -68,7 +68,7 @@ npm test
 npm start
 ```
 
-Preparation restores the pinned native transport packages, builds the screen, window and audio helpers and the update host, and verifies the Windows resource editor. The optional local files `app/assets/brand/login.webm` and `app/assets/brand/startup.mp3` enable the animated login panel and music. Source builds use the poster when those files are absent. The maintainer has confirmed permission to distribute the login video and startup audio with the Turkcord portable application.
+Preparation restores the pinned native transport packages, builds the screen, window and audio helpers and the update host, and verifies the Windows resource editor.
 
 After testing, review your changes with `git diff`, stage the files you changed, commit and push your branch. For the branch above, run `git push -u origin fix/voice-indicator` and open a pull request. Building and testing locally requires no release signing key.
 
