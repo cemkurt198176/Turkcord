@@ -6,6 +6,9 @@ New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
 $tool=Join-Path $PSScriptRoot 'vendor/rcedit/rcedit-x64.exe'
 foreach($required in @($tool,"$root/native/UpdateHost.exe","$root/native/whiteboard/FilteredDisplay.exe","$root/native/whiteboard/WindowAnchor.exe",
     "$root/native/share-audio/ShareAudio.exe","$root/native/WolfJamTimeline.exe",
+    "$root/native/storage/node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-x64.node",
+    "$root/native/storage/node_modules/classic-level/prebuilds/win32-x64/classic-level.node",
+    "$root/native/signal/node_modules/@signalapp/libsignal-client-win32/prebuilds/win32-x64/@signalapp+libsignal-client.node",
     "$root/native/transport/runtime/vcruntime140.dll","$root/native/transport/node_modules/@number0/iroh-win32-x64-msvc/iroh.win32-x64-msvc.node")){
   if(!(Test-Path -LiteralPath $required -PathType Leaf)){throw 'Missing Windows build prerequisites. Run npm run prepare:windows first.'}
 }
@@ -69,7 +72,7 @@ $resources=Join-Path $folder 'resources/app'
 New-Item -ItemType Directory -Force $resources | Out-Null
 $appFiles=@('main.cjs','profile-compat.cjs','profile-transfer.cjs','updates.cjs','update-config.json','desktop-safety.cjs','accounts.cjs','portable-profiles.cjs','sync-store.cjs','sync-ipc.cjs','preload.cjs','peer-contract.cjs','peer-referral.cjs','peer-ledger.cjs','peer-network.cjs','peer-vault.cjs','peer-profile.cjs','peer-rooms.cjs','peer-room-invite.cjs','peer-room-proofs.cjs','peer-mail.cjs','peer-mail-runtime.cjs','transport-process.cjs','package.json')
 $bundled=[Collections.Generic.List[string]]::new()
-$appFiles += 'wolfjam.cjs','wolfjam-monitor.cjs'
+$appFiles += 'wolfjam.cjs','wolfjam-monitor.cjs','LICENSE'
 foreach($file in $appFiles){
  $bundled.Add($file)
  Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $resources $file) -Force
@@ -78,6 +81,19 @@ foreach ($dir in @('app','native','vendor')) {
   $sourceDir=Join-Path $root $dir
   foreach ($item in Get-ChildItem -LiteralPath $sourceDir -File -Recurse -Force) {
     $relative=[IO.Path]::GetRelativePath($root,$item.FullName)
+    $portablePath=$relative.Replace('\','/')
+    if($portablePath -like 'native/storage/node_modules/better-sqlite3-multiple-ciphers/*' -and
+       $portablePath -notmatch '^native/storage/node_modules/better-sqlite3-multiple-ciphers/(?:lib/.+\.js|package\.json|LICENSE|prebuilds/win32-x64\.node)$'){continue}
+    if($portablePath -like 'native/storage/node_modules/*' -and $portablePath -notlike 'native/storage/node_modules/better-sqlite3-multiple-ciphers/*'){
+      if($portablePath -match '/(?:\.bin|tests?|benchmark|node-addon-api|napi-macros|examples?)/|/\.package-lock\.json$'){continue}
+      if($portablePath -match '/prebuilds/' -and $portablePath -notmatch '/prebuilds/win32-x64/classic-level\.node$'){continue}
+      if($item.Name -notmatch '(?i)license|copying|notice' -and $item.Extension -notin @('.js','.cjs','.mjs','.json','.node')){continue}
+    }
+    if($portablePath -like 'native/signal/node_modules/*'){
+      if($portablePath -match '/(?:\.bin|testing|tests?|__tests__|fixtures|win32-arm64)/|/\.package-lock\.json$'){continue}
+      if($item.Name -notmatch '(?i)license|copying|acknowledgments|notice' -and
+         $item.Extension -notin @('.js','.mjs','.cjs','.json','.node')){continue}
+    }
     if($relative.Replace('\','/') -in @('native/WolfJamTab.exe','native/WolfJamTransport.exe')){continue}
     if($item.Extension -in @('.cs','.cpp','.map')){continue}
     # The worker imports the native binding directly. Omit the cross-platform

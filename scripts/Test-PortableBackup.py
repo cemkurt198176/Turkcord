@@ -38,6 +38,7 @@ def verify():
                 if index: w.js("document.querySelector('[data-mode=create]').click()")
                 w.form(username,passwords[index],f'Backup Test {index}')
                 ids.append(w.workspace(username))
+                assert (source/'peers'/ids[-1]['id']/'browser-vault-ready').is_file()
                 w.js("desktop.history.run('write','dm/qa','create',null,{text:"+json.dumps(username)+"})")
                 attachment=w.js("""import('./social-service.mjs').then(m=>m.saveAttachment(new File([Uint8Array.from([0,31,255,42])],'generated.bin',{type:'application/octet-stream'})))""")
                 w.js("localStorage.setItem('test-attachment',"+json.dumps(attachment['key'])+")")
@@ -55,6 +56,8 @@ def verify():
             names=z.namelist()
             assert all(name.startswith('data/') and '..' not in Path(name).parts for name in names)
             assert 'data/accounts.json' in names and any(n.endswith('.sqlite') for n in names)
+            assert all(f"data/peers/{identity['id']}/browser-vault-ready" in names for identity in ids)
+            assert not any(name.startswith('data/web/') for name in names)
             assert z.testzip() is None
             z.extractall(target)
         reservation=target/'data.backup.lock'
@@ -76,7 +79,7 @@ def verify():
     return {'executable':exe.name,'profilesRestored':2,'whileRunning':'refused, no published artifact',
             'whileBackupReserved':'a new application process exits without becoming a database writer',
             'closedBackup':'verified ZIP containing both users, including files and databases',
-            'restored':'both original passwords, peer IDs, browser origins, SQLite messages and exact binary attachment bytes retained'}
+            'restored':'both original passwords, peer IDs, protected settings, history and exact attachment bytes retained without Chromium storage'}
 
 
 if __name__=='__main__':

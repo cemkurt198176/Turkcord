@@ -74,7 +74,8 @@ test('a reconnect repairs an acknowledged friendship on either side before direc
         async send(id, kind, body) {
           assert.equal(id, target.ledger.id);
           packets.push(kind);
-          await target.receive(source.ledger.id, { v: 1, kind, body });
+          // This fixture connects the application handlers after authenticated decryption.
+          await target.receivePacket(source.ledger.id, { v: 1, kind, body });
         },
       });
     }

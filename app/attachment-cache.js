@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { desktopVault, writeVaultBlock } from './profile-storage.js';
 import { sha256 } from './vendor/noble-hashes/sha2.js';
 import { bytesToHex } from './vendor/noble-hashes/utils.js';
 
@@ -40,11 +41,22 @@ async function table(mode, operation) {
 }
 const key = (scope, id, digest, index) => [scope, id, digest, index];
 export const attachmentCache = {
-  load: (scope, id, digest, index) => table('readonly', (s) => s.get(key(scope, id, digest, index))),
-  put: (scope, id, digest, index, blob) =>
-    table('readwrite', (s) => s.put(blob, key(scope, id, digest, index))),
-  clear: (scope, id, digest) =>
-    table('readwrite', (s) =>
+  async load(scope, id, digest, index) {
+    const api = desktopVault(), k = key(scope,id,digest,index);
+    if (!api) return table('readonly', s => s.get(k));
+    const row = await api.attachment('block','read',k);
+    if (!row) return undefined;
+    return index === -1 ? true : new Blob([row.bytes], { type: row.mime });
+  },
+  put(scope, id, digest, index, blob) {
+    const api = desktopVault(), k = key(scope,id,digest,index);
+    return api ? writeVaultBlock(api,k,blob) : table('readwrite', s => s.put(blob,k));
+  },
+  clear(scope, id, digest) {
+    const api = desktopVault();
+    if (api) return api.attachment('block','clear',[scope,id,digest]);
+    return table('readwrite', (s) =>
       s.delete(IDBKeyRange.bound(key(scope, id, digest, -1), key(scope, id, digest, Number.MAX_SAFE_INTEGER)))
-    ),
+    );
+  },
 };

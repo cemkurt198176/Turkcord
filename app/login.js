@@ -20,7 +20,7 @@ let motionEnabled = !reducedMotion.matches,
   muted = false,
   leaving = false;
 try {
-  muted = localStorage.getItem('turkcord.login.audioMuted') === 'true';
+  muted = window.desktop.loginAudioMuted() ?? (localStorage.getItem('turkcord.login.audioMuted') === 'true');
 } catch {}
 
 let buttonSoundVolume = 0;
@@ -75,7 +75,7 @@ motionToggle.addEventListener('click', () => {
 musicToggle.addEventListener('click', () => {
   muted = !music.muted && !music.paused;
   try {
-    localStorage.setItem('turkcord.login.audioMuted', String(muted));
+    void window.desktop.setLoginAudioMuted(muted).catch(() => {});
   } catch {}
   void setMusic();
 });
@@ -110,6 +110,8 @@ window.addEventListener('pagehide', () => {
 
 const form = document.querySelector('form');
 const controls = form.elements;
+const savedUsername = document.querySelector('#saved-username');
+savedUsername.onchange = () => { controls.username.value = savedUsername.value; };
 const reveal = form.querySelector('.password-toggle');
 function showPassword(visible) {
   controls.password.type = visible ? 'text' : 'password';
@@ -154,6 +156,10 @@ function select(next, reset = true) {
   }
   const creating = mode !== 'login',
     upgrading = mode === 'upgrade';
+  const savedLogin = !creating && savedUsername.options.length > 0;
+  savedUsername.hidden = !savedLogin;
+  controls.username.hidden = savedLogin;
+  if (savedLogin) controls.username.value = savedUsername.value;
   document.querySelector('#name-label').hidden = !creating;
   document.querySelector('#confirm-label').hidden = !creating;
   const recovering = mode === 'recover';
@@ -195,7 +201,7 @@ function select(next, reset = true) {
       (target === 'upgrade' && (mode !== 'create' || !catalog.hasLegacy));
   }
   form.hidden = false;
-  if (reset) controls[upgrading ? 'code' : creating ? 'name' : 'username'].focus();
+  if (reset) controls[upgrading ? 'code' : creating ? 'name' : savedLogin ? 'password' : 'username'].focus();
 }
 for (const button of document.querySelectorAll('[data-window]'))
   button.onclick = () => window.desktop.windowAction(button.dataset.window);
@@ -252,6 +258,7 @@ form.onsubmit = async (e) => {
 };
 try {
   catalog = await window.desktop.accountStatus();
+  for (const username of catalog.usernames ?? []) savedUsername.add(new Option(username, username));
   const protection = await window.desktop.rememberState();
   controls.remember.disabled = !protection.available;
   rememberHint = protection.available

@@ -14,7 +14,7 @@ if (!(Test-Path -LiteralPath (Join-Path $source 'accounts.json') -PathType Leaf)
 if ((Get-Item -LiteralPath $source).Attributes -band [IO.FileAttributes]::ReparsePoint) {
     throw 'Choose the actual data directory rather than a linked directory.'
 }
-Write-Host 'This unencrypted ZIP contains every local profile, including conversations, attachments and identity keys.'
+Write-Host 'This ZIP keeps each profile encrypted with its own password. Usernames and desktop startup settings are readable.'
 if (!$DestinationDirectory) {
     $DestinationDirectory = Read-Host 'Enter a private backup folder outside the portable application directory'
 }
@@ -53,8 +53,35 @@ function Get-Entries {
     foreach ($entry in $entries) {
         if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {throw 'External links inside the data directory cannot be backed up safely.'}
     }
-    $sessionFile = Join-Path $source 'remembered-session.json'
-    return $entries | Where-Object { $_.FullName -ne $sessionFile -and !$_.FullName.StartsWith($sessionFile + '.', [StringComparison]::OrdinalIgnoreCase) }
+    $registry = Get-Content -Raw -LiteralPath (Join-Path $source 'accounts.json') | ConvertFrom-Json
+    $ids = @($registry.accounts | ForEach-Object { $_.id })
+    $peers = Join-Path $source 'peers'
+    if (Test-Path -LiteralPath $peers) { $ids += @(Get-ChildItem -LiteralPath $peers -Directory | Select-Object -ExpandProperty Name) }
+    foreach ($id in ($ids | Sort-Object -Unique)) {
+        if ($id -notmatch '^(default|[a-f0-9-]{36})$' -or
+            !(Test-Path -LiteralPath (Join-Path $peers "$id/browser-vault-ready") -PathType Leaf)) {
+            throw 'Open each saved profile in the updated app, wait for the profile to load, then close Turkcord and retry the backup.'
+        }
+    }
+    $plain = [Text.Encoding]::ASCII.GetBytes("SQLite format 3" + [char]0)
+    foreach ($entry in $entries) {
+        $relative = $entry.FullName.Substring($source.Length+1).Replace('\','/')
+        if ($relative -in @('accounts.json','desktop.json','pending-registrations.json')) { $entry; continue }
+        if ($relative -notmatch '^(peers|history)/([^/]+)/([^/]+)$' -or $entry.PSIsContainer) { continue }
+        $id = $Matches[2]
+        if ($id -notin $ids) { throw 'A profile directory is missing from the account list. Open it before backing up.' }
+        if ($entry.Name -like '*.sqlite') {
+            $stream = [IO.File]::OpenRead($entry.FullName)
+            try {
+                $header = [byte[]]::new(16)
+                $count = $stream.Read($header,0,16)
+                if ($count -gt 0 -and [BitConverter]::ToString($header) -eq [BitConverter]::ToString($plain)) {
+                    throw 'A saved database still needs encryption. Open the corresponding profile before making a backup.'
+                }
+            } finally { $stream.Dispose() }
+            $entry
+        } elseif ($entry.Name -match '^(profile-index\.json|browser-vault-ready|vault-[a-f0-9]{32}\.bin|[a-z0-9-]+\.sqlite-(wal|journal))$') { $entry }
+    }
 }
 function Get-ArchiveName($entry) {
     $relative = $entry.FullName.Substring($source.Length+1).Replace('\','/')

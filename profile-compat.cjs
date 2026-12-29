@@ -47,10 +47,44 @@ function createProfileMigration(dataDir, accounts) {
     for (const confirm of staged.splice(0)) await confirm();
   }
 
+  // The login origin has no profile key. Keep its two launch preferences in
+  // the existing desktop configuration before retiring Chromium's shared DB.
+  async function importLoginPreferences(save) {
+    const marker = path.join(markers, 'login-preferences.done');
+    if (existsSync(marker)) return;
+    await fs.mkdir(markers, { recursive: true });
+    const url = 'app://login.turkcord/profile-transfer-' + randomUUID();
+    pages.add(url);
+    const win = new BrowserWindow({ show: false, skipTaskbar: true,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false } });
+    try {
+      win.webContents.setWindowOpenHandler(() => ({action:'deny'}));
+      win.webContents.on('will-navigate', event => event.preventDefault());
+      await win.loadURL(url);
+      const state = await win.webContents.executeJavaScript(`({
+        muted: localStorage.getItem('turkcord.login.audioMuted'),
+        language: localStorage.getItem('turkcord.ui.language'),
+        unknown: Object.keys(localStorage).some(key => !['turkcord.login.audioMuted','turkcord.ui.language'].includes(key))
+      })`);
+      save(state);
+      if (state.unknown) return;
+      await session.defaultSession.clearStorageData({origin:'app://login.turkcord', storages:['localstorage']});
+      session.defaultSession.flushStorageData();
+      const pending = marker + '.tmp';
+      await fs.writeFile(pending, '1', { flush: true });
+      await fs.rename(pending, marker);
+    } finally {
+      pages.delete(url);
+      if (!win.isDestroyed()) win.destroy();
+    }
+  }
+
   async function copy(host, ready) {
     if (!pending.has(host)) return;
     const marker = path.join(markers, host + '.done');
-    if (existsSync(marker)) {
+    const profile = host === 'turkcord' ? 'default' : host.split('.')[0];
+    if (existsSync(marker) && (host === 'login.turkcord' ||
+        existsSync(path.join(dataDir, 'peers', profile, 'browser-vault-ready')))) {
       pending.delete(host);
       return;
     }
@@ -122,15 +156,16 @@ function createProfileMigration(dataDir, accounts) {
         windows[0].webContents.postMessage('storage-transfer', { source: true, previousNamespace }, [port1]);
       });
       await completed;
+      await session.defaultSession.clearStorageData({ origin: 'app://' + old, storages: ['localstorage', 'indexdb'] });
       session.defaultSession.flushStorageData();
-      await fs.writeFile(marker, '1', { flag: 'wx', flush: true });
+      await fs.writeFile(marker, '1', { flush: true });
       pending.delete(host);
     } finally {
       for (const url of urls) pages.delete(url);
       for (const win of windows) if (!win.isDestroyed()) win.destroy();
     }
   }
-  return { migrate, page, confirmStartup };
+  return { migrate, page, confirmStartup, importLoginPreferences };
 }
 
 module.exports = { previousNamespace, createProfileMigration };

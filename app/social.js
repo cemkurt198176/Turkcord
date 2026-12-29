@@ -503,7 +503,8 @@ export function mountSocial({
           const p = s.people[id],
             r = s.relations[id],
             connection = peerState()?.contacts.find((c) => c.actor === id);
-          return `<div class="sh-friend-row"><button ${click('profile', keyAttr(id))}>${avatar(p, 40)}<span><b>${x(p.name)}</b><small>${x(r === 'outgoing' && connection?.connectionError ? connection.connectionError : { incoming: t('Gelen arkadaşlık isteği'), outgoing: t('Gönderilen arkadaşlık isteği'), blocked: t('Engellendi') }[r] || t(statuses[p.status] || 'Çevrim dışı'))}</small></span></button><span class="sh-grow"></span>${r === 'outgoing' && connection?.connectionError ? btn('retry-peer', t('Yeniden Dene'), keyAttr(id)) : ''}
+          const connectionHint = r !== 'blocked' && connection?.connectionError;
+          return `<div class="sh-friend-row"><button ${click('profile', keyAttr(id))}>${avatar(p, 40)}<span><b>${x(p.name)}</b><small>${x(connectionHint ? t(connectionHint) : { incoming: t('Gelen arkadaşlık isteği'), outgoing: t('Gönderilen arkadaşlık isteği'), blocked: t('Engellendi') }[r] || t(statuses[p.status] || 'Çevrim dışı'))}</small></span></button><span class="sh-grow"></span>${r === 'outgoing' && connectionHint ? btn('retry-peer', t('Yeniden Dene'), keyAttr(id)) : ''}
       ${['incoming', 'outgoing'].includes(r) && connection?.scope ? ib('dm', t('İsteği Görüntüle'), 'chat', keyAttr(connection.scope.slice(3))) : ''}${r === 'friend' ? ib('start-dm', t('Mesaj Gönder'), 'chat', keyAttr(id)) + ib('person-menu', t('Diğer'), 'more', keyAttr(id)) : r === 'incoming' ? ib('accept', t('Kabul Et'), 'check', keyAttr(id)) + ib('remove-relation', t('Yoksay'), 'close', keyAttr(id)) : ib('remove-relation', r === 'blocked' ? t('Engeli Kaldır') : t('İsteği İptal Et'), 'close', keyAttr(id))}</div>`;
         })
         .join('') || (queued.length ? '' : `<p class="sh-empty">${t('Burada gösterilecek kimse yok.')}</p>`)}`;

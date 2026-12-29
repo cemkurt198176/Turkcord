@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.15 — 2026-12-29
+
+- Messages and shared files use authenticated Signal sessions. The app identifies peers that need an update or a fresh identity check.
+- Each local profile encrypts its history, files, Signal sessions and preferences. Sign-in lists saved usernames and restores valid remembered sessions on the same Windows account.
+
 ## v1.14 — 2026-12-28
 
 - WolfJam has its own Chromium window for ordinary YouTube links. Room pause closes that window for listeners who joined, and resume opens the link at the saved room time. Closing the window yourself leaves everyone else playing.

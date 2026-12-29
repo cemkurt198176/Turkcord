@@ -1,7 +1,6 @@
 'use strict';
 const { msg } = require('./app/locale-format.mjs');
 
-const { DatabaseSync } = require('node:sqlite');
 const { createHash, createPublicKey, sign, verify } = require('node:crypto');
 const sodium = require('./vendor/peer-mail/wrappers.cjs');
 const mailReady = sodium.ready;
@@ -73,7 +72,7 @@ class PeerMail {
   constructor(file, ledger) {
     check(typeof sodium.crypto_box_seal === 'function', msg('Posta şifrelemesi hazır değil.'));
     this.ledger = ledger;
-    this.db = new DatabaseSync(file);
+    this.db = ledger.openDatabase(file);
     try {
       this.db.exec(`
         PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=3000; PRAGMA max_page_count=16384;
@@ -91,7 +90,7 @@ class PeerMail {
           this.clean();
         } catch {}
       }, 5 * 60000);
-      this.cleanupTimer.unref();
+      this.cleanupTimer.unref?.();
     } catch (error) {
       this.db.close();
       throw error;

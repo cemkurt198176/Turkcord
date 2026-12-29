@@ -11,6 +11,10 @@ if (!$vs) { throw 'Install Visual Studio C++ x64 build tools with a Windows SDK.
 $transport = Join-Path $root 'native/transport'
 & npm.cmd ci --prefix $transport --ignore-scripts --no-audit --no-fund
 if ($LASTEXITCODE) { throw 'Transport dependency installation failed.' }
+foreach ($component in 'storage','signal') {
+    & npm.cmd ci --prefix (Join-Path $root "native/$component") --ignore-scripts --no-audit --no-fund
+    if ($LASTEXITCODE) { throw "Dependency installation failed for $component." }
+}
 
 $runtime = Join-Path $transport 'runtime'
 $redist = Get-ChildItem (Join-Path $vs 'VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT/vcruntime140.dll') -File |

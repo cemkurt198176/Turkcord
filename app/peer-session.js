@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { attachFileChannel } from './attachment-channel.js';
+import { SignalChannel, channelLabels } from './signal-channel.mjs';
 import { attachHistoryChannel } from './sync-channel.mjs';
 import { captureLimit, senderBudget, bridgeVideoBitrate } from './bandwidth.js';
 
@@ -215,16 +216,23 @@ export async function connectPeer(
     }, DIRECT_ICE_GRACE);
   }
   function bind(channel) {
-    if (!ended && call && onJam && !jamChannel && channel.label === 'wolfjam-v3') {
+    const kind = Object.keys(channelLabels).find(k => channelLabels[k] === channel.label);
+    const peer = globalThis.window?.desktop?.peer;
+    if (!kind || !peer || ended || !channel.ordered || channel.maxRetransmits != null || channel.maxPacketLifeTime != null) {
+      channel.close();
+      return;
+    }
+    channel = new SignalChannel(channel,grant,kind,(op,arg) => peer.run(op,arg));
+    if (call && onJam && !jamChannel && kind === 'wolfjam') {
       jamChannel = channel;
       detachJam = onJam(grant, channel);
       return;
     }
-    if (!call && loadLocal && channel.label === 'files-v1' && !files) {
+    if (!call && loadLocal && kind === 'files' && !files) {
       files = attachFileChannel(channel, { scope, history, authorize, loadLocal });
       return;
     }
-    if (call || journal || channel.label !== 'history-v1') {
+    if (call || journal || kind !== 'history') {
       channel.close();
       return;
     }
@@ -370,10 +378,10 @@ export async function connectPeer(
     if (offerer) {
       if (call) for (const [lane, kind] of lanes) pc.addTransceiver(kind, { direction: direction(lane) });
       else {
-        bind(pc.createDataChannel('history-v1', { ordered: true }));
-        if (loadLocal) bind(pc.createDataChannel('files-v1', { ordered: true }));
+        bind(pc.createDataChannel(channelLabels.history, { ordered: true }));
+        if (loadLocal) bind(pc.createDataChannel(channelLabels.files, { ordered: true }));
       }
-      if (call && onJam && pc.createDataChannel) bind(pc.createDataChannel('wolfjam-v3', { ordered:true }));
+      if (call && onJam && pc.createDataChannel) bind(pc.createDataChannel(channelLabels.wolfjam, { ordered:true }));
       await pc.setLocalDescription(await pc.createOffer());
       sendDescription();
     }

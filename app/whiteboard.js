@@ -1,3 +1,4 @@
+import { profileStorage } from './profile-storage.js';
 import { percentLabel } from './media-units.js';
 import { callLabel } from './call-window-language.js';
 import { t, msg } from './i18n.js';
@@ -352,11 +353,11 @@ class WhiteboardOverlay {
       this.pressure.append(option);
     }
     try {
-      this.pressure.value = this.win.localStorage.getItem(pressureKey) || 'natural';
+      this.pressure.value = profileStorage(this.win).getItem(pressureKey) || 'natural';
     } catch {}
     this.pressure.onchange = () => {
       try {
-        this.win.localStorage.setItem(pressureKey, this.pressure.value);
+        profileStorage(this.win).setItem(pressureKey, this.pressure.value);
       } catch {}
     };
     pressureLabel.append(this.pressure);

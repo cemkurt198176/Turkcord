@@ -1,5 +1,5 @@
 'use strict';
-const { existsSync, readdirSync } = require('node:fs');
+const { existsSync, readdirSync, readFileSync, statSync } = require('node:fs');
 const { join } = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { verifiedProfile } = require('./peer-profile.cjs');
@@ -30,7 +30,17 @@ function discoverProfiles(folder, accounts) {
     const root = join(peers, id);
     try {
       const vaults = readdirSync(root).filter(file => vaultFile.test(file));
-      if (vaults.length !== 1 || !existsSync(join(root, 'identity.sqlite'))) continue;
+      if (vaults.length !== 1) continue;
+      const index = join(root, 'profile-index.json');
+      if (existsSync(index)) {
+        if (statSync(index).size > 8192) continue;
+        const { username, sealed } = JSON.parse(readFileSync(index, 'utf8'));
+        if (typeof username === 'string' && /^[a-z0-9._]{2,32}$/.test(username) && typeof sealed === 'string') {
+          found.push({ id, username, name: username, verifier: { salt: vaults[0].slice(6, -4) } });
+        }
+        continue;
+      }
+      if (!existsSync(join(root, 'identity.sqlite'))) continue;
       const row = readOne(join(root, 'options.sqlite'), "SELECT v FROM options WHERE k='selfProfile' AND length(v)<250000");
       if (!row) continue;
       const doc = JSON.parse(row.v);
@@ -43,6 +53,6 @@ function discoverProfiles(folder, accounts) {
     } catch { /* Incomplete, ambiguous or unsupported copies must stay locked. */ }
   }
   return found.filter(a => !accounts.some(b => !b.legacy && (b.username === a.username || b.peerId === a.peerId))
-    && !found.some(b => b !== a && (b.username === a.username || b.peerId === a.peerId)));
+    && !found.some(b => b !== a && (b.username === a.username || (a.peerId && b.peerId === a.peerId))));
 }
 module.exports = { discoverProfiles, hasProfileVault, readOne };

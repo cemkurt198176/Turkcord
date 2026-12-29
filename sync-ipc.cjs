@@ -4,7 +4,7 @@ const { mkdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { HistoryStore } = require('./sync-store.cjs');
 
-function registerHistoryIpc({ ipcMain, dataDir, accountFor, identityFor, networkFor = () => null }) {
+function registerHistoryIpc({ ipcMain, dataDir, accountFor, identityFor, openDatabase, networkFor = () => null }) {
   const operations = new Set([
     'identity',
     'proveDevice',
@@ -36,7 +36,7 @@ function registerHistoryIpc({ ipcMain, dataDir, accountFor, identityFor, network
         current = null;
         const directory = join(dataDir, 'history', account);
         mkdirSync(directory, { recursive: true });
-        const store = new HistoryStore(join(directory, 'messages.sqlite'), identityFor(event).peerId);
+        const store = new HistoryStore(join(directory, 'messages.sqlite'), identityFor(event).peerId, null, openDatabase);
         current = { account, store };
       }
       const peer = networkFor(),

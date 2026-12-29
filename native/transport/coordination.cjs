@@ -121,7 +121,7 @@ class CoordinationClient extends EventEmitter {
     super();
     this.url = origin(url, options.allowLocal === true);
     this.ledger = ledger;
-    this.fetch = options.fetch || globalThis.fetch;
+    this.fetch = options.fetch || globalThis.fetch.bind(globalThis);
     this.Socket = options.WebSocket || globalThis.WebSocket;
     this.pending = new Map();
     this.seen = new Map();

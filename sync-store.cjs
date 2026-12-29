@@ -156,9 +156,9 @@ function normalized(raw, scope) {
 }
 
 class HistoryStore {
-  constructor(file, actor, networkKey = null) {
+  constructor(file, actor, networkKey = null, openDatabase = path => new DatabaseSync(path)) {
     requireValue(UUID.test(actor), msg('Yerel eş kimliği geçersiz.'));
-    this.db = new DatabaseSync(file);
+    this.db = openDatabase(file);
     this.actor = actor;
     this.sql = new Map();
     if (networkKey)

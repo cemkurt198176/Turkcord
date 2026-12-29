@@ -3,7 +3,6 @@ const { msg } = require('./app/locale-format.mjs');
 // decision to join are separate events that can arrive in either order.
 
 'use strict';
-const { DatabaseSync } = require('node:sqlite');
 const { sign, verify } = require('node:crypto');
 const { endpoint, digest, publicKey, actor, eventKey } = require('./peer-contract.cjs');
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -144,7 +143,7 @@ class RoomStore {
   constructor(file, ledger, history = null) {
     this.ledger = ledger;
     this.history = history;
-    this.db = new DatabaseSync(file);
+    this.db = ledger.openDatabase(file);
     this.page = new Map();
     this.db.exec(
       'PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=3000; PRAGMA max_page_count=65536; CREATE TABLE IF NOT EXISTS rooms(scope TEXT PRIMARY KEY,doc TEXT NOT NULL,accepted INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS deliveries(peer TEXT,scope TEXT,doc TEXT NOT NULL,PRIMARY KEY(peer,scope));'

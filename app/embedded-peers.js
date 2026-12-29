@@ -353,7 +353,7 @@ export async function confirmOwnedRecovery(source) {
   }
   await refresh();
 }
-export async function installEmbeddedPeers(social) {
+export async function installEmbeddedPeers(social, { manageMedia = true } = {}) {
   service = social;
   if (!window.desktop?.peer) return;
   const errors = (e) =>
@@ -456,6 +456,7 @@ export async function installEmbeddedPeers(social) {
   // Existing spaces created before appearance was included in signed grants
   // migrate on startup, even when the owner does not reopen their settings.
   void policies();
+  if (!manageMedia) return;
   const { createEmbeddedMedia } = await import('./embedded-media.js');
   media = createEmbeddedMedia({ run: runPeer, getStatus: peerState, service });
   media.update();

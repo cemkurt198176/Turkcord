@@ -14,7 +14,6 @@ const {
   Tray,
   Menu,
   safeStorage,
-  contentTracing,
   shell,
   screen,
 } = require('electron');
@@ -535,6 +534,7 @@ async function reserveUsername(account, recovery) {
   const vault = accounts.vault;
   const ledger = new PeerLedger(path.join(dataDir, 'peers', account.id, 'identity.sqlite'), {
     name: account.name,
+    openDatabase: (file) => vault.openDatabase(file),
     protect: (value) => vault.protect(value),
     unprotect: (value) => vault.unprotect(value),
   });
@@ -571,6 +571,7 @@ function network() {
       path.join(dataDir, 'peers', accounts.active.id),
       accounts.identity,
       {
+        openDatabase: (file) => vault.openDatabase(file),
         protect: (bytes) => vault.protect(bytes),
         unprotect: (bytes) => vault.unprotect(bytes),
       },
@@ -595,7 +596,12 @@ const wolfJam = require('./wolfjam.cjs')({
 });
 app.on('before-quit', () => wolfJam.stop());
 let protectCapture = false;
+let closeBrowserStore;
+const legacyStorageReady = Promise.withResolvers();
+let closeHistory;
 function loadSession() {
+  closeBrowserStore?.();
+  closeHistory?.();
   wolfJam.reset();
   clearFloatingShortcut();
   sourceBoard?.reset();
@@ -635,6 +641,29 @@ function loadSession() {
   });
 }
 function registerDesktop() {
+  closeBrowserStore = require('./native/storage/browser-store.cjs').registerBrowserStore({
+    ipcMain, directory: dataDir, translate: t,
+    trustedProfile: event => trusted(event) && accounts.active?.id,
+    openDatabase: file => accounts.vault.openDatabase(file),
+  });
+  app.once('before-quit', closeBrowserStore);
+  const browserMarker = id => path.join(dataDir, 'peers', id, 'browser-vault-ready');
+  ipc('profile-storage-migration-start', () => fs.rm(browserMarker(accounts.active.id), { force: true }));
+  ipc('profile-storage-migration-finish', async () => {
+    const id = accounts.active.id, epoch = sessionEpoch, origin = 'app://' + accounts.host;
+    await legacyStorageReady.promise;
+    if (epoch !== sessionEpoch || accounts.active?.id !== id) throw Error(t('Oturum değişti.'));
+    const marker = browserMarker(id);
+    if (existsSync(marker)) return;
+    const ses = mainWindow.webContents.session;
+    await ses.clearStorageData({ origin, storages: ['localstorage', 'indexdb'] });
+    ses.flushStorageData();
+    require('./native/storage/compact.cjs').request(dataDir);
+    if (epoch !== sessionEpoch || accounts.active?.id !== id) throw Error(t('Oturum değişti.'));
+    const pending = marker + '.tmp';
+    await fs.writeFile(pending, '1', { flush: true });
+    await fs.rename(pending, marker);
+  });
   const version = app.getVersion();
   const previous = desktopPrefs.lastReleaseShown || previousInstalledVersion(portableRoot, process.argv);
   const notes = unreadReleaseNotes(version, previous, existingInstall);
@@ -731,13 +760,15 @@ function registerDesktop() {
     await network().command('restoreIdentity', { pem, recoveryCode: code });
     return true;
   });
-  registerHistoryIpc({
+  closeHistory = registerHistoryIpc({
     ipcMain,
     dataDir,
+    openDatabase: (file) => accounts.vault.openDatabase(file),
     networkFor: () => embedded,
     accountFor: (event) => (trusted(event) ? accounts.active?.id : null),
     identityFor: (event) => (trusted(event) && accounts.active ? accounts.identity : null),
   });
+  app.on('before-quit', closeHistory);
   ipc(
     'remember-state',
     () => ({
@@ -748,33 +779,32 @@ function registerDesktop() {
   );
   // Only the effective click level is needed before a profile is unlocked.
   ipc('login-button-volume', () => desktopPrefs.buttonSoundVolume ?? 18, 'locked');
+  ipcMain.on('login-audio-muted', event => {
+    event.returnValue = trusted(event) && !accounts.active ? desktopPrefs.loginAudioMuted ?? null : null;
+  });
+  ipc('set-login-audio-muted', muted => writeDesktopPrefs({ loginAudioMuted: muted === true }), 'locked');
   ipc('remember-set', (enabled) => accounts.remember(enabled === true));
-  const traceFile = () => path.join(dataDir, 'diagnostics', accounts.active.id, 'performance.pftrace');
+  const { captureProfileTrace, traceExportName, exportProfileTrace } = require('./native/storage/profile-trace.cjs');
   ipc('performance-trace', async () => {
     if (tracing) throw Error(t('Bir performans kaydı zaten çalışıyor.'));
-    const epoch = sessionEpoch,
-      file = traceFile(),
-      pending = file + '.partial';
+    const epoch = sessionEpoch;
     tracing = true;
     try {
-      await fs.mkdir(path.dirname(file), { recursive: true });
-      await contentTracing.startRecording({
-        included_categories: ['toplevel', 'gpu', 'cc', 'v8.execute'],
-        excluded_categories: ['*'],
-      });
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-      await contentTracing.stopRecording(pending);
-      if (epoch !== sessionEpoch) throw Error(t('Oturum değişti.'));
-      await fs.rename(pending, file);
-      return { file: path.relative(dataDir, file), bytes: (await fs.stat(file)).size };
+      return await captureProfileTrace(accounts.vault, mainWindow.webContents.debugger, () => epoch === sessionEpoch && !!accounts.active);
     } finally {
       tracing = false;
-      await fs.rm(pending, { force: true }).catch(() => {});
     }
   });
-  ipc('reveal-performance-trace', () => {
-    const file = traceFile();
-    if (existsSync(file)) shell.showItemInFolder(file);
+  ipc('reveal-performance-trace', async () => {
+    const epoch = sessionEpoch;
+    const filename = traceExportName(accounts.vault);
+    if (!filename) return;
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+      defaultPath: path.join(app.getPath('documents'), filename),
+    });
+    if (canceled || epoch !== sessionEpoch || !accounts.active) return;
+    exportProfileTrace(accounts.vault, filePath);
+    shell.showItemInFolder(filePath);
   });
   ipc('desktop-behavior', desktopBehavior);
   ipc('set-desktop-behavior', (key, value) => {
@@ -787,7 +817,10 @@ function registerDesktop() {
     writeDesktopPrefs({ [key]: value });
     return desktopBehavior();
   });
-  ipc('account-status', () => accounts.status, 'locked');
+  ipc('account-status', () => ({
+    ...accounts.status,
+    usernames: accounts.profiles.filter(item => !item.legacy).map(item => item.username),
+  }), 'locked');
   ipc('accounts', () => ({ active: accounts.active.id, items: [accounts.identity] }));
   ipc('account-start', () => accounts.identity);
   ipc('account-describe', (name, username) => accounts.describe(name, username));
@@ -826,6 +859,7 @@ function registerDesktop() {
           throw Error(t('Geçersiz oturum işlemi.'));
       }
       try {
+        accounts.vault.prepareStorage(accounts.active);
         await profileMigration.migrate(accounts.host);
         accounts.remember(choice.remember === true);
       } catch (error) {
@@ -1122,6 +1156,7 @@ async function start() {
   );
   profileMigration = createProfileMigration(dataDir, accounts.profiles);
   accounts.restore();
+  if (accounts.active) accounts.vault.prepareStorage(accounts.active);
   origin = 'app://' + accounts.host;
   app.on('child-process-gone', (_event, details) => {
     if (details.type === 'GPU' && details.reason !== 'clean-exit') recordStability('gpu', details);
@@ -1441,6 +1476,13 @@ async function start() {
     // GitHub availability and network startup must not delay this handshake.
     if (!qaPath && !process.defaultApp) await confirmStartup(process.argv);
     await profileMigration.confirmStartup();
+    await profileMigration.importLoginPreferences(({muted, language}) => {
+      const patch = {};
+      if (typeof desktopPrefs.loginAudioMuted !== 'boolean') patch.loginAudioMuted = muted === 'true';
+      if (!languageCodes.has(desktopPrefs.language) && languageCodes.has(language)) patch.language = language;
+      if (Object.keys(patch).length) writeDesktopPrefs(patch);
+    });
+    legacyStorageReady.resolve();
     if (updater) {
       void updater.check();
       const timer = setInterval(() => void updater.check(), 4 * 60 * 60 * 1000);
@@ -1466,6 +1508,9 @@ if (!app.requestSingleInstanceLock()) {
     app.quit();
     return;
   }
+  const cacheMaintenance = require('./native/storage/compact.cjs');
+  cacheMaintenance.launch(dataDir);
+  app.once('will-quit', () => cacheMaintenance.launch(dataDir, true));
   app.on('second-instance', () => {
     showOnReady = true;
     showMain();

@@ -19,6 +19,18 @@ sharedTexture?.setSharedTextureReceiver(async ({ importedSharedTexture: texture 
 contextBridge.exposeInMainWorld(
   'desktop',
   Object.freeze({
+    profileVault: Object.freeze({
+      setting: (operation, key, value) => {
+        const result = ipcRenderer.sendSync('profile-setting', operation, key, value);
+        if (result.error) throw Error(result.error);
+        return result.value;
+      },
+      attachment: (operation, ...args) => ipcRenderer.invoke('profile-attachment', operation, ...args),
+      startMigration: () => ipcRenderer.invoke('profile-storage-migration-start'),
+      finishMigration: () => ipcRenderer.invoke('profile-storage-migration-finish'),
+    }),
+    loginAudioMuted: () => ipcRenderer.sendSync('login-audio-muted'),
+    setLoginAudioMuted: muted => ipcRenderer.invoke('set-login-audio-muted', muted),
     language: () => ipcRenderer.sendSync('desktop-language-read'),
     setLanguage: (code) => ipcRenderer.invoke('desktop-language-set', code),
     onLanguage: (callback) => {

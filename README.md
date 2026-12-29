@@ -68,7 +68,7 @@ npm test
 npm start
 ```
 
-Preparation restores the pinned native transport packages, builds the screen, window and audio helpers and the update host, and verifies the Windows resource editor.
+Preparation restores the pinned transport, Signal and database packages, builds the screen, window and audio helpers and the update host, and verifies the Windows resource editor.
 
 After testing, review your changes with `git diff`, stage the files you changed, commit and push your branch. For the branch above, run `git push -u origin fix/voice-indicator` and open a pull request. Building and testing locally requires no release signing key.
 
@@ -116,7 +116,13 @@ These tests exercise local peers and synthetic media. Check a real internet call
 
 ## Profiles, updates and diagnostics
 
-Keep the portable folder together in a user-writable location. Exit Turkcord from the tray and run `Backup-LocalData.ps1` beside the executable to make a private backup. Local messages, attachments and backups can contain readable personal data. Never commit or distribute a profile.
+Keep the portable folder together in a user-writable location. Open each local profile once after upgrading to v1.15 to encrypt its existing databases, settings and attachment stores. After the app closes, it compacts the old browser store to remove retired values. The saved username remains available in the sign-in picker. Device startup settings and the public account index are readable.
+
+Exit Turkcord from the tray and run `Backup-LocalData.ps1` beside the executable to back up the encrypted profiles. Restore the entire backup and use the original profile password. The backup omits Windows session tickets and retired browser caches. Older backups and copies keep the format they had when made.
+
+Desktop peers use Signal sessions for private and group messages and shared file data. Each recipient's Signal key is bound to their Turkcord identity. Two peers establish a session while connected before they can exchange newly encrypted content through an offline relay. Both peers need v1.15 or later. An authorized peer can send missing signed history through the encrypted session. Live media uses the existing WebRTC connections.
+
+Turkcord code is licensed under the [GNU Affero General Public License, version 3](LICENSE). Dependencies retain their own licenses. The Windows build uses the [Signal library source for v0.110.0](https://github.com/signalapp/libsignal/tree/v0.110.0), [SQLite3 Multiple Ciphers binding for v13.2.0](https://github.com/m4heshd/better-sqlite3-multiple-ciphers/tree/v13.2.0), and [classic-level](https://github.com/Level/classic-level). Build inputs and upstream notices are referenced by the manifests under `native/`.
 
 When moving an existing profile, place its entire `data` folder beside `Turkcord.exe`. A valid remembered session opens automatically under the same Windows account. You can also sign in with your original username and password. Turkcord checks them locally and opens the same profile, with its saved chats and settings. Choose **Register** for a new profile.
 

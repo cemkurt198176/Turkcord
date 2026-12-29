@@ -2,6 +2,7 @@ import { t } from './i18n.js';
 import { categoryOf, categoriesOf, inheritCategory } from './space-categories.js';
 import { roomFromTemplate } from './space-templates.js';
 import { fileDigest } from './attachment-cache.js';
+import { desktopVault, readVaultFile, writeVaultFile } from './profile-storage.js';
 import { validateAttachmentFile } from './attachment-limits.mjs';
 import { getPreferences, allowFriendRequest, incomingRoute } from './settings-store.js';
 
@@ -618,8 +619,13 @@ function openBlobs() {
 async function saveLocalFile(file) {
   validateAttachmentFile(file);
   const digest = await fileDigest(file);
-  const db = await openBlobs(),
-    key = id();
+  const key = id(), api = desktopVault();
+  const descriptor = { key, name: file.name, type: file.type, size: file.size, digest };
+  if (api) {
+    await writeVaultFile(api,key,file,digest);
+    return descriptor;
+  }
+  const db = await openBlobs();
   try {
     await new Promise((resolve, reject) => {
       const tx = db.transaction('files', 'readwrite');
@@ -631,9 +637,11 @@ async function saveLocalFile(file) {
   } finally {
     db.close();
   }
-  return { key, name: file.name, type: file.type, size: file.size, digest };
+  return descriptor;
 }
 async function loadLocalFile(key) {
+  const api = desktopVault();
+  if (api) return readVaultFile(api,key);
   const db = await openBlobs();
   try {
     return await new Promise((resolve, reject) => {
@@ -647,6 +655,8 @@ async function loadLocalFile(key) {
 }
 
 async function removeLocalFile(key) {
+  const api = desktopVault();
+  if (api) return api.attachment('remove', key);
   const db = await openBlobs();
   try {
     await new Promise((resolve, reject) => {

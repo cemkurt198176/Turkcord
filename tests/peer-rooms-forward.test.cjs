@@ -71,7 +71,7 @@ function wire(nodes) {
       mail: { async pump() {} },
       async send(id, kind, body) {
         packets.push({ id, kind, body });
-        await nodes.find((p) => p.id === id).net.receive(n.id, { v: 1, kind, body });
+        await nodes.find((p) => p.id === id).net.receivePacket(n.id, { v: 1, kind, body });
       },
     });
   }

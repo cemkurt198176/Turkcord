@@ -207,7 +207,7 @@ label {
   font-size: 13px;
   font-weight: 600;
 }
-input {
+input, #saved-username {
   display: block;
   width: 100%;
   margin-top: 6px;
@@ -220,10 +220,10 @@ input {
   font-size: 15px;
   font-weight: 400;
 }
-input:hover {
+input:hover, #saved-username:hover {
   border-color: #685054;
 }
-input:focus {
+input:focus, #saved-username:focus {
   border-color: var(--focus);
   box-shadow: 0 0 0 2px #c34a5639;
 }

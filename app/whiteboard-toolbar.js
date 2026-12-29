@@ -1,4 +1,5 @@
 import { callLabel } from './call-window-language.js';
+import { profileStorage } from './profile-storage.js';
 import { t } from './i18n.js';
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const fraction = (value) => (Number.isFinite(value) ? clamp(value, 0, 1) : 0);
@@ -121,7 +122,7 @@ export class ToolbarPlacement {
     this.key = 'turkcord.whiteboard.palette.' + scope;
     let saved;
     try {
-      this.store = overlay.ownerDocument.defaultView.localStorage;
+      this.store = profileStorage(overlay.ownerDocument.defaultView);
       saved = JSON.parse(this.store.getItem(this.key));
     } catch {}
     this.x = fraction(saved?.x);

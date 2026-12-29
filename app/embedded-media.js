@@ -29,7 +29,7 @@ const token = (value) => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(val
 const fresh = () => crypto.randomUUID();
 const sound = (id) => void playSound(id).catch(() => {});
 
-export function createEmbeddedMedia({ run, getStatus, service }) {
+export function createEmbeddedMedia({ run, getStatus, service, nativeBridge = true, onIncoming, onStageAccepted, onDirectEnd }) {
   const calls = new Map(),
     files = new Map(),
     rings = new Map(),
@@ -251,6 +251,7 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
         localCall: local,
         remoteCall: remote.nonce,
         remoteId: remote.actor,
+        signalEndpoint: id,
         displayName,
         get expiresAt() {
           return remote.last + MEDIA_HEARTBEAT_MS;
@@ -260,11 +261,13 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
         revoked: life.signal,
         iceServers: prefs.iceServers || [],
         bridgeMode,
-        mediaBridge: {
-          open: () => run('mediaBridgeOpen', bridgeArgs),
-          close: () => run('mediaBridgeClose', bridgeArgs),
-          status: () => run('mediaBridgeStatus', bridgeArgs),
-        },
+        mediaBridge: nativeBridge
+          ? {
+              open: () => run('mediaBridgeOpen', bridgeArgs),
+              close: () => run('mediaBridgeClose', bridgeArgs),
+              status: () => run('mediaBridgeStatus', bridgeArgs),
+            }
+          : undefined,
         requestBridge: () => {
           if (!offerer || bridgeMode || remote.link !== link || !authorize({ action: 'media', scope }))
             return;
@@ -293,6 +296,7 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
   function update() {
     if (closed) return;
     const now = Date.now();
+    if (ringing?.id && !allowed(ringing.scope, ringing.id, 'media')) ringing.close();
     for (const [k, v] of files) {
       if (
         v.last + 120000 < now ||
@@ -339,13 +343,34 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
         if (!active.sent.has(id) || active.sent.get(id) + heartbeatMs(id) <= now) void pulse(id);
       }
   }
-  async function showRing(id, scope) {
+  async function showRing(id, scope, session) {
     if (active?.scope === scope || ringing || closed || (rings.get(id) || 0) + 45000 > Date.now()) return;
     rings.set(id, Date.now());
     if (getProfile().status === 'dnd') return;
-    const dialog = modal(t('Sesli arama daveti'));
     const parts = scope.split('/');
     const name = getStatus().rooms.find((r) => r.local === scope)?.name || peerName(id);
+    if (onIncoming) {
+      const request = {
+        id, scope, session, name: peerName(id),
+        allowed: () => !closed && allowed(scope, id, 'media'),
+        decline() {
+          if (ringing !== request) return;
+          if (token(session)) void transmit(id, scope, { kind: 'call', decline: session }).catch(() => {});
+          request.close();
+        },
+        close() {
+          if (ringing !== request) return;
+          clearTimeout(expiry);
+          ringing = null;
+          onIncoming(null);
+        },
+      };
+      const expiry = setTimeout(request.close, 30000);
+      ringing = request;
+      onIncoming(request);
+      return;
+    }
+    const dialog = modal(t('Sesli arama daveti'));
     const info = parts.length === 3 ? { serverId: parts[1], id: parts[2], name } : { id: parts[1], name };
     ringing = { scope, close: dialog.close };
     sound('ring');
@@ -442,7 +467,8 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
             !permits(members(scope).get(self), 'speak')
           )
             return;
-          (await import('./calls.js')).acceptStageInvitation(scope);
+          if (onStageAccepted) onStageAccepted(scope);
+          else (await import('./calls.js')).acceptStageInvitation(scope);
         },
         'primary'
       )
@@ -495,14 +521,26 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
     const access = mediaAccess(scope);
     if (!access.allows(id)) return;
     if (data.kind === 'ring') {
-      void showRing(id, scope);
+      void showRing(id, scope, data.session);
       return;
     }
     if (data.kind === 'call' && !data.stageInvite) {
+      if (data.decline) {
+        if (active?.scope === scope && active.nonce === data.decline && contact(id)?.scope === scope && !calls.get(id)?.acked)
+          onDirectEnd?.(scope);
+        return;
+      }
       if (data.leave) {
+        if (
+          ringing?.id === id &&
+          ringing.scope === scope &&
+          (ringing.session === data.leave || roster.list(scope).some((entry) => entry.id === id && entry.session === data.leave))
+        ) ringing.close();
         const removed = roster.leave(id, scope, data.leave);
+        const endedDirect = active?.scope === scope && data.leave === calls.get(id)?.nonce && contact(id)?.scope === scope;
         if (active?.scope === scope && data.leave === calls.get(id)?.nonce) stopPeer(id);
         if (removed) refreshPeerMedia();
+        if (endedDirect) onDirectEnd?.(scope);
         return;
       }
       const grant = access.key(id);
@@ -666,7 +704,7 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
           ? [...members(scope).keys()].filter((id) => allowed(scope, id, 'media'))
           : [];
       if (targets.length) sound('ring');
-      for (const id of targets) void transmit(id, scope, { kind: 'ring' }).catch(() => {});
+      for (const id of targets) void transmit(id, scope, { kind: 'ring', ...(onDirectEnd ? { session: active.nonce } : {}) }).catch(() => {});
     },
     invite(scope, actor) {
       const friend = getStatus()?.contacts.find((c) => c.id === actor || c.actor === actor);
@@ -735,6 +773,17 @@ export function createEmbeddedMedia({ run, getStatus, service }) {
   return {
     receive,
     update,
+    localAccess(scope) {
+      const { grants, canConnect, type } = mediaAccess(scope);
+      const id = getStatus()?.id;
+      return {
+        connect: canConnect,
+        speak: permitsLane(grants.get(id), 'voice'),
+        stream: permitsLane(grants.get(id), 'camera'),
+        stage: type === 'stage',
+        stageOwner: type === 'stage' && stageRoom(scope)?.owner === id,
+      };
+    },
     close() {
       if (closed) return;
       end();

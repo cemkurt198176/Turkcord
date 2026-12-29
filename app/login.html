@@ -38,7 +38,7 @@
           <label id="code-label"><span data-i18n="Eski profilin kurulum kodu">Old profile setup code</span><input name="code" maxlength="43" autocomplete="off"></label>
           <div class="identity-fields">
             <label id="name-label"><span data-i18n="Görünen ad">Display name</span><input name="name" maxlength="60" autocomplete="nickname"></label>
-            <label><span data-i18n="Kullanıcı adı">Username</span><input name="username" maxlength="32" minlength="2" pattern="[a-z0-9._]{2,32}" title="2–32 lowercase letters, digits, periods, or underscores" data-i18n-title="2–32 küçük harf, rakam, nokta veya alt çizgi" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
+            <label><span data-i18n="Kullanıcı adı">Username</span><select id="saved-username" hidden></select><input name="username" maxlength="32" minlength="2" pattern="[a-z0-9._]{2,32}" title="2–32 lowercase letters, digits, periods, or underscores" data-i18n-title="2–32 küçük harf, rakam, nokta veya alt çizgi" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
           </div>
           <div class="password-field">
             <label for="password" data-i18n="Parola">Password</label>

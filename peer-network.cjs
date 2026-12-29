@@ -3,7 +3,6 @@ const { msg } = require('./app/locale-format.mjs');
 // network worker owns sockets while this process resolves access to local history.
 
 'use strict';
-const { DatabaseSync } = require('node:sqlite');
 const { join } = require('node:path');
 const { mkdirSync } = require('node:fs');
 const { EventEmitter } = require('node:events');
@@ -29,6 +28,12 @@ const {
   shortPeerLink,
 } = require('./app/peer-links.mjs');
 const { endpoint, actor, digest, directScope, eventKey, operations, frames } = require('./peer-contract.cjs');
+const { SignalRoutes, privatePacket, WIRE } = require('./native/signal/routes.cjs');
+const signalIssue = {
+  legacy: msg('Eski sürümle şifreli mesaj ve dosya alışverişi yapılamıyor. İki cihazda da Turkcord’u güncelle.'),
+  pending: msg('Şifreli bağlantı bekleniyor. İki cihazda da Turkcord’un güncel sürümünü aç.'),
+  identity: msg('Arkadaşının şifreleme kimliği değişti. Parmak izini kendisiyle doğrula, sonra arkadaşlıktan çıkarıp yeniden ekle.'),
+};
 const { normalizeZone } = require('./native/transport/srv-discovery.cjs');
 const { normalizeFriendQuery } = require('./app/friend-lookup.mjs');
 const MAX_WIRE = 196608,
@@ -99,9 +104,9 @@ class PeerNetwork extends EventEmitter {
     this.folder = folder;
     this.profile = profile;
     this.options = options;
-    const { protect, unprotect } = protection;
-    this.ledger = new PeerLedger(join(folder, 'identity.sqlite'), { name: profile.name, protect, unprotect });
-    this.settings = new DatabaseSync(join(folder, 'options.sqlite'));
+    const { protect, unprotect, openDatabase } = protection;
+    this.ledger = new PeerLedger(join(folder, 'identity.sqlite'), { name: profile.name, protect, unprotect, openDatabase });
+    this.settings = this.ledger.openDatabase(join(folder, 'options.sqlite'));
     this.settings.exec('CREATE TABLE IF NOT EXISTS options(k TEXT PRIMARY KEY,v TEXT NOT NULL)');
     this.protection = protection;
     const saved = this.get('network');
@@ -163,10 +168,12 @@ class PeerNetwork extends EventEmitter {
   }
   openJournal() {
     const id = this.ledger.id;
+    this.signalRoutes = new SignalRoutes(this);
     this.history = new HistoryStore(
       join(this.folder, 'journal-' + id + '.sqlite'),
       actor(id),
-      this.ledger.signingKey()
+      this.ledger.signingKey(),
+      this.ledger.openDatabase
     );
     this.mail = new (require('./peer-mail-runtime.cjs').MailRuntime)(this);
     void this.mail.ready().catch(() => {});
@@ -657,7 +664,7 @@ class PeerNetwork extends EventEmitter {
             this.seen.get(c.id)?.presence !== 'invisible',
           presence: this.seen.get(c.id)?.presence || 'offline',
           route: this.routes.get(c.id) || null,
-          connectionError: this.connectionErrors.get(c.id) || null,
+          connectionError: signalIssue[this.signalRoutes?.issues.get(c.id)] || this.connectionErrors.get(c.id) || null,
         })),
       rooms: this.rooms.statusRows().map((r) => ({
         id: roomId(r.policy.owner, r.policy.source),
@@ -809,6 +816,7 @@ class PeerNetwork extends EventEmitter {
           this.ledger.request(code, undefined, note);
           this.set('address/' + id, address);
         } else this.ledger.request(code, undefined, note, recipientLabel.trim());
+        await this.signalRoutes?.localFriendChange('friendChosen',id,this.contact(id)?.generation);
         // A newly sent request already authenticates its note in the ledger.
         // Only a note typed while accepting a prior request is a subsequent DM.
         this.set('intro/' + id, accepting ? note.trim() : '');
@@ -817,6 +825,7 @@ class PeerNetwork extends EventEmitter {
       }
       case 'accept':
         this.ledger.accept(arg);
+        await this.signalRoutes?.localFriendChange('friendChosen',arg,this.contact(arg)?.generation);
         affected = [arg];
         break;
       case 'block': {
@@ -831,7 +840,11 @@ class PeerNetwork extends EventEmitter {
       case 'remove':
         this.set('intro/' + arg, '');
         if (this.isBlocked(arg)) this.ledger.unblock(arg);
-        else this.ledger.remove(arg);
+        else {
+          const previous = this.ledger.generation(arg);
+          this.ledger.remove(arg);
+          await this.signalRoutes?.localFriendChange('friendRemoved',arg,previous);
+        }
         this.seen.delete(arg);
         affected = [arg];
         break;
@@ -844,6 +857,7 @@ class PeerNetwork extends EventEmitter {
         if (this.history.scopes().length || this.rooms.rows.size)
           throw Error(msg('Kurtarma için kullanılmamış bir yerel profil aç.'));
         this.ledger.restoreIdentity(arg?.pem, arg?.recoveryCode, this.options.usernameOwner);
+        await this.signalRoutes.close();
         this.coordination?.close();
         this.coordination = null;
         const t = this.transport;
@@ -962,6 +976,9 @@ class PeerNetwork extends EventEmitter {
       case 'mediaBridgeClose':
       case 'mediaBridgeStatus':
         return this.mediaBridge(op, arg);
+      case 'sealDataChannel':
+      case 'openDataChannel':
+        return this.signalRoutes.channel(arg, op === 'sealDataChannel');
       case 'signal': {
         const { id, scope, data } = arg || {},
           info = this.scopeInfo(scope);
@@ -1037,14 +1054,28 @@ class PeerNetwork extends EventEmitter {
     )
       fail();
     if (this.isBlocked(id) && kind !== 'ledger') fail();
-    const packet = { v: 1, kind, body },
-      now = Date.now(),
+    let packet = { v: 1, kind, body };
+    const now = Date.now(),
       file = kind === 'signal' && body?.data?.kind === 'file';
+    const privateContent = privatePacket(kind, body);
+    const authorizeSend = () => {
+      if (this.closed || (privateContent && (this.isBlocked(id) || this.ledger.isRetired()))) fail();
+      if (file || (kind === 'signal' && body?.data?.kind === 'board')) this.assertFileRoute(id, body);
+      if (kind === 'history') {
+        const info = this.common(id).find(s => s.scope === body.scope);
+        if (!info || (info.row?.policy.rev || 0) !== body.rev ||
+            (info.peer && body.generation !== this.ledger.generation(id))) fail();
+      }
+    };
     let metric, error;
-    if (file) this.assertFileRoute(id, body);
+    authorizeSend();
+    if (privateContent) {
+      packet = { v: 1, kind: 'signal-content', body: await this.signalRoutes.seal(id, WIRE, [kind,body]) };
+    }
     const relayFirst = coord?.ready && this.relayPreferred.get(id) > now;
     if (relayFirst) {
       if (file) await this.paceFileRelay(id, body);
+      authorizeSend();
       try {
         metric = await coord.send(id, packet);
       } catch (e) {
@@ -1055,7 +1086,7 @@ class PeerNetwork extends EventEmitter {
     if (!metric && t && this.state === 'ready' && !this.options.forceHttpsRelay) {
       let hint = this.get('address/' + id) || undefined;
       if (!hint && this.coordination?.ready) hint = (await this.coordination.hint(id)) || undefined;
-      if (file) this.assertFileRoute(id, body);
+      authorizeSend();
       try {
         metric = await t.send(id, packet, hint);
       } catch (e) {
@@ -1064,6 +1095,7 @@ class PeerNetwork extends EventEmitter {
     }
     if (!metric && coord?.ready && !relayFirst) {
       if (file) await this.paceFileRelay(id, body);
+      authorizeSend();
       try {
         metric = await coord.send(id, packet);
         this.relayPreferred.set(id, Date.now() + 60000);
@@ -1226,6 +1258,8 @@ class PeerNetwork extends EventEmitter {
       presence: this.presence,
       inventory,
       roomSync: 1,
+      signalVersion: 1,
+      signalSession: Boolean(await this.signalRoutes?.hasStoredSession(id)),
       profileTag: canShow ? profile?.tag : null,
     });
   }
@@ -1246,6 +1280,16 @@ class PeerNetwork extends EventEmitter {
       this.rate.set(id, rate);
     }
     if (++rate.count > 180 || (rate.bytes += Buffer.byteLength(JSON.stringify(p))) > 2 * 1024 * 1024) return;
+    if (p.kind === 'signal-keys') return this.signalRoutes.handshake(id, p.body);
+    if (p.kind === 'signal-content') {
+      const inner = await this.signalRoutes.open(id, WIRE, p.body);
+      if (!Array.isArray(inner) || inner.length !== 2 || !privatePacket(inner[0],inner[1]) || !inner[1]) return;
+      p = { kind: inner[0], body: inner[1] };
+    } else if (privatePacket(p.kind,p.body)) return;
+    return this.receivePacket(id, p);
+  }
+  async receivePacket(id, p) {
+    const now = Date.now();
     const b = p.body;
     if (p.kind === 'ledger') {
       const privacy = this.get('privacy');
@@ -1348,6 +1392,10 @@ class PeerNetwork extends EventEmitter {
     }
     const common = this.common(id);
     if (!common.length) return;
+    if (p.kind === 'session-ready') {
+      if (b?.ack === false) await this.send(id,'session-ready',{ ack: true });
+      return;
+    }
     if (p.kind === 'profile') {
       if (b?.get) {
         const doc = this.get('selfProfile');
@@ -1365,6 +1413,10 @@ class PeerNetwork extends EventEmitter {
         return;
       const previous = this.seen.get(id);
       this.seen.set(id, { at: now, presence: b.presence, name: b.name });
+      if (this.signalRoutes) {
+        if (b.signalVersion === 1) void this.signalRoutes.warm(id,b.signalSession).catch(() => {});
+        else this.signalRoutes.issue(id,'legacy');
+      }
       if (!previous || previous.presence !== b.presence || previous.name !== b.name) this.emitUpdate();
       if (
         typeof b.profileTag === 'string' &&
@@ -1612,6 +1664,7 @@ class PeerNetwork extends EventEmitter {
   close() {
     if (this.closed) return;
     this.closed = true;
+    void this.signalRoutes.close().catch(() => {});
     clearInterval(this.timer);
     clearTimeout(this.notice);
     clearTimeout(this.tickTimer);

@@ -127,14 +127,15 @@ function validateFrame(f, from, to) {
 
 // All writes occur in an immediate transaction. The renderer never receives the key or supplies an authenticated sender.
 class PeerLedger {
-  constructor(file, { name, protect, unprotect }) {
+  constructor(file, { name, protect, unprotect, openDatabase = path => new DatabaseSync(path) }) {
     check(
       validName(name) && typeof protect === 'function' && typeof unprotect === 'function',
       msg('Eş kimliği koruması gerekli.')
     );
     this.name = name;
     this.protect = protect;
-    this.db = new DatabaseSync(file);
+    this.openDatabase = openDatabase;
+    this.db = openDatabase(file);
     try {
       this.db.exec(`
         PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=3000; PRAGMA max_page_count=65536;

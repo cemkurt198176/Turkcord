@@ -2,6 +2,10 @@ import { msg } from './locale-format.mjs';
 
 // Keep published entries so people who skip a release can read its highlights.
 export const releaseHighlights = {
+  '1.0.15': [
+    msg('Mesajlar ve dosyalar Signal ile şifrelenir. İkiniz de güncel sürümü açtığınızda sohbetiniz eşitlenir.'),
+    msg('Sohbetlerin, eklerin ve profil ayarların bu cihazda şifrelenir. Kayıtlı kullanıcı adını girişte seçebilirsin. Beni hatırla aynı Windows hesabında çalışmaya devam eder.'),
+  ],
   '1.0.14': [
     msg('Yayın zamanın kesintiden sonra tekrar okunabildiğinde WolfJam seni odadaki videonun kaldığı yere getirir. Reklam için düğmeye basman gerekmez.'),
     msg('WolfJam artık kendi tarayıcısında açılır. Sekmeyi kapattığında yalnızca sen dinlemeden çıkarsın. Odadan duraklatıp devam ettiğinizde bağlantı kaldığınız zamandan açılır.'),

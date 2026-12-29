@@ -1,19 +1,18 @@
-import { installRendezvousAdapter } from './rendezvous.js';
-import { installActionFeedback } from './action-feedback.js';
-import { initializeIdentity } from './account-switch.js';
-import { installSocialProviders, LocalSocialService, localAttachments } from './social-service.mjs';
+import { migrateBrowserStorage } from './profile-storage-migration.js';
+import { bindWorkspaceStorage } from './profile-storage.js';
+import { t } from './i18n.js';
 
-await initializeIdentity();
-installActionFeedback();
-installSocialProviders({
-  social: new LocalSocialService(window.localStorage),
-  attachments: localAttachments,
-});
-await installRendezvousAdapter();
-const { installEmbeddedPeers } = await import('./embedded-peers.js');
-try {
-  await installEmbeddedPeers((await import('./social-service.mjs')).getSocialService());
-} catch (error) {
-  console.warn('Yerel eş ağı başlatılamadı:', error.message);
+async function openWorkspace() {
+  if (document.readyState !== 'complete') await new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+  try {
+    await migrateBrowserStorage();
+    bindWorkspaceStorage();
+  } catch {
+    const notice = document.querySelector('#notice');
+    notice.hidden = false;
+    notice.textContent = t('Yerel profil dizini açılamadı.');
+    return;
+  }
+  await import('./workspace-start.js');
 }
-await import('./shell.js');
+void openWorkspace();

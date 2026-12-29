@@ -5,6 +5,7 @@ const { join } = require('node:path');
 const { PeerMail, mailReady } = require('./peer-mail.cjs');
 const { directScope, actor, eventKey, endpoint } = require('./peer-contract.cjs');
 const { MAX_ROWS, FRAME_BUDGET } = require('./sync-store.cjs');
+const { MAIL } = require('./native/signal/routes.cjs');
 const originPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const HEX = /^[0-9a-f]{64}$/;
 function check(ok) {
@@ -97,16 +98,14 @@ class MailRuntime {
       after = b.last;
     }
     if (after >= head || (last === null && batches.length >= 64)) return;
+    const sessions = await this.manager.signalRoutes.sessions();
+    if (!await sessions.hasSession(peer)) return;
     let rows = history.batch(scope, origin, after);
     if (last !== null) rows = rows.filter((e) => e.seq <= last);
     if (!rows.length) return;
     last = rows.at(-1).seq;
-    const envelope = this.mail.seal(
-      relay,
-      peer,
-      { type: 'history', scope, origin, rows },
-      origin + '/' + (after + 1) + '/' + last
-    );
+    const envelope = await this.seal(relay, peer, epoch, { type: 'history', scope, origin, rows },
+      origin + '/' + (after + 1) + '/' + last);
     this.db
       .prepare(
         `INSERT INTO batches VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
@@ -114,6 +113,58 @@ class MailRuntime {
       )
       .run(envelope.id, relay, peer, epoch, origin, after + 1, last, Date.now() + 20000, envelope.expires);
     await this.manager.send(relay, 'mail', { op: 'deposit', envelope });
+  }
+  async seal(relay, peer, epoch, value, logicalId) {
+    const routes = this.manager.signalRoutes;
+    const sessions = await routes.sessions();
+    const key = JSON.stringify([relay,peer,epoch,logicalId]);
+    const permitted = () => check(!this.closed && this.ledger.generation(peer) === epoch &&
+      this.ledger.trusted(relay) && this.config().relays.includes(relay));
+    const select = db => db.prepare('SELECT envelope FROM signal_mail_outbox WHERE id=?').get(key);
+    const cached = await sessions.withStore(db => {
+      permitted();
+      db.exec('CREATE TABLE IF NOT EXISTS signal_mail_outbox(id TEXT PRIMARY KEY, expires INTEGER NOT NULL, envelope TEXT NOT NULL)');
+      db.prepare('DELETE FROM signal_mail_outbox WHERE expires<=?').run(Date.now());
+      return select(db);
+    });
+    if (cached) return JSON.parse(cached.envelope);
+    // Store exactly the ciphertext that advanced the sender ratchet. Retrying a failed
+    // deposit, including after a restart, must deliver the original envelope.
+    let envelope;
+    await routes.seal(peer, MAIL, [epoch,value], (frame,db) => {
+      permitted();
+      const competing = select(db);
+      if (competing) { envelope = JSON.parse(competing.envelope); return; }
+      check(db.prepare('SELECT count(*) AS n FROM signal_mail_outbox').get().n < 4096);
+      envelope = this.mail.seal(relay, peer, { type:'signal', frame }, logicalId);
+      db.prepare('INSERT INTO signal_mail_outbox VALUES(?,?,?)').run(key,envelope.expires,JSON.stringify(envelope));
+    });
+    return envelope;
+  }
+  async readDelivery(peer, envelope) {
+    const {sender, payload, id} = this.mail.open(peer,envelope);
+    check(payload.type === 'signal' && payload.frame);
+    const routes = this.manager.signalRoutes;
+    const sessions = await routes.sessions();
+    const cached = await sessions.withStore(db => {
+      db.exec('CREATE TABLE IF NOT EXISTS signal_mail_inbox(id TEXT PRIMARY KEY, expires INTEGER NOT NULL, payload TEXT NOT NULL)');
+      db.prepare('DELETE FROM signal_mail_inbox WHERE expires<=?').run(Date.now());
+      return db.prepare('SELECT payload FROM signal_mail_inbox WHERE id=?').get(id);
+    });
+    const unpack = record => {
+      check(!this.closed && Array.isArray(record) && record.length === 2 &&
+            this.ledger.trusted(sender) && this.ledger.generation(sender) === record[0]);
+      return record[1];
+    };
+    if (cached) return {sender, id, payload: unpack(JSON.parse(cached.payload))};
+    // Keep an authenticated, bounded local copy until expiry so a crash after a ratchet
+    // step or a lost relay acknowledgement can resume the same durable journal operation.
+    const received = await routes.open(sender, MAIL, payload.frame, (record, db) => {
+      unpack(record);
+      check(db.prepare('SELECT count(*) AS n FROM signal_mail_inbox').get().n < 4096);
+      db.prepare('INSERT INTO signal_mail_inbox VALUES(?,?,?)').run(id, envelope.expires, JSON.stringify(record));
+    });
+    return {sender, id, payload: unpack(received)};
   }
   async receive(peer, body) {
     await this.ready();
@@ -156,7 +207,7 @@ class MailRuntime {
       return;
     }
     check(op === 'delivery');
-    const { sender, payload, id } = this.mail.open(peer, body.envelope);
+    const { sender, payload, id } = await this.readDelivery(peer, body.envelope);
     const scope = directScope(this.ledger.id, sender);
     check(payload.scope === scope && originPattern.test(payload.origin));
     const epoch = this.ledger.generation(sender),
@@ -202,9 +253,8 @@ class MailRuntime {
       if (changed) this.manager.emit('event', { type: 'history', scope, peer: sender });
       const seq = history.head(scope, payload.origin),
         proof = history.proof(scope, payload.origin, seq);
-      const receipt = this.mail.seal(
-        peer,
-        sender,
+      const receipt = await this.seal(
+        peer, sender, epoch,
         { type: 'cursor', scope, origin: payload.origin, seq, proof },
         'cursor/' + payload.origin + '/' + seq
       );

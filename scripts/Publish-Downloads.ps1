@@ -1,5 +1,5 @@
 # Publish the Windows build from the same commit as the public source tag.
-# Upload both verified assets to a draft before allowing clients to discover it.
+# Upload the verified package, update record and available source archive to a draft.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][hashtable]$Headers,
@@ -12,6 +12,8 @@ if ($Repository -cnotmatch '^[A-Za-z0-9-]+/Turkcord$') { throw 'Unexpected publi
 $api = "https://api.github.com/repos/$Repository"
 $assets = Join-Path $PSScriptRoot '../release'
 $files = @('Turkcord-Portable-Windows-x64.zip','update.json')
+$sourceName = "Turkcord-Source-$Tag.zip"
+if (Test-Path -LiteralPath (Join-Path $assets $sourceName) -PathType Leaf) { $files += $sourceName }
 $record = Get-Content -Raw -LiteralPath (Join-Path $assets 'update.json') | ConvertFrom-Json
 if ($record.label -cne $Tag) { throw 'Update tag mismatch.' }
 
@@ -78,8 +80,9 @@ for ($page = 1; ; $page++) {
     foreach ($item in $batch) {
         if ($item.id -eq $latest.id -or $item.draft -or $item.prerelease -or
             $item.published_at -ge $latest.published_at -or $item.tag_name -cnotmatch '^v\d+\.\d+(?:\.\d+)?$' -or
-            $item.name -cne "Turkcord $($item.tag_name)" -or $item.assets.Count -ne 2 -or
-            $files[0] -cnotin $item.assets.name -or $files[1] -cnotin $item.assets.name) { continue }
+            $item.name -cne "Turkcord $($item.tag_name)" -or $item.assets.Count -notin @(2,3) -or
+            $files[0] -cnotin $item.assets.name -or $files[1] -cnotin $item.assets.name -or
+            ($item.assets.Count -eq 3 -and "Turkcord-Source-$($item.tag_name).zip" -cnotin $item.assets.name)) { continue }
         $previous += $item
     }
     if ($batch.Count -lt 100) { break }

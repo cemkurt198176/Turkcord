@@ -36,6 +36,7 @@ async function open(name, store, create) {
 }
 
 async function sameFile(a, b) {
+  if (a === true) return b === true;
   if (
     !(a instanceof Blob) ||
     !(b instanceof Blob) ||
@@ -107,6 +108,8 @@ async function transfer(port, prefix) {
     ]),
   });
   const databases = await indexedDB.databases();
+  const expected = new Set(Object.keys(stores).map(name => prefix + name.slice('turkcord'.length)));
+  if (databases.some(entry => !expected.has(entry.name))) throw Error('Unknown legacy database');
   const copied = [];
   for (const [name, store] of Object.entries(stores)) {
     const original = prefix + name.slice('turkcord'.length);
@@ -117,8 +120,8 @@ async function transfer(port, prefix) {
       while (true) {
         const source = db.transaction(store).objectStore(store);
         const [keys, values] = await Promise.all([
-          request(source.getAllKeys(range, 16)),
-          request(source.getAll(range, 16)),
+          request(source.getAllKeys(range, 1)),
+          request(source.getAll(range, 1)),
         ]);
         if (!keys.length) break;
         await send({ name, keys, values });
@@ -138,6 +141,7 @@ async function transfer(port, prefix) {
   for (const [key, value] of settings) {
     if (localStorage.getItem(key) === value) localStorage.removeItem(key);
   }
+  if (localStorage.length || (await indexedDB.databases()).length) throw Error('Legacy storage changed');
   report('done');
 }
 

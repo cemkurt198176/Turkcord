@@ -1,0 +1,8 @@
+{
+  "name": "turkcord-signal",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@signalapp/libsignal-client": "0.110.0"
+  }
+}

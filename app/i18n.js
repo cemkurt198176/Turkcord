@@ -50,9 +50,11 @@ export function setLanguage(code) {
   if (!Object.hasOwn(catalogs, code)) return false;
   applyLocale(code);
   if (win) {
-    try { win.localStorage.setItem(storageKey, code); } catch { /* Optional in sandboxed auxiliary windows. */ }
     const desktop = win.desktop || win.opener?.desktop;
-    desktop?.setLanguage?.(code);
+    if (desktop?.setLanguage) desktop.setLanguage(code);
+    else {
+      try { win.localStorage.setItem(storageKey, code); } catch { /* Optional browser preference. */ }
+    }
   }
   return true;
 }

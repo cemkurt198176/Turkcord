@@ -1250,7 +1250,7 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
               const status = el(
                 'p',
                 null,
-                t('Üç saniye boyunca Turkcord’un işlem ve çizim sürelerini kaydeder. Son kayıt bu profilin diagnostics klasöründe saklanır.')
+                t('Üç saniye boyunca Turkcord’un işlem ve çizim sürelerini kaydeder. Kayıt profilinde şifreli saklanır. Kaydet’i seçerek bir kopyasını dışa aktarabilirsin.')
               );
               status.setAttribute('role', 'status');
               const start = btn(t('Kaydı başlat'), async () => {
@@ -1260,7 +1260,9 @@ export function openSettings({ section = 'account', onClose, serverProfile = '' 
                   const result = await window.desktop.capturePerformanceTrace();
                   status.textContent =
                     t('Kayıt tamamlandı · {size} KB · {file}', { size: Math.ceil(result.bytes / 1024), file: result.file });
-                  start.replaceWith(btn(t('Klasörde göster'), () => window.desktop.revealPerformanceTrace()));
+                  start.replaceWith(btn(t('Kaydet'), () => window.desktop.revealPerformanceTrace().catch(() => {
+                    status.textContent = t('Performans kaydı tamamlanamadı.');
+                  })));
                 } catch {
                   status.textContent = t('Performans kaydı tamamlanamadı.');
                   start.disabled = false;

@@ -15,6 +15,8 @@ const operations = Object.freeze([
   'exportIdentity',
   'restoreIdentity',
   'signal',
+  'sealDataChannel',
+  'openDataChannel',
   'mediaBridgeOpen',
   'mediaBridgeClose',
   'mediaBridgeStatus',
@@ -32,6 +34,8 @@ const operations = Object.freeze([
   'createIntroduction',
 ]);
 const frames = Object.freeze([
+  'signal-keys',
+  'signal-content',
   'ledger',
   'friend-sync',
   'hello',
