@@ -1,6 +1,12 @@
 import { msg } from './locale-format.mjs';
 // Trusted main-renderer boundary. All positions are in Windows logical pixels.
 export const GRID_WINDOW = 'turkcord-float-grid';
+export const BRUSH_WINDOW = 'turkcord-float-tile-00000000-0000-4000-8000-000000000016';
+export const BRUSH_SIDE = 25;
+export const brushWindowOptions = Object.freeze({
+  width: BRUSH_SIDE, height: BRUSH_SIDE, minWidth: BRUSH_SIDE, minHeight: BRUSH_SIDE,
+  maxWidth: BRUSH_SIDE, maxHeight: BRUSH_SIDE, transparent: true, backgroundColor: '#00000000',
+});
 export const MAX_FLOAT_WINDOWS = 25;
 export const FLOAT_ACTIONS = Object.freeze(['bounds', 'move', 'shape', 'show', 'hide', 'close']);
 export const isFloatingWindowName = (name) =>
@@ -36,10 +42,10 @@ export function scaledFloatingGrip(grip, previous, next) {
   };
 }
 
-export function constrainFloatingBounds(value, area, grip = null, pointer = null) {
+export function constrainFloatingBounds(value, area, grip = null, pointer = null, minimumSide = 28) {
   const b = checkedBounds(value);
-  const width = Math.min(area.width, Math.max(28, b.width)),
-    height = Math.min(area.height, Math.max(28, b.height));
+  const width = Math.min(area.width, Math.max(minimumSide, b.width)),
+    height = Math.min(area.height, Math.max(minimumSide, b.height));
   // When entering a smaller monitor forces a resize, keep the same part
   // of the window under the user's pointer.
   if (pointer && (width !== b.width || height !== b.height)) {
@@ -87,7 +93,7 @@ function distanceSquared(point, area) {
 
 // Electron reports the desktop in DIPs, including negative origins. Do not
 // multiply coordinates by the scale factor of the monitor being left.
-export function floatingPlacement(value, displays, { grip, pointer, displayId } = {}) {
+export function floatingPlacement(value, displays, { grip, pointer, displayId, minimumSide } = {}) {
   const bounds = checkedBounds(value);
   const local = grip ? checkedShape([grip], bounds)[0] : null;
   const handle = local ? { ...local, x: bounds.x + local.x, y: bounds.y + local.y } : bounds;
@@ -119,9 +125,9 @@ export function floatingPlacement(value, displays, { grip, pointer, displayId } 
   // Rehome the whole window after an unplug or a stale saved placement.
   // Normal moves can reach every physical edge, including the taskbar side.
   if (!pointer && (!covered || (displayId != null && !prior))) {
-    return { display, bounds: constrainFloatingBounds(bounds, display.workArea) };
+    return { display, bounds: constrainFloatingBounds(bounds, display.workArea, null, null, minimumSide) };
   }
-  const next = constrainFloatingBounds(bounds, display.bounds, local, pointer && point);
+  const next = constrainFloatingBounds(bounds, display.bounds, local, pointer && point, minimumSide);
   // A handle spanning a seam is already reachable. Clamping it to one
   // monitor would make the window jump when the cursor crosses that seam.
   if (

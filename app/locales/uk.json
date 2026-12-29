@@ -1,4 +1,10 @@
 {
+  "Üst çubuğa geri koymak için sürükle veya sağ tıkla.": "Перетягніть кнопку на панель інструментів або клацніть її правою кнопкою миші, щоб закріпити.",
+  "Ayrılmış fırça panelini küçülttüğünde, panel üst çubuktaki düğmeyle aynı boyutta bir kareye dönüşür.": "Коли ви згортаєте від’єднану панель пензлів, вона стає квадратною кнопкою такого ж розміру, як на панелі інструментів.",
+  "Medyayı aç": "Відкрити медіафайл",
+  "Orijinal boyut": "Початковий розмір",
+  "Pencereye sığdır": "Припасувати до вікна",
+  "Sohbette bir fotoğrafa, GIF’e veya videoya tıklayarak büyük görünümde açabilir, pencereye sığdırabilir ya da orijinal boyutunda görüntüleyebilirsin.": "Натисни на фото, GIF чи відео в чаті, щоб відкрити його в більшому розмірі. Можна переглядати в початковому розмірі або припасувати до вікна.",
   "Üç saniye boyunca Turkcord’un işlem ve çizim sürelerini kaydeder. Kayıt profilinde şifreli saklanır. Kaydet’i seçerek bir kopyasını dışa aktarabilirsin.": "Записує три секунди обробки та відтворення інтерфейсу. Запис зберігається у профілі в зашифрованому вигляді. Натисніть «Зберегти», щоб експортувати копію.",
   "Eski sürümle şifreli mesaj ve dosya alışverişi yapılamıyor. İki cihazda da Turkcord’u güncelle.": "Оновіть Turkcord на обох пристроях, щоб обмінюватися зашифрованими повідомленнями та файлами.",
   "Şifreli bağlantı bekleniyor. İki cihazda da Turkcord’un güncel sürümünü aç.": "Очікуємо на захищене з’єднання. Відкрийте найновішу версію Turkcord на обох пристроях.",
@@ -850,7 +856,6 @@
   "Kapat": "Закрити",
   "Kapat (Esc)": "Закрити (Esc)",
   "Kapat düğmesi Turkcord’u sistem tepsisine küçültsün": "Після закриття вікна залишати Turkcord в області сповіщень",
-  "Kapat ve üst çubuğa geri koy": "Закрити й закріпити на верхній панелі",
   "Kare Hızı": "Частота кадрів",
   "Kare hızı": "Частота кадрів",
   "Karşı tarafın kabul etmesi bekleniyor": "Очікує на підтвердження іншого учасника",

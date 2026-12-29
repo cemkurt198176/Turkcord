@@ -1,4 +1,10 @@
 {
+  "Üst çubuğa geri koymak için sürükle veya sağ tıkla.": "Drag back to the toolbar or right-click to dock.",
+  "Ayrılmış fırça panelini küçülttüğünde, panel üst çubuktaki düğmeyle aynı boyutta bir kareye dönüşür.": "When you collapse the detached brush panel, it becomes a square the size of its toolbar button.",
+  "Medyayı aç": "Open media",
+  "Orijinal boyut": "Original size",
+  "Pencereye sığdır": "Fit to window",
+  "Sohbette bir fotoğrafa, GIF’e veya videoya tıklayarak büyük görünümde açabilir, pencereye sığdırabilir ya da orijinal boyutunda görüntüleyebilirsin.": "Click a photo, GIF, or video in chat to open it. Fit it to your window or switch to its original size for a closer look.",
   "Üç saniye boyunca Turkcord’un işlem ve çizim sürelerini kaydeder. Kayıt profilinde şifreli saklanır. Kaydet’i seçerek bir kopyasını dışa aktarabilirsin.": "Record three seconds of processing and rendering activity. Turkcord encrypts the trace in your profile. Choose Save to export a copy.",
   "Eski sürümle şifreli mesaj ve dosya alışverişi yapılamıyor. İki cihazda da Turkcord’u güncelle.": "Update Turkcord on both devices to exchange encrypted messages and files.",
   "Şifreli bağlantı bekleniyor. İki cihazda da Turkcord’un güncel sürümünü aç.": "Waiting for a secure connection. Open the latest Turkcord on both devices.",
@@ -850,7 +856,6 @@
   "Kapat": "Close",
   "Kapat (Esc)": "Close (Esc)",
   "Kapat düğmesi Turkcord’u sistem tepsisine küçültsün": "Keep Turkcord in the system tray when I close the window",
-  "Kapat ve üst çubuğa geri koy": "Close and dock in the top bar",
   "Kare Hızı": "Frame rate",
   "Kare hızı": "Frame rate",
   "Karşı tarafın kabul etmesi bekleniyor": "Waiting for them to accept",

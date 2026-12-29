@@ -2,6 +2,12 @@ import { msg } from './locale-format.mjs';
 
 // Keep published entries so people who skip a release can read its highlights.
 export const releaseHighlights = {
+  '1.0.17': [
+    msg('Ayrılmış fırça panelini küçülttüğünde, panel üst çubuktaki düğmeyle aynı boyutta bir kareye dönüşür.'),
+  ],
+  '1.0.16': [
+    msg('Sohbette bir fotoğrafa, GIF’e veya videoya tıklayarak büyük görünümde açabilir, pencereye sığdırabilir ya da orijinal boyutunda görüntüleyebilirsin.'),
+  ],
   '1.0.15': [
     msg('Mesajlar ve dosyalar Signal ile şifrelenir. İkiniz de güncel sürümü açtığınızda sohbetiniz eşitlenir.'),
     msg('Sohbetlerin, eklerin ve profil ayarların bu cihazda şifrelenir. Kayıtlı kullanıcı adını girişte seçebilirsin. Beni hatırla aynı Windows hesabında çalışmaya devam eder.'),

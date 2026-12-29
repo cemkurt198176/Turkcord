@@ -173,6 +173,9 @@ const floatingPlacements = new WeakMap();
 let displayRefresh;
 const {
   isFloatingWindowName,
+  BRUSH_WINDOW,
+  BRUSH_SIDE,
+  brushWindowOptions,
   MAX_FLOAT_WINDOWS,
   FLOAT_ACTIONS,
   floatingPlacement,
@@ -270,6 +273,10 @@ function floatingState(win, display) {
   };
 }
 function placeFloatingWindow(win, displays, requested, options) {
+  if (win === floatingWindows.get(BRUSH_WINDOW)) {
+    requested = { ...requested, width: BRUSH_SIDE, height: BRUSH_SIDE };
+    options = { ...options, grip: null, minimumSide: BRUSH_SIDE };
+  }
   const { bounds, display } = floatingPlacement(requested, displays, options);
   const previous = win.getBounds();
   if (
@@ -1332,6 +1339,7 @@ async function start() {
         height: 320,
         transparent: frameName === 'turkcord-float-grid',
         backgroundColor: frameName === 'turkcord-float-grid' ? '#00000000' : '#151418',
+        ...(frameName === BRUSH_WINDOW ? brushWindowOptions : {}),
         roundedCorners: false,
         hasShadow: false,
         webPreferences: {
@@ -1372,7 +1380,7 @@ async function start() {
       for (const event of ['show', 'restore', 'resize', 'move'])
         child.on(event, () => restoreFloatingRegion(child, event === 'show' || event === 'restore'));
       child.webContents.on('content-bounds-updated', (event) => event.preventDefault());
-      if (name === 'turkcord-float-tile-00000000-0000-4000-8000-000000000016')
+      if (name === BRUSH_WINDOW)
         sourceBoard.addToolWindow(child);
       else child.setContentProtection(protectCapture);
       child.removeMenu();

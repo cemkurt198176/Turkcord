@@ -1,4 +1,10 @@
 {
+  "Üst çubuğa geri koymak için sürükle veya sağ tıkla.": "Trascina il pulsante sulla barra degli strumenti o fai clic destro per riagganciarlo.",
+  "Ayrılmış fırça panelini küçülttüğünde, panel üst çubuktaki düğmeyle aynı boyutta bir kareye dönüşür.": "Quando riduci il pannello dei pennelli sganciato, diventa un quadratino delle stesse dimensioni del pulsante sulla barra degli strumenti.",
+  "Medyayı aç": "Apri contenuto multimediale",
+  "Orijinal boyut": "Dimensioni originali",
+  "Pencereye sığdır": "Adatta alla finestra",
+  "Sohbette bir fotoğrafa, GIF’e veya videoya tıklayarak büyük görünümde açabilir, pencereye sığdırabilir ya da orijinal boyutunda görüntüleyebilirsin.": "Fai clic su una foto, una GIF o un video in chat per aprirlo. Puoi adattarlo alla finestra o visualizzarlo nelle dimensioni originali.",
   "Üç saniye boyunca Turkcord’un işlem ve çizim sürelerini kaydeder. Kayıt profilinde şifreli saklanır. Kaydet’i seçerek bir kopyasını dışa aktarabilirsin.": "Registra tre secondi di elaborazione e rendering. La traccia viene cifrata nel tuo profilo. Seleziona Salva per esportarne una copia.",
   "Eski sürümle şifreli mesaj ve dosya alışverişi yapılamıyor. İki cihazda da Turkcord’u güncelle.": "Aggiornate Turkcord su entrambi i dispositivi per scambiare messaggi e file cifrati.",
   "Şifreli bağlantı bekleniyor. İki cihazda da Turkcord’un güncel sürümünü aç.": "In attesa di una connessione sicura. Aprite la versione più recente di Turkcord su entrambi i dispositivi.",
@@ -850,7 +856,6 @@
   "Kapat": "Chiudi",
   "Kapat (Esc)": "Chiudere (Esc)",
   "Kapat düğmesi Turkcord’u sistem tepsisine küçültsün": "Mantieni Turkcord nell’area di notifica quando chiudo la finestra",
-  "Kapat ve üst çubuğa geri koy": "Chiudi e riaggancia alla barra superiore",
   "Kare Hızı": "Frequenza dei fotogrammi",
   "Kare hızı": "Frequenza dei fotogrammi",
   "Karşı tarafın kabul etmesi bekleniyor": "In attesa della conferma dell’altra persona",

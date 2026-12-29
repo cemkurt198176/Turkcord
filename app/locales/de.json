@@ -1,4 +1,10 @@
 {
+  "Üst çubuğa geri koymak için sürükle veya sağ tıkla.": "Zieh die Schaltfläche zurück zur Symbolleiste oder docke sie per Rechtsklick an.",
+  "Ayrılmış fırça panelini küçülttüğünde, panel üst çubuktaki düğmeyle aynı boyutta bir kareye dönüşür.": "Wenn du die abgelöste Pinselleiste einklappst, bleibt ein Quadrat in der Größe ihrer Schaltfläche in der Symbolleiste.",
+  "Medyayı aç": "Medium öffnen",
+  "Orijinal boyut": "Originalgröße",
+  "Pencereye sığdır": "Ans Fenster anpassen",
+  "Sohbette bir fotoğrafa, GIF’e veya videoya tıklayarak büyük görünümde açabilir, pencereye sığdırabilir ya da orijinal boyutunda görüntüleyebilirsin.": "Klicke im Chat auf ein Foto, GIF oder Video, um es groß zu öffnen. Du kannst es ans Fenster anpassen oder in Originalgröße ansehen.",
   "Üç saniye boyunca Turkcord’un işlem ve çizim sürelerini kaydeder. Kayıt profilinde şifreli saklanır. Kaydet’i seçerek bir kopyasını dışa aktarabilirsin.": "Zeichnet drei Sekunden lang die Verarbeitung und Darstellung auf. Die Aufzeichnung wird verschlüsselt in deinem Profil gespeichert. Über „Speichern“ kannst du eine Kopie exportieren.",
   "Eski sürümle şifreli mesaj ve dosya alışverişi yapılamıyor. İki cihazda da Turkcord’u güncelle.": "Aktualisiert Turkcord auf beiden Geräten, um verschlüsselte Nachrichten und Dateien auszutauschen.",
   "Şifreli bağlantı bekleniyor. İki cihazda da Turkcord’un güncel sürümünü aç.": "Die sichere Verbindung steht noch aus. Öffnet die aktuelle Version von Turkcord auf beiden Geräten.",
@@ -850,7 +856,6 @@
   "Kapat": "Schließen",
   "Kapat (Esc)": "Schließen (Esc)",
   "Kapat düğmesi Turkcord’u sistem tepsisine küçültsün": "Turkcord beim Schließen im Infobereich lassen",
-  "Kapat ve üst çubuğa geri koy": "Schließen und Andocken in der oberen Leiste",
   "Kare Hızı": "Bildrate",
   "Kare hızı": "Bildrate",
   "Karşı tarafın kabul etmesi bekleniyor": "Wartet auf die Zusage der anderen Person",

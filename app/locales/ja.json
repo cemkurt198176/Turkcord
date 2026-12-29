@@ -1,4 +1,10 @@
 {
+  "Üst çubuğa geri koymak için sürükle veya sağ tıkla.": "ツールバーにドラッグするか、右クリックすると元の位置に戻せます。",
+  "Ayrılmış fırça panelini küçülttüğünde, panel üst çubuktaki düğmeyle aynı boyutta bir kareye dönüşür.": "切り離したブラシパネルを折りたたむと、ツールバーのボタンと同じ大きさの正方形になります。",
+  "Medyayı aç": "メディアを開く",
+  "Orijinal boyut": "元のサイズ",
+  "Pencereye sığdır": "ウィンドウに合わせる",
+  "Sohbette bir fotoğrafa, GIF’e veya videoya tıklayarak büyük görünümde açabilir, pencereye sığdırabilir ya da orijinal boyutunda görüntüleyebilirsin.": "チャットの写真やGIF、動画をクリックすると、大きく表示できます。ウィンドウに合わせて表示することも、元のサイズで見ることもできます。",
   "Üç saniye boyunca Turkcord’un işlem ve çizim sürelerini kaydeder. Kayıt profilinde şifreli saklanır. Kaydet’i seçerek bir kopyasını dışa aktarabilirsin.": "処理と描画の状況を3秒間記録します。記録はプロフィール内に暗号化して保存されます。「保存」でコピーを書き出せます。",
   "Eski sürümle şifreli mesaj ve dosya alışverişi yapılamıyor. İki cihazda da Turkcord’u güncelle.": "暗号化したメッセージやファイルをやり取りするには、両方の端末でTurkcordを更新してください。",
   "Şifreli bağlantı bekleniyor. İki cihazda da Turkcord’un güncel sürümünü aç.": "安全な接続を待っています。両方の端末で最新版のTurkcordを開いてください。",
@@ -850,7 +856,6 @@
   "Kapat": "閉じる",
   "Kapat (Esc)": "閉じる（Esc）",
   "Kapat düğmesi Turkcord’u sistem tepsisine küçültsün": "ウィンドウを閉じたときにTurkcordを通知領域に残す",
-  "Kapat ve üst çubuğa geri koy": "閉じて上部バーに戻す",
   "Kare Hızı": "フレームレート",
   "Kare hızı": "フレームレート",
   "Karşı tarafın kabul etmesi bekleniyor": "相手の承認待ち",

@@ -1,6 +1,7 @@
 """Verify ordinary channel and DM attachment controls with two disposable profiles."""
 from contextlib import ExitStack
 from pathlib import Path
+import argparse
 import importlib.util
 import json
 import os
@@ -14,10 +15,11 @@ qa = ui.qa
 click = ui.click
 
 SYNTHETIC_FILES = r"""(async()=>{
-  const canvas=document.createElement('canvas');canvas.width=64;canvas.height=48;
-  const ctx=canvas.getContext('2d');ctx.fillStyle='#ab3344';ctx.fillRect(0,0,64,48);
+  const canvas=document.createElement('canvas');canvas.width=2880;canvas.height=960;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#ab3344';ctx.fillRect(0,0,2880,960);
   const png=await new Promise(r=>canvas.toBlob(r,'image/png'));
-  const gif=Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'),c=>c.charCodeAt(0));
+  canvas.width=64;canvas.height=48;
+  const gif=await fetch('./assets/social-orbit.gif').then(r=>r.blob());
   const pcm=new Uint8Array(44+8000),header=new DataView(pcm.buffer);
   for(const [offset,text] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])pcm.set(new TextEncoder().encode(text),offset);
   header.setUint32(4,pcm.length-8,true);header.setUint32(16,16,true);header.setUint16(20,1,true);
@@ -70,8 +72,40 @@ def install_download_sink(w):
       };true""")
 
 
-def run(report):
-    exe=qa.qa.DEFAULT_EXE
+def check_viewer(w, opener, tag, digest):
+    click(w,opener)
+    target='dialog.sh-media-viewer[open] '+tag
+    w.wait('!!document.querySelector('+json.dumps(target)+')')
+    expected='m.complete&&m.naturalWidth>0' if tag=='img' else '!m.paused&&m.currentTime>0'
+    w.wait('(()=>{const m=document.querySelector('+json.dumps(target)+');return m&&('+expected+')})()')
+    assert w.js("""(async()=>{
+      const m=document.querySelector('dialog .sh-viewer-stage :is(img,video,audio)');
+      globalThis.qaViewerURL=m.currentSrc||m.src;
+      const {fileDigest}=await import('./attachment-cache.js');
+      return await fileDigest(await fetch(qaViewerURL).then(r=>r.blob()));
+    })()""")==digest
+    if tag!='audio':
+        click(w,'dialog .sh-viewer-zoom')
+        assert w.js("""(()=>{
+          const m=document.querySelector('dialog .sh-original-size :is(img,video)');
+          const box=m.getBoundingClientRect(),zoom=m.currentCSSZoom||1;
+          return Math.abs(box.width/zoom-(m.naturalWidth||m.videoWidth))<1 &&
+                 Math.abs(box.height/zoom-(m.naturalHeight||m.videoHeight))<1;
+        })()"""), 'Original size must preserve both source dimensions'
+        click(w,'dialog .sh-viewer-zoom')
+        assert w.js("""(()=>{
+          const stage=document.querySelector('dialog .sh-viewer-stage');
+          const media=stage.querySelector('img,video'),b=media.getBoundingClientRect(),v=stage.getBoundingClientRect();
+          return b.width<=v.width+1 && b.height<=v.height+1 &&
+            Math.abs(b.width/b.height-(media.naturalWidth||media.videoWidth)/(media.naturalHeight||media.videoHeight))<0.03;
+        })()"""), 'Fit must show the entire frame'
+    w.command('Input.dispatchKeyEvent',type='keyDown',key='Escape',code='Escape',windowsVirtualKeyCode=27)
+    w.command('Input.dispatchKeyEvent',type='keyUp',key='Escape',code='Escape',windowsVirtualKeyCode=27)
+    w.wait("!document.querySelector('dialog.sh-media-viewer')")
+    assert w.js("fetch(qaViewerURL).then(()=>false,()=>true)"), 'Viewer URL still alive after close'
+
+
+def run(report, exe):
     with tempfile.TemporaryDirectory(prefix='turkcord-files-ui-') as tmp,ExitStack() as stack:
         base=Path(tmp);password=secrets.token_urlsafe(27)
         owner_context=ExitStack();guest_context=ExitStack()
@@ -106,6 +140,8 @@ def run(report):
             assert remote[name]['attachment']['digest']==sender_rows[name]['attachment']['digest']
         assert sender_rows['generated.png']['attachment']['sensitive']
         a.wait("!!document.querySelector('.sh-attachment-preview video') && !!document.querySelector('.sh-attachment-preview audio') && !!document.querySelector('.sh-attachment-preview img')")
+        local=sender_rows['generated.png']
+        check_viewer(a,row_selector(local['id'])+' .sh-media-thumbnail','img',local['attachment']['digest'])
         report['passed'].append('Actual text-channel multi-file picker and composer sent image, GIF, video, audio, binary and empty file as six signed messages with correct independent peer descriptors.')
 
         # Approve the two incoming image previews individually; ordinary media uses explicit fetch.
@@ -114,12 +150,18 @@ def run(report):
             selector=row_selector(remote[name]['id'])
             b.wait('!!document.querySelector('+json.dumps(selector)+')')
             reveal=selector+' [data-social=reveal-image]'
-            if b.js('!!document.querySelector('+json.dumps(reveal)+')'):click(b,reveal)
+            if b.js('!!document.querySelector('+json.dumps(reveal)+')'):
+                assert not b.js('!!document.querySelector('+json.dumps(selector+' [data-social=open-attachment]')+')')
+                click(b,reveal)
+            if name=='generated.png':
+                check_viewer(b,selector+' [data-social=open-attachment]',tag,remote[name]['attachment']['digest'])
             preview=selector+' [data-social='+('preview-image' if tag=='img' else 'preview-media')+']'
-            click(b,preview)
+            if b.js('!!document.querySelector('+json.dumps(preview)+')'):click(b,preview)
             b.wait('!!document.querySelector('+json.dumps(selector+' .sh-attachment-preview '+tag)+')')
             if tag!='img':
                 b.wait('document.querySelector('+json.dumps(selector+' .sh-attachment-preview '+tag)+')?.readyState>=1')
+            check_viewer(b,selector+(' .sh-media-thumbnail' if tag=='img' else ' .sh-preview-expand'),tag,remote[name]['attachment']['digest'])
+        report['passed'].append('Local and received originals open in a modal. Ultrawide photos, animated GIFs and video preserve aspect ratio and original dimensions. Audio and video play, sensitive previews need reveal, and Escape releases the media URL.')
         for name in ['generated.bin','empty.txt']:
             click(b,row_selector(remote[name]['id'])+' [data-social=download]')
             expected=[selected[name],remote[name]['attachment']['digest']]
@@ -152,10 +194,13 @@ def run(report):
 
 
 if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--exe',type=Path,default=qa.qa.DEFAULT_EXE)
+    args=parser.parse_args()
     os.environ['TURKCORD_RELAY_MODE']='disabled'
     result={'scope':'Two separate portable profiles on one physical Windows PC, direct Iroh, synthetic image/GIF/video/audio/file data. No screenshot or personal profile access.','passed':[]}
     try:
-        run(result)
+        run(result,args.exe.resolve())
         result['result']='pass'
     except Exception as error:
         result['result']='failed';result['error']=str(error)

@@ -3,6 +3,9 @@ import { getPreferences } from './settings-store.js';
 
 const builtinNames = new Set(['orbit', 'bloom', 'wave']);
 const builtins = new Map();
+export function builtinGifUrl(name) {
+  return builtinNames.has(name) ? new URL('./assets/social-' + name + '.gif', import.meta.url).href : null;
+}
 
 async function firstFrame(blob) {
   // ImageBitmap decodes the default image of an animated source.
@@ -65,7 +68,7 @@ export function mountGifPlayback(signal) {
     for (const img of root.querySelectorAll('img[data-builtin-gif]')) {
       const name = img.dataset.builtinGif;
       if (!builtinNames.has(name) || players.has(img)) continue;
-      const source = new URL('./assets/social-' + name + '.gif', import.meta.url).href;
+      const source = builtinGifUrl(name);
       if (!builtins.has(name)) {
         builtins.set(
           name,

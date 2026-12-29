@@ -17,6 +17,7 @@ import { cycleDialogFocus, notify, placeOverlay } from './ui.js';
 import { isFriendLink, isSpaceLink, SPACE_LINK_PREFIX, spaceIdentity } from './peer-links.mjs';
 import { exactUsernameMatch, normalizeFriendQuery } from './friend-lookup.mjs';
 import { mountGifPlayback } from './gif-playback.js';
+import { createAttachmentViewer } from './attachment-viewer.js';
 import { createThreadPanel } from './thread-panel.js';
 import { categoryOf, categoriesOf, updateCategory } from './space-categories.js';
 import { spaceCommands, canManageSpace, visibleChannels, markSpacesRead } from './space-commands.js';
@@ -143,6 +144,7 @@ export function mountSocial({
     home = route.type !== 'server' || !listServers().some((server) => server.id === serverId);
   if (!home && !service.read().serverInfo[serverId]) service.server(serverId);
   const gifs = mountGifPlayback(events.signal);
+  const mediaViewer = createAttachmentViewer();
   let tab = Object.hasOwn(tabNames, route.tab) ? route.tab : 'add',
     replyId = '',
     popup = null,
@@ -521,6 +523,14 @@ export function mountSocial({
     const policy = imagePolicy(stream, m, s.relations[m.author], getPreferences());
     return policy === 'conceal' && revealed.has(imageRevealKey(stream, m)) ? 'show' : policy;
   }
+  function mediaAvailable(stream, id, identity, animation) {
+    const state = service.read();
+    if (closed || route.call || scope(state) !== stream) return false;
+    const message = service.message(stream, id);
+    if (!message || (message.author !== 'me' && ignoredPerson(getPerson(state, message.author), getPreferences()) && !revealedIgnored.has(id))) return false;
+    if (animation) return message.animation === animation;
+    return !!message.attachment && imageRevealKey(stream, message) === identity && attachmentState(state, message) === 'show';
+  }
   function attachment(s, m) {
     const att = m.attachment;
     if (!att) return '';
@@ -549,7 +559,7 @@ export function mountSocial({
       '">' +
       '<div class="sh-file-actions">' +
       btn(
-        'download',
+        spec ? 'open-attachment' : 'download',
         icon('clip') +
           ' <span>' +
           x(att.name) +
@@ -559,6 +569,7 @@ export function mountSocial({
         attrs,
         'sh-download-file'
       ) +
+      (spec ? btn('download', t('Dosyayı İndir'), attrs) : '') +
       (previewNeeded ? btn(previewAction, t('Ön izlemeyi yükle'), attrs) : '') +
       '</div><p class="sh-file-status" role="status">' +
       x(status) +
@@ -582,7 +593,7 @@ export function mountSocial({
         const state = box.querySelector('.sh-file-status');
         if (state) state.textContent = text;
         for (const b of box.querySelectorAll(
-          '[data-social=download],[data-social=preview-image],[data-social=preview-media]'
+          '[data-social=download],[data-social=open-attachment],[data-social=preview-image],[data-social=preview-media]'
         ))
           b.disabled = true;
       }
@@ -723,7 +734,7 @@ export function mountSocial({
       ${forwarded !== null ? `<div class="sh-forward-label">${icon('forward', 14)} ${t('İletildi')}</div>` : ''}
       <div class="sh-msg-text">${spaceInviteCard(s, m) || formattedMessage(s, forwarded === null ? m : { ...m, text: forwarded })}${m.edited ? ` <small>${t('(düzenlendi)')}</small>` : ''}${typeof m.delivered === 'boolean' ? ` <small class="sh-delivery">${m.delivered ? t('Teslim edildi') : t('Teslim bekliyor')}</small>` : ''}</div>
       ${link && URL.canParse(link) && getPreferences().embeds ? `<div class="sh-link-preview"><small>${x(new URL(link).hostname)}</small>${btn('link', x(new URL(link).pathname === '/' ? new URL(link).hostname : new URL(link).pathname), keyAttr(link))}</div>` : ''}
-      ${m.thread ? btn('channel', icon('thread', 16) + ` ${t('Konuyu Aç')}`, keyAttr(m.thread)) : ''}${m.animation && ['orbit', 'bloom', 'wave'].includes(m.animation) ? `<img class="sh-inline-gif" data-builtin-gif="${x(m.animation)}" alt="${t('Hareketli GIF')}">` : ''}${m.sticker ? sticker(m.sticker) : ''}${attachment(s, m)}
+      ${m.thread ? btn('channel', icon('thread', 16) + ` ${t('Konuyu Aç')}`, keyAttr(m.thread)) : ''}${m.animation && ['orbit', 'bloom', 'wave'].includes(m.animation) ? btn('open-gif', `<img class="sh-inline-gif" data-builtin-gif="${x(m.animation)}" alt="${t('Hareketli GIF')}">`, key, 'sh-media-thumbnail') : ''}${m.sticker ? sticker(m.sticker) : ''}${attachment(s, m)}
       <div class="sh-reacts">${Object.entries(getPreferences().reactions ? m.reactions || {} : {})
         .map(([v, n]) => btn('reaction', reactionArt(v) + ' ' + x(n), key + ` data-emoji="${x(v)}"`))
         .join('')}</div></div>
@@ -954,6 +965,7 @@ export function mountSocial({
     memberMarkup = '';
   function render(stick = false) {
     if (closed) return;
+    mediaViewer.check();
     const generation = ++drawId,
       s = service.read(),
       old = content.querySelector('.sh-timeline'),
@@ -1024,6 +1036,8 @@ export function mountSocial({
             return;
           const view = createAttachmentPreview(blob, m.attachment, {
             gifs,
+            onOpen: (original, inline) => mediaViewer.open(original, m.attachment,
+              () => mediaAvailable(stream, m.id, identity), inline),
             onLoad: () => {
               if ((low || stick) && tl) tl.scrollTop = tl.scrollHeight;
             },
@@ -1255,8 +1269,8 @@ export function mountSocial({
     const fileActions = shown
       ? actionItem('download', t('Dosyayı İndir'), k) +
         actionItem('copy-file-name', t('Dosya Adını Kopyala'), k) +
-        (spec && getPreferences().embeds
-          ? actionItem(spec.kind === 'image' ? 'preview-image' : 'preview-media', t('Ön İzleme'), k)
+        (spec
+          ? actionItem('open-attachment', t('Ön İzleme'), k)
           : '') +
         menuDivider
       : '';
@@ -2186,6 +2200,12 @@ export function mountSocial({
             await navigator.clipboard.writeText(m.attachment.name);
           return;
         }
+        case 'open-gif': {
+          const animation = service.message(k, id)?.animation;
+          if (animation) mediaViewer.openGif(animation, () => mediaAvailable(k, id, null, animation));
+          return;
+        }
+        case 'open-attachment':
         case 'preview-image':
         case 'preview-media':
         case 'download': {
@@ -2193,7 +2213,11 @@ export function mountSocial({
           if (!m?.attachment || attachmentState(s, m) !== 'show') return;
           const att = m.attachment,
             identity = imageRevealKey(k, m),
-            preview = a !== 'download';
+            preview = a === 'preview-image' || a === 'preview-media';
+          if (a === 'open-attachment' && previewNodes.has(identity)) {
+            previewNodes.get(identity).open();
+            return;
+          }
           if (preview && (!attachmentPreviewType(att) || !getPreferences().embeds)) return;
           if (transfers.has(identity)) return;
           transferErrors.delete(identity);
@@ -2234,6 +2258,10 @@ export function mountSocial({
               rememberPreview(identity, blob);
               render();
             }
+            return;
+          }
+          if (a === 'open-attachment') {
+            mediaViewer.open(blob, att, () => mediaAvailable(k, id, identity));
             return;
           }
           if (attachmentPreviewType(att) && getPreferences().embeds && blob.size <= AUTO_PREVIEW_BYTES) {
@@ -2995,6 +3023,7 @@ export function mountSocial({
   }
   return () => {
     closed = true;
+    mediaViewer.close();
     closeThread(false);
     events.abort();
     dismissMenu();

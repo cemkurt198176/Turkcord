@@ -6,7 +6,7 @@ import { t } from './i18n.js';
 
 import { followWindowMotion } from './settings-store.js';
 import { installButtonSounds } from './button-sounds.js';
-import { scaledFloatingGrip } from './floating-native-contract.mjs';
+import { BRUSH_SIDE, BRUSH_WINDOW, scaledFloatingGrip } from './floating-native-contract.mjs';
 import { read, write } from './state.js';
 import {
   MAX_DIMENSION,
@@ -53,7 +53,6 @@ const PRESETS = [
 ];
 const HEADER = 35,
   AUTO_START = { width: 620, height: 160 },
-  BRUSH_SIZE = { width: 56, height: 34 },
   MIN_GRID = { width: 218, height: 155 },
   MIN_TILE = { width: 100, height: 75 };
 const DEFAULT_PREFS = {
@@ -319,6 +318,18 @@ export function createFloatingViewer({
     return record.bounds;
   }
   function shape(record) {
+    if (record.key === BRUSHES && record.root && record.bounds && !record.closed) {
+      // Windows can reserve a larger native frame even for a fixed-size popup.
+      // Clip its hit region as well as its background to the actual launcher.
+      if (record.tile) {
+        applyShape(record, [{
+          x: 0, y: 0,
+          width: Math.min(record.bounds.width, BRUSH_SIDE),
+          height: Math.min(record.bounds.height, BRUSH_SIDE),
+        }], null);
+      }
+      return;
+    }
     if (record.closed || record.mode !== 'grid' || !record.root || !record.bounds) return;
     visualShape(record);
     const rects =
@@ -343,6 +354,9 @@ export function createFloatingViewer({
       });
     }
     const grip = prefs.collapsed || record.animating ? null : windowGrip(record);
+    applyShape(record, rects, grip);
+  }
+  function applyShape(record, rects, grip) {
     const hash = JSON.stringify([rects, grip, record.window.devicePixelRatio]);
     if (hash === record.shapeHash) return;
     record.shapeHash = hash;
@@ -436,10 +450,10 @@ export function createFloatingViewer({
       updateBoardControls(grid);
       visualShape(grid);
     }
-    if (record.mode === 'grid') {
+    if (record.mode === 'grid' || record.key === BRUSHES) {
       record.shapeHash = '';
       scheduleShape(record);
-      resetBarFade(record);
+      if (record.mode === 'grid') resetBarFade(record);
     }
     syncBrushDock();
   }
@@ -509,15 +523,11 @@ export function createFloatingViewer({
     stopOwnWhiteboard();
   }
   function createRecord(mode, key, options = {}) {
-    const name =
-      mode === 'grid'
-        ? GRID
-        : 'turkcord-float-tile-' +
-          (key === BRUSHES ? '00000000-0000-4000-8000-000000000016' : crypto.randomUUID());
+    const name = mode === 'grid' ? GRID : key === BRUSHES ? BRUSH_WINDOW : 'turkcord-float-tile-' + crypto.randomUUID();
     const child = window.open(
       new URL('call-popout.html', location.href).href,
       name,
-      'popup,width=740,height=450'
+      key === BRUSHES ? `popup,width=${BRUSH_SIDE},height=${BRUSH_SIDE}` : 'popup,width=740,height=450'
     );
     if (!child) {
       notice(t('Küçük arama penceresi açılamadı.'));
@@ -699,7 +709,7 @@ export function createFloatingViewer({
             await move(record, record.requestedBounds, null, { pointer: record.requestedBounds.pointer });
         }
         layout(record);
-        if (record.mode === 'grid') shape(record);
+        shape(record);
         if (visibleWanted(record)) await show(record);
         if (record.mode === 'tile') animateDrop(record.tile);
       })()
@@ -1001,7 +1011,7 @@ export function createFloatingViewer({
   window.addEventListener('whiteboard-brush-fold', ({ detail }) => {
     if (!whiteboardActive() || !grid?.visible || !Number.isFinite(detail?.x) || !Number.isFinite(detail?.y))
       return;
-    const bounds = { ...BRUSH_SIZE, x: detail.x, y: detail.y, pointer: detail };
+    const bounds = { width: BRUSH_SIDE, height: BRUSH_SIDE, x: detail.x, y: detail.y, pointer: detail };
     const pill = detached.get(BRUSHES);
     if (pill) {
       pill.requestedBounds = bounds;
@@ -1797,8 +1807,20 @@ export function createFloatingViewer({
     root.className = 'float-root float-brush-detached';
     root.dataset.mode = 'brushes';
     record.tile = brushButton(doc);
-    const dock = button(doc, () => t('Kapat ve üst çubuğa geri koy'), 'reattach', 'x', () => reattach(record));
-    root.append(record.tile, dock);
+    root.append(record.tile);
+    const dockHint = () => t('Üst çubuğa geri koymak için sürükle veya sağ tıkla.');
+    callLabel(record.tile, 'aria-description', dockHint);
+    callLabel(record.tile, 'title', dockHint);
+    record.tile.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      reattach(record);
+    });
+    record.tile.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        reattach(record);
+      }
+    });
     setupMoveGrip(record.tile, record, true);
     syncBrushDock();
   }
@@ -2251,10 +2273,10 @@ export function createFloatingViewer({
         scale = cssToDip(record);
       const brush = state.key === BRUSHES;
       const width = brush
-        ? BRUSH_SIZE.width
+        ? BRUSH_SIDE
         : Math.max(MIN_TILE.width, Math.round(rect.width * scale.x + 12));
       const height = brush
-        ? BRUSH_SIZE.height
+        ? BRUSH_SIDE
         : Math.max(MIN_TILE.height, Math.round(rect.height * scale.y + 12));
       state.lifting = true;
       state.preview = createRecord('tile', state.key, {

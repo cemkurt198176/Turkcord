@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.17 — 2026-12-29
+
+- Collapsing the detached brush panel leaves a single square the size of the floating toolbar button. Click to reopen it, or drag it back to the toolbar or right-click to dock it.
+- Also includes v1.16’s media viewer for photos, GIFs, video and audio in chat.
+
+## v1.16 — 2026-12-29
+
+- Open photos, animated GIFs, videos and audio directly from chat. Switch between fit-to-window and original size to inspect image detail or watch a video at its native resolution.
+
 ## v1.15 — 2026-12-29
 
 - Messages and shared files use authenticated Signal sessions. The app identifies peers that need an update or a fresh identity check.

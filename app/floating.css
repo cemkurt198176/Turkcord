@@ -6,8 +6,8 @@ body {
   background: #151418;
   color: #f5efef;
 }
-html:has(#floating-call:is([data-mode='grid'], [data-mode='dock'])),
-body:has(#floating-call:is([data-mode='grid'], [data-mode='dock'])) {
+html:has(#floating-call:is([data-mode='grid'], [data-mode='dock'], [data-mode='brushes'])),
+body:has(#floating-call:is([data-mode='grid'], [data-mode='dock'], [data-mode='brushes'])) {
   background: transparent !important;
 }
 body {
@@ -775,23 +775,11 @@ body {
   cursor: grabbing;
 }
 #floating-call.float-brush-detached {
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
+  width: 25px;
+  height: 25px;
+  border-radius: 5px;
   background: linear-gradient(180deg, #30272c, #241f23);
-  border: 1px solid var(--float-line);
-}
-.float-brush-detached .float-button[data-float-action='reattach'] {
-  width: 20px;
-  height: 24px;
-}
-.float-brush-detached [data-float-action='reattach'] .float-icon {
-  width: 13px;
-  height: 13px;
-}
-.float-brush-detached [data-float-action='reattach']:hover {
-  background: #ad313c;
+  box-shadow: inset 0 0 0 1px var(--float-line);
 }
 .float-bar[data-toolbar-density='tiny']:is([data-board='true'], [data-brush='true']) > .float-button {
   width: min(16px, 24%);

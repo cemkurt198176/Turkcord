@@ -14,6 +14,8 @@ import {
 } from './attachment-preview.js';
 import { cachedAttachment } from './attachment-channel.js';
 import { isImageAttachment, imagePolicy, imageRevealKey } from './incoming-images.js';
+import { createAttachmentViewer } from './attachment-viewer.js';
+import { builtinGifUrl } from './gif-playback.js';
 
 export function createThreadPanel({
   serverId,
@@ -30,6 +32,7 @@ export function createThreadPanel({
   const scope = 'server/' + serverId + '/' + threadId,
     cursors = [null],
     revealed = new Set();
+  const mediaViewer = createAttachmentViewer();
   const element = el('aside', 'sh-thread-panel'),
     head = el('header'),
     title = el('strong'),
@@ -77,6 +80,13 @@ export function createThreadPanel({
     const policy = imagePolicy(scope, message, state.relations[message.author], getPreferences());
     return policy === 'conceal' && images.has(imageRevealKey(scope, message)) ? 'show' : policy;
   }
+  function availableMessage(id) {
+    if (disposed) return;
+    const state = service.read();
+    if (!serverCan(state.serverInfo[serverId], 'me', 'view', threadId)) return;
+    const message = service.message(scope, id);
+    if (message && (message.author === 'me' || !ignoredPerson(getPerson(state, message.author), getPreferences()))) return message;
+  }
   function attachmentFor(message, state, retained, generation, atEnd) {
     const att = message.attachment,
       identity = imageRevealKey(scope, message),
@@ -99,7 +109,15 @@ export function createThreadPanel({
     const controls = el('div', 'sh-file-actions'),
       progress = el('p', 'sh-file-status');
     progress.setAttribute('role', 'status');
-    async function open(preview) {
+    const available = () => {
+      const current = availableMessage(message.id);
+      return !!current?.attachment && imageRevealKey(scope, current) === identity && filePolicy(current, service.read()) === 'show';
+    };
+    async function open(mode) {
+      if (mode === 'view' && views.has(identity)) {
+        views.get(identity).open();
+        return;
+      }
       if (busy.has(identity)) return;
       busy.add(identity);
       progress.textContent = att.remote ? t('Dosya indiriliyor…') : t('Dosya açılıyor…');
@@ -123,7 +141,8 @@ export function createThreadPanel({
           filePolicy(current, fresh) !== 'show'
         )
           return;
-        if (preview) {
+        if (mode === 'view') mediaViewer.open(blob, att, available);
+        else if (mode === 'preview') {
           explicit.clear();
           explicit.set(identity, blob);
           refresh();
@@ -136,10 +155,11 @@ export function createThreadPanel({
       }
     }
     controls.append(
-      textButton(att.name + ' · ' + attachmentSizeLabel(att.size), () => open(false), 'sh-download-file')
+      textButton(att.name + ' · ' + attachmentSizeLabel(att.size), () => open(spec ? 'view' : 'download'), 'sh-download-file')
     );
+    if (spec) controls.append(textButton(t('Dosyayı İndir'), () => open('download')));
     if (spec && getPreferences().embeds)
-      controls.append(textButton(t('Ön izlemeyi yükle'), () => open(true), 'sh-thread-preview-button'));
+      controls.append(textButton(t('Ön izlemeyi yükle'), () => open('preview'), 'sh-thread-preview-button'));
     box.append(controls, progress);
     if (!spec || !getPreferences().embeds) return box;
     const existing = views.get(identity),
@@ -159,6 +179,7 @@ export function createThreadPanel({
           return;
         const view = createAttachmentPreview(value, att, {
           gifs,
+          onOpen: (original, inline) => mediaViewer.open(original, att, available, inline),
           onLoad: () => {
             if (atEnd) list.scrollTop = list.scrollHeight;
           },
@@ -251,7 +272,7 @@ export function createThreadPanel({
       paragraph.textContent = t('Yoksayılan mesaj');
       return paragraph;
     }
-    const plain = message.text || (message.attachment ? t('Ek dosyası') : message.animation ? 'GIF' : '');
+    const plain = message.text || (message.attachment ? t('Ek dosyası') : '');
     const always =
       prefs.spoilers === 'Her zaman' ||
       (prefs.spoilers === 'Yönettiğim sunucularda' &&
@@ -276,9 +297,19 @@ export function createThreadPanel({
       }
     }
     if (message.sticker) paragraph.insertAdjacentHTML('beforeend', sticker(message.sticker));
+    if (builtinGifUrl(message.animation)) {
+      const img = el('img', 'sh-inline-gif');
+      img.dataset.builtinGif = message.animation;
+      img.alt = t('Hareketli GIF');
+      const button = action(t('Medyayı aç'), null, () => mediaViewer.openGif(message.animation,
+        () => availableMessage(message.id)?.animation === message.animation), 'sh-media-thumbnail');
+      button.append(img);
+      paragraph.append(button);
+    }
     return paragraph;
   }
   function refresh(state = service.read()) {
+    mediaViewer.check();
     const room = state.serverInfo[serverId],
       thread = room?.channels.find((c) => c.id === threadId);
     if (thread?.type !== 'thread' || !serverCan(room, 'me', 'view', threadId)) return false;
@@ -306,6 +337,7 @@ export function createThreadPanel({
     if (!records.rows.length) fragment.append(el('p', 'sh-thread-empty', t('Bu konuda henüz mesaj yok.')));
     if (cursors.length > 1) fragment.append(next);
     list.replaceChildren(fragment);
+    gifs?.bindBuiltins(list);
     title.textContent = thread.name;
     element.setAttribute('aria-label', t('{name} · Konu', { name: thread.name }));
     for (const [identity, view] of views)
@@ -409,6 +441,7 @@ export function createThreadPanel({
     },
     dispose() {
       disposed = true;
+      mediaViewer.close();
       for (const view of views.values()) view.dispose();
       views.clear();
       explicit.clear();

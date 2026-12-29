@@ -1,4 +1,10 @@
 {
+  "Üst çubuğa geri koymak için sürükle veya sağ tıkla.": "Arraste o botão de volta à barra de ferramentas ou clique com o botão direito para encaixá-lo.",
+  "Ayrılmış fırça panelini küçülttüğünde, panel üst çubuktaki düğmeyle aynı boyutta bir kareye dönüşür.": "Ao recolher o painel de pincéis flutuante, ele vira um quadrado do mesmo tamanho do botão na barra de ferramentas.",
+  "Medyayı aç": "Abrir mídia",
+  "Orijinal boyut": "Tamanho original",
+  "Pencereye sığdır": "Ajustar à janela",
+  "Sohbette bir fotoğrafa, GIF’e veya videoya tıklayarak büyük görünümde açabilir, pencereye sığdırabilir ya da orijinal boyutunda görüntüleyebilirsin.": "Clique em uma foto, um GIF ou um vídeo na conversa para abrir em tamanho maior. Você pode ajustar à janela ou ver no tamanho original.",
   "Üç saniye boyunca Turkcord’un işlem ve çizim sürelerini kaydeder. Kayıt profilinde şifreli saklanır. Kaydet’i seçerek bir kopyasını dışa aktarabilirsin.": "Registra três segundos de processamento e renderização. O registro fica criptografado no seu perfil. Selecione Salvar para exportar uma cópia.",
   "Eski sürümle şifreli mesaj ve dosya alışverişi yapılamıyor. İki cihazda da Turkcord’u güncelle.": "Atualizem o Turkcord nos dois dispositivos para trocar mensagens e arquivos criptografados.",
   "Şifreli bağlantı bekleniyor. İki cihazda da Turkcord’un güncel sürümünü aç.": "Aguardando uma conexão segura. Abram a versão mais recente do Turkcord nos dois dispositivos.",
@@ -850,7 +856,6 @@
   "Kapat": "Fechar",
   "Kapat (Esc)": "Fechar (Esc)",
   "Kapat düğmesi Turkcord’u sistem tepsisine küçültsün": "Manter o Turkcord na área de notificação ao fechar a janela",
-  "Kapat ve üst çubuğa geri koy": "Fechar e encaixar na barra superior",
   "Kare Hızı": "Taxa de quadros",
   "Kare hızı": "Taxa de quadros",
   "Karşı tarafın kabul etmesi bekleniyor": "Aguardando a outra pessoa aceitar",

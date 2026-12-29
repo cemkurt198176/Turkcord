@@ -1,4 +1,10 @@
 {
+  "Üst çubuğa geri koymak için sürükle veya sağ tıkla.": "Przeciągnij przycisk na pasek narzędzi lub kliknij go prawym przyciskiem myszy, aby go tam przypiąć.",
+  "Ayrılmış fırça panelini küçülttüğünde, panel üst çubuktaki düğmeyle aynı boyutta bir kareye dönüşür.": "Po zwinięciu odłączony panel pędzli ma kształt i rozmiar kwadratowego przycisku na pasku narzędzi.",
+  "Medyayı aç": "Otwórz multimedia",
+  "Orijinal boyut": "Rozmiar oryginalny",
+  "Pencereye sığdır": "Dopasuj do okna",
+  "Sohbette bir fotoğrafa, GIF’e veya videoya tıklayarak büyük görünümde açabilir, pencereye sığdırabilir ya da orijinal boyutunda görüntüleyebilirsin.": "Kliknij zdjęcie, GIF lub film na czacie, aby otworzyć podgląd. Możesz dopasować obraz do okna lub obejrzeć go w oryginalnym rozmiarze.",
   "Üç saniye boyunca Turkcord’un işlem ve çizim sürelerini kaydeder. Kayıt profilinde şifreli saklanır. Kaydet’i seçerek bir kopyasını dışa aktarabilirsin.": "Rejestruje trzy sekundy przetwarzania i renderowania. Zapis jest szyfrowany w Twoim profilu. Wybierz Zapisz, aby wyeksportować kopię.",
   "Eski sürümle şifreli mesaj ve dosya alışverişi yapılamıyor. İki cihazda da Turkcord’u güncelle.": "Zaktualizujcie Turkcord na obu urządzeniach, aby wymieniać zaszyfrowane wiadomości i pliki.",
   "Şifreli bağlantı bekleniyor. İki cihazda da Turkcord’un güncel sürümünü aç.": "Oczekiwanie na bezpieczne połączenie. Otwórzcie najnowszą wersję Turkcord na obu urządzeniach.",
@@ -850,7 +856,6 @@
   "Kapat": "Zamknij",
   "Kapat (Esc)": "Zamknij (Esc)",
   "Kapat düğmesi Turkcord’u sistem tepsisine küçültsün": "Po zamknięciu okna pozostaw Turkcord w zasobniku systemowym",
-  "Kapat ve üst çubuğa geri koy": "Zamknij i zadokuj w górnym pasku",
   "Kare Hızı": "Liczba klatek na sekundę",
   "Kare hızı": "Liczba klatek na sekundę",
   "Karşı tarafın kabul etmesi bekleniyor": "Czeka na akceptację drugiej osoby",

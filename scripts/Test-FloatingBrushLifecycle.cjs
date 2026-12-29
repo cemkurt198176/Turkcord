@@ -6,8 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const root = process.env.TURKCORD_BOARD_TEST_ROOT || path.resolve(__dirname, '..');
-const GRID = 'turkcord-float-grid',
-  PILL = 'turkcord-float-tile-00000000-0000-4000-8000-000000000016';
+const { GRID_WINDOW: GRID, BRUSH_WINDOW: PILL, brushWindowOptions } = require(path.join(root, 'app/floating-native-contract.mjs'));
 const action = (name) => '[data-float-action="' + name + '"]',
   sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 protocol.registerSchemesAsPrivileged([
@@ -44,6 +43,26 @@ async function mouse(win, type, p, button = type === 'mouseMoved' ? 'none' : 'le
     clickCount: type === 'mouseMoved' ? 0 : 1,
   });
 }
+function nativeRegionSize(win) {
+  const query = `
+import ctypes as c, sys
+from ctypes import wintypes as w
+c.windll.user32.SetProcessDpiAwarenessContext(c.c_void_p(-4))
+hwnd=w.HWND(int(sys.argv[1]))
+g=c.windll.gdi32
+g.CreateRectRgn.restype=w.HRGN
+region=w.HRGN(g.CreateRectRgn(0,0,0,0))
+try:
+    if c.windll.user32.GetWindowRgn(hwnd,region) < 2: raise ValueError('missing window region')
+    r=w.RECT()
+    g.GetRgnBox(region,c.byref(r))
+    print(r.right-r.left,r.bottom-r.top)
+finally:
+    g.DeleteObject(region)
+`;
+  const handle = win.getNativeWindowHandle().readBigUInt64LE().toString();
+  return require('node:child_process').execFileSync('python', ['-c', query, handle], {windowsHide:true,encoding:'utf8'}).trim().split(/\s+/).map(Number);
+}
 async function click(win, selector) {
   let at;
   await until(async () => (at = await center(win, selector)), 'missing click target ' + selector);
@@ -61,6 +80,14 @@ async function run() {
     : os.tmpdir();
   app.setPath('userData', await fs.mkdtemp(path.join(scratch, 'turkcord-float-lifecycle-')));
   await app.whenReady();
+  const settings = new Map();
+  ipcMain.on('profile-setting', (event, op, key, value) => {
+    if (op === 'set') settings.set(key, value);
+    if (op === 'remove') settings.delete(key);
+    if (op === 'clear') settings.clear();
+    event.returnValue = { value: op === 'list' ? Array.from(settings, ([key,value]) => ({key,value})) : null };
+  });
+  ipcMain.on('desktop-language-read', event => { event.returnValue = 'tr'; });
   protocol.handle('app', async (req) => {
     const name = new URL(req.url).pathname.slice(1);
     if (name === 'fixture')
@@ -68,6 +95,8 @@ async function run() {
     if (
       !/^[\w.-]+$/.test(name) &&
       !/^icons\/[\w-]+\.svg$/.test(name) &&
+      !/^locales\/[a-zA-Z-]+\.json$/.test(name) &&
+      !/^characters\/[\w-]+\.mjs$/.test(name) &&
       name !== 'vendor/perfect-freehand/index.mjs'
     )
       return new Response('', { status: 404 });
@@ -77,7 +106,7 @@ async function run() {
         ? 'text/css'
         : name.endsWith('.svg')
           ? 'image/svg+xml'
-          : 'text/javascript';
+          : name.endsWith('.json') ? 'application/json' : 'text/javascript';
     return new Response(await fs.readFile(path.join(root, 'app', name)), {
       headers: { 'content-type': type },
     });
@@ -122,6 +151,7 @@ async function run() {
               width: 460,
               height: 280,
               skipTaskbar: true,
+              ...(frameName === PILL ? { thickFrame: false, resizable: false, ...brushWindowOptions } : {}),
               webPreferences: { backgroundThrottling: false },
             },
           }
@@ -319,6 +349,15 @@ async function run() {
   await until(() => visible(pill()), 'drop the remote brush pill outside the grid');
   await sleep(120);
   const tool = pill();
+  async function checkSquare(win) {
+    const box = await dom(win, `(()=>{const root=document.querySelector('#floating-call'), el=root.querySelector('button');
+      return [el.offsetWidth,el.offsetHeight,root.offsetWidth,root.offsetHeight,root.querySelectorAll('button').length]})()`);
+    assert.deepEqual(box, [25,25,25,25,1], 'folded panel contains one toolbar-sized button');
+    const [width,height] = nativeRegionSize(win);
+    const pixels = await dom(win, "25 * devicePixelRatio");
+    assert.ok(Math.abs(width-pixels)<=1 && Math.abs(height-pixels)<=1, `native clickable region ${width} × ${height} should match the button (${pixels}px), window ${JSON.stringify(win.getBounds())}, viewport ${await dom(win,'[innerWidth,innerHeight]')}`);
+  }
+  await checkSquare(tool);
   await click(tool, action('brushes'));
   await until(
     () => dom(grid(), "!!document.querySelector('.wb-toolbar:not(.wb-collapsed):not([hidden])')"),
@@ -392,7 +431,7 @@ async function run() {
     );
     focusMain(false);
     await until(() => visible(grid()) && visible(tool), 'leaving again restores both floating windows');
-    await click(tool, action('reattach'));
+    await dom(tool, `document.querySelector('${action('brushes')}').dispatchEvent(new MouseEvent('contextmenu', {bubbles:true,cancelable:true}))`);
     await until(
       async () => !pill() && (await center(grid(), action('brushes'))),
       'return brushes to toolbar'
@@ -541,6 +580,7 @@ async function run() {
         async () => visible(pill()) && (await center(pill(), action('brushes'))),
         'a moved palette folds to a standalone button'
       );
+      await checkSquare(pill());
       check(
         'the moved palette folds in place and has a single launcher',
         Math.abs(pill().getBounds().x - after.x) < 6 &&

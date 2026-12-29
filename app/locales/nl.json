@@ -1,4 +1,10 @@
 {
+  "Üst çubuğa geri koymak için sürükle veya sağ tıkla.": "Sleep de knop terug naar de werkbalk of klik met de rechtermuisknop om hem vast te zetten.",
+  "Ayrılmış fırça panelini küçülttüğünde, panel üst çubuktaki düğmeyle aynı boyutta bir kareye dönüşür.": "Als je het losse penseelpaneel inklapt, blijft er een vierkant over dat even groot is als de knop op de werkbalk.",
+  "Medyayı aç": "Media openen",
+  "Orijinal boyut": "Oorspronkelijk formaat",
+  "Pencereye sığdır": "Passend in venster",
+  "Sohbette bir fotoğrafa, GIF’e veya videoya tıklayarak büyük görünümde açabilir, pencereye sığdırabilir ya da orijinal boyutunda görüntüleyebilirsin.": "Klik in de chat op een foto, GIF of video om die groter te bekijken. Kies het oorspronkelijke formaat of laat de weergave in het venster passen.",
   "Üç saniye boyunca Turkcord’un işlem ve çizim sürelerini kaydeder. Kayıt profilinde şifreli saklanır. Kaydet’i seçerek bir kopyasını dışa aktarabilirsin.": "Legt drie seconden verwerking en weergave vast. De opname wordt versleuteld in je profiel opgeslagen. Kies Opslaan om een kopie te exporteren.",
   "Eski sürümle şifreli mesaj ve dosya alışverişi yapılamıyor. İki cihazda da Turkcord’u güncelle.": "Werk Turkcord op beide apparaten bij om versleutelde berichten en bestanden uit te wisselen.",
   "Şifreli bağlantı bekleniyor. İki cihazda da Turkcord’un güncel sürümünü aç.": "Wachten op een beveiligde verbinding. Open op beide apparaten de nieuwste versie van Turkcord.",
@@ -850,7 +856,6 @@
   "Kapat": "Sluiten",
   "Kapat (Esc)": "Sluiten (Esc)",
   "Kapat düğmesi Turkcord’u sistem tepsisine küçültsün": "Turkcord in het systeemvak houden wanneer ik het venster sluit",
-  "Kapat ve üst çubuğa geri koy": "Sluiten en dock in de bovenste balk",
   "Kare Hızı": "Beeldsnelheid",
   "Kare hızı": "Beeldsnelheid",
   "Karşı tarafın kabul etmesi bekleniyor": "Wacht op acceptatie door de ander",

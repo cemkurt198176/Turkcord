@@ -52,7 +52,7 @@ export function automaticAttachmentPreview(att) {
   return att?.size === undefined || att.size <= AUTO_PREVIEW_BYTES;
 }
 
-export function createAttachmentPreview(blob, attachment, { gifs, onLoad } = {}) {
+export function createAttachmentPreview(blob, attachment, { gifs, onLoad, onOpen } = {}) {
   const spec = attachmentPreviewType(attachment);
   if (!spec || !blob) return null;
   const container = document.createElement('div');
@@ -82,9 +82,22 @@ export function createAttachmentPreview(blob, attachment, { gifs, onLoad } = {})
     media.addEventListener('loadedmetadata', () => onLoad?.(), { once: true });
     media.src = url;
   }
-  container.append(media, error);
+  const open = () => onOpen?.(blob, spec.kind === 'image' ? undefined : media);
+  container.append(media);
+  if (onOpen) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.title = t('Medyayı aç');
+    button.setAttribute('aria-label', button.title);
+    button.addEventListener('click', open);
+    button.className = spec.kind === 'image' ? 'sh-media-thumbnail' : 'sh-preview-expand';
+    if (spec.kind === 'image') button.append(media);
+    container.append(button);
+  }
+  container.append(error);
   return {
     element: container,
+    open,
     dispose() {
       if (spec.kind !== 'image') media.pause();
       media.removeAttribute('src');
