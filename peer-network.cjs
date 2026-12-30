@@ -377,6 +377,13 @@ class PeerNetwork extends EventEmitter {
     }
     return peers;
   }
+  spaceRow(id) {
+    for (const row of this.rooms.rows.values()) {
+      if (row.policy.type !== 'group' && roomId(row.policy.owner, row.policy.source) === id &&
+          this.rooms.rights(row, this.ledger.id) !== null) return row;
+    }
+    return null;
+  }
   canShowProfile(id) {
     if (this.ledger.trusted(id)) return true;
     const share = this.get('privacy')?.share;
@@ -609,6 +616,7 @@ class PeerNetwork extends EventEmitter {
     if (this.ledger.isRetired()) return this.ledger.targets();
     const ids = new Set([
       ...(this.rooms.targets?.() || []).filter((id) => !this.isBlocked(id)),
+      ...(this.rooms.governance?.targets() || []).filter((id) => !this.isBlocked(id)),
       ...this.ledger.targets(),
       ...this.ledger
         .contacts()
@@ -676,6 +684,7 @@ class PeerNetwork extends EventEmitter {
         owner: r.policy.owner,
         channel: r.policy.channel,
         source: r.policy.source,
+        ...(r.policy.type !== 'group' ? { governance: this.rooms.governance.describe(r) } : {}),
         choice:
           this.rooms.participation.get(roomId(r.policy.owner, r.policy.source), this.ledger.id)?.state ||
           null,
@@ -874,11 +883,23 @@ class PeerNetwork extends EventEmitter {
       }
       case 'rooms':
         return this.status().rooms;
+      case 'spaceGovernance': {
+        const { id, operation, target, value } = arg || {};
+        const row = this.spaceRow(id);
+        if (!row || (operation === 'invite' && !this.ledger.trusted(target))) fail();
+        const result = this.rooms.governance.request(id, operation, operation === 'invitePolicy' ? value : target);
+        if (result.sponsorship) this.writeSponsoredInvite(result.sponsorship);
+        this.wakePeers(new Set([row.policy.owner, ...this.roomPeers(id), ...this.rooms.targets()]));
+        this.emitUpdate();
+        return result;
+      }
       case 'publishRoom':
         affected = this.rooms.publish(arg);
         if (!affected) return this.status();
         break;
       case 'roomInvite': {
+        const row = this.spaceRow(arg?.id);
+        if (!row || !this.rooms.governance.describe(row).canInvite) fail();
         const invite = await roomInvites.createInvite(this.rooms, arg);
         if (this.coordination) {
           try {
@@ -892,7 +913,9 @@ class PeerNetwork extends EventEmitter {
       }
       case 'sendRoomInvite': {
         const { id, recipient } = arg || {};
-        if (!endpoint(recipient) || !this.ledger.trusted(recipient)) fail();
+        const row = this.spaceRow(id);
+        if (!endpoint(recipient) || !this.ledger.trusted(recipient) || !row ||
+            !this.rooms.governance.describe(row).canInvite) fail();
         const link = spaceLink(id);
         const grants = [...this.rooms.rows.values()].filter(
           (r) =>
@@ -938,7 +961,8 @@ class PeerNetwork extends EventEmitter {
             (r) =>
               r.policy.type !== 'group' &&
               roomId(r.policy.owner, r.policy.source) === id &&
-              this.ledger.trusted(r.policy.owner) &&
+              !this.isBlocked(r.policy.owner) &&
+              (this.ledger.trusted(r.policy.owner) || this.rooms.governance.canUseIntroduction(id, r.policy.owner)) &&
               r.policy.members.some(([member]) => member === this.ledger.id)
           );
           if (!grant)
@@ -1060,6 +1084,15 @@ class PeerNetwork extends EventEmitter {
     const privateContent = privatePacket(kind, body);
     const authorizeSend = () => {
       if (this.closed || (privateContent && (this.isBlocked(id) || this.ledger.isRetired()))) fail();
+      if (kind === 'space-governance' && body.snapshot) {
+        const row = this.governanceScope(id, body.scope);
+        const room = row && roomId(row.policy.owner, row.policy.source);
+        if (!room || room !== body.snapshot.room || this.rooms.governance.held(room) ||
+            body.snapshot.revision !== this.rooms.governance.knownRevision(room))
+          fail();
+      }
+      if (kind === 'space-governance' && body.grant &&
+          !this.validSponsoredGrant(id, body.certificate, body.grant)) fail();
       if (file || (kind === 'signal' && body?.data?.kind === 'board')) this.assertFileRoute(id, body);
       if (kind === 'history') {
         const info = this.common(id).find(s => s.scope === body.scope);
@@ -1197,6 +1230,114 @@ class PeerNetwork extends EventEmitter {
         });
     }
   }
+  governanceScope(id, scope) {
+    const row = this.rooms.rows.get(scope);
+    if (!row || row.policy.type === 'group' || this.isBlocked(row.policy.owner) ||
+        !this.participating(row, id) || this.rooms.rights(row, id) === null ||
+        this.rooms.rights(row, this.ledger.id) === null) return null;
+    return row;
+  }
+  returnedGovernanceScope(id, scope) {
+    const hint = this.rooms.hints?.get(scope);
+    if (!hint || hint.policy.type === 'group' || this.isBlocked(id)) return null;
+    // The safe UI representation of a quarantined channel omits its roster.
+    // Only its previously verified signed copy identifies eligible returners.
+    const record = this.ledger.db.prepare('SELECT doc FROM owner_hints WHERE owner=? AND scope=?')
+      .get(this.ledger.id, scope);
+    const policy = record && JSON.parse(record.doc).policy;
+    return policy?.owner === this.ledger.id && policy.members.some(([who]) => who === id) ? hint : null;
+  }
+  validSponsoredGrant(peer, certificate, grant) {
+    const row = this.governanceScope(peer, roomScope(grant.policy));
+    if (!row || row.signature !== grant.signature || certificate.room !== roomId(row.policy.owner, row.policy.source) ||
+        this.ledger.generation(peer) !== certificate.generation) return false;
+    return this.rooms.governance.sponsorship(certificate.room, peer)?.sig === certificate.sig;
+  }
+  writeSponsoredInvite(certificate) {
+    const peer = certificate.recipient;
+    if (this.isBlocked(certificate.owner) || certificate.generation !== this.ledger.generation(peer)) return;
+    this.history.write(directScope(this.ledger.id, peer), 'create', null,
+      { text: spaceLink(certificate.room) }, 'sponsored-invite/' + certificate.request);
+  }
+  async sendSponsoredInvites(peer) {
+    if (!this.ledger.trusted(peer)) return;
+    const certs = this.rooms.governance.sponsorships(peer);
+    if (!certs.length) return;
+    const receipts = this.sponsorReceipts();
+    receipts.prune.run(Date.now());
+    let remaining = 8;
+    for (const certificate of certs) {
+      if (certificate.generation !== this.ledger.generation(peer) || this.isBlocked(certificate.owner)) continue;
+      const { room, request } = certificate;
+      this.writeSponsoredInvite(certificate);
+      if (certificate.owner === this.ledger.id) continue; // Owner grants have their own durable delivery queue.
+      for (const row of this.rooms.rows.values()) {
+        if (row.policy.owner !== certificate.owner || roomId(row.policy.owner, row.policy.source) !== room ||
+            !this.governanceScope(peer, row.scope)) continue;
+        const receipt = receipts.read.get(peer, row.scope);
+        if (receipt?.request === request && receipt.rev >= row.policy.rev) continue;
+        const grant = { policy: row.policy, signature: row.signature };
+        await this.send(peer, 'space-governance', { certificate, grant });
+        if (--remaining === 0) return;
+      }
+    }
+  }
+  sponsorReceipts() {
+    const db = this.rooms.db;
+    if (this.sponsorReceiptStore?.db === db) return this.sponsorReceiptStore;
+    db.exec(`CREATE TABLE IF NOT EXISTS sponsored_receipts(peer TEXT,scope TEXT,request TEXT,rev INTEGER,
+      expires INTEGER,PRIMARY KEY(peer,scope)) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS sponsored_receipts_expiry ON sponsored_receipts(expires);`);
+    this.sponsorReceiptStore = {
+      db,
+      read: db.prepare('SELECT request,rev FROM sponsored_receipts WHERE peer=? AND scope=?'),
+      save: db.prepare('INSERT OR REPLACE INTO sponsored_receipts VALUES(?,?,?,?,?)'),
+      prune: db.prepare('DELETE FROM sponsored_receipts WHERE expires < ?'),
+    };
+    return this.sponsorReceiptStore;
+  }
+  async receiveSpaceGovernance(peer, body) {
+    const gov = this.rooms.governance;
+    if (!body || !gov) return;
+    if (body.request) {
+      const result = gov.receive(peer, body.request);
+      if (!result) return;
+      this.emitUpdate();
+      await this.send(peer, 'space-governance', { result });
+      if (result.status === 'applied') this.wakePeers(this.roomPeers(result.room));
+    } else if (body.result) {
+      if (gov.ack(peer, body.result)) {
+        if (body.result.sponsorship) this.writeSponsoredInvite(body.result.sponsorship);
+        this.emitUpdate();
+        if (body.result.sponsorship) this.wakePeers([body.result.sponsorship.recipient]);
+      }
+    } else if (body.certificate && body.grant) {
+      if (!this.ledger.trusted(peer) || this.isBlocked(body.certificate.owner)) return;
+      if (this.rooms.receiveSponsored(peer, body.grant, body.certificate)) this.emitUpdate();
+      await this.send(peer, 'space-governance', {
+        granted: roomScope(body.grant.policy), inviteId: body.certificate.request, rev: body.grant.policy.rev,
+      });
+    } else if (typeof body.granted === 'string') {
+      const row = this.governanceScope(peer, body.granted);
+      if (!row || row.policy.rev !== body.rev || !this.ledger.trusted(peer)) return;
+      const cert = gov.sponsorship(roomId(row.policy.owner, row.policy.source), peer);
+      if (!cert || body.inviteId !== cert.request || cert.generation !== this.ledger.generation(peer)) return;
+      this.sponsorReceipts().save.run(peer, row.scope, cert.request, body.rev, cert.expires);
+    } else {
+      const row = this.governanceScope(peer, body.getScope || body.scope) ||
+        (!body.getScope && body.snapshot && this.returnedGovernanceScope(peer, body.scope));
+      if (!row) return;
+      const room = roomId(row.policy.owner, row.policy.source);
+      if (body.getScope) {
+        const snapshot = gov.snapshot(room);
+        if (snapshot && !gov.held(room) && snapshot.revision === gov.knownRevision(room))
+          await this.send(peer, 'space-governance', { snapshot, scope: row.scope });
+      } else if (body.snapshot?.room === room && gov.observe(peer, body.snapshot)) {
+        this.emitUpdate();
+        this.wakePeers(this.roomPeers(room));
+      }
+    }
+  }
   async pump(id) {
     const intro = this.get('intro/' + id);
     if (intro && this.ledger.trusted(id)) {
@@ -1219,6 +1360,9 @@ class PeerNetwork extends EventEmitter {
     }
     if (this.closed || this.ledger.isRetired() || this.isBlocked(id)) return;
     for (const note of this.rooms.participation.queue(id)) await this.send(id, 'leave', note);
+    for (const request of this.rooms.governance.queue(id))
+      await this.send(id, 'space-governance', { request });
+    await this.sendSponsoredInvites(id);
     for (const doc of this.rooms.queue(id)) await this.send(id, 'room', doc);
     try {
       await this.mail.pump(id);
@@ -1230,15 +1374,28 @@ class PeerNetwork extends EventEmitter {
     if (!scopes.length) return;
     const start = (this.position.get(id) || 0) % scopes.length;
     const inventory = [];
+    const governanceVersions = new Map();
     for (let i = 0; i < Math.min(scopes.length, 12); i++) {
       const info = scopes[(start + i) % scopes.length],
         key = id + '|' + info.scope;
       let heads = this.history.heads(info.scope, this.position.get(key) || '');
       if (!heads.length) heads = this.history.heads(info.scope);
       this.position.set(key, heads.length === 32 ? heads.at(-1).origin : '');
+      let governanceVersion;
+      if (info.row && info.row.policy.type !== 'group') {
+        const room = roomId(info.row.policy.owner, info.row.policy.source);
+        if (!governanceVersions.has(room)) {
+          const doc = this.rooms.governance.snapshot(room);
+          governanceVersions.set(room, this.rooms.governance.held(room) ? undefined : {
+            governanceRevision: doc?.revision || 0, governanceTag: doc?.sig,
+          });
+        }
+        governanceVersion = governanceVersions.get(room);
+      }
       inventory.push({
         scope: info.scope,
         rev: info.row?.policy.rev || 0,
+        ...governanceVersion,
         ...(info.row ? { policyTag: info.row.signature } : {}),
         ...(info.row?.policy.owner === this.ledger.id
           ? {
@@ -1332,6 +1489,10 @@ class PeerNetwork extends EventEmitter {
       }
     }
     if (this.isBlocked(id)) return;
+    if (p.kind === 'space-governance') {
+      await this.receiveSpaceGovernance(id, b);
+      return;
+    }
     if (p.kind === 'friend-sync') {
       if (mediaToken(b?.get)) {
         const proof = this.ledger.friendshipProof(id, b.get);
@@ -1350,7 +1511,7 @@ class PeerNetwork extends EventEmitter {
       if (this.rooms.participation.receive(id, b)) {
         this.pruneMediaCalls();
         this.emitUpdate();
-        this.wakePeers([id]);
+        this.wakePeers(new Set([id, ...this.roomPeers(b.room)]));
       }
       await this.send(id, 'leave', { ack: b.room, seq: b.seq });
       return;
@@ -1424,10 +1585,30 @@ class PeerNetwork extends EventEmitter {
         b.profileTag !== this.get('profile/' + id)?.tag
       )
         await this.send(id, 'profile', { get: b.profileTag });
+      const compared = new Set();
       for (const ad of b.inventory) {
         if (this.closed) break;
         if (!ad || typeof ad.scope !== 'string' || ad.scope.length > 150) continue;
         const info = common.find((s) => s.scope === ad.scope);
+        const governanceRow = Number.isSafeInteger(ad.governanceRevision) && ad.governanceRevision >= 0
+          ? info?.row || this.returnedGovernanceScope(id, ad.scope)
+          : null;
+        if (governanceRow && governanceRow.policy.type !== 'group') {
+          const room = roomId(governanceRow.policy.owner, governanceRow.policy.source);
+          if (!compared.has(room)) {
+            compared.add(room);
+            const snapshot = this.rooms.governance.snapshot(room);
+            const knownRevision = this.rooms.governance.knownRevision(room);
+            const conflictingOwnerCopy = snapshot && governanceRow.policy.owner === this.ledger.id &&
+              !this.rooms.governance.held(room) && snapshot.revision === ad.governanceRevision &&
+              typeof ad.governanceTag === 'string' && ad.governanceTag.length === 88 && ad.governanceTag !== snapshot.sig;
+            if (info && snapshot?.revision === knownRevision && knownRevision > ad.governanceRevision &&
+                !this.rooms.governance.held(room))
+              await this.send(id, 'space-governance', { snapshot, scope: ad.scope });
+            else if (ad.governanceRevision > knownRevision || conflictingOwnerCopy)
+              await this.send(id, 'space-governance', { getScope: ad.scope });
+          }
+        }
         if (Number.isSafeInteger(ad.rev) && ad.rev > 0) {
           const known = this.rooms.rows.get(ad.scope);
           if (

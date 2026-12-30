@@ -81,6 +81,31 @@ test('private parents restrict thread access, member menus omit admin commands, 
   assert.ok(serverCan(room, 'me', 'view', 'thread'));
 });
 
+test('space menus reflect signed invite and admin permissions independently of channel editing', () => {
+  const room = roomFromTemplate('gaming', 'friends');
+  room.joinedByGrant = true;
+  room.owner = 'creator';
+  const menu = (admin, canInvite) => {
+    room.spaceGovernance = {admin, canInvite};
+    return spaceCommands(room).map(([id]) => id);
+  };
+  assert.ok(menu(false, true).includes('invite'));
+  assert.ok(!menu(false, true).includes('server-settings'));
+  assert.ok(!menu(false, false).includes('invite'));
+  assert.ok(menu(true, true).includes('server-settings'));
+  assert.ok(!menu(true, true).includes('new-channel'));
+  room.joinedByGrant = false;
+  room.owner = 'me';
+  assert.ok(menu(true, true).includes('new-channel'));
+  assert.ok(!menu(false, true).includes('new-channel'));
+  assert.ok(!menu(false, true).includes('server-settings'));
+  assert.ok(menu(false, true).includes('invite'));
+  const channel = room.channels[0].id;
+  assert.equal(serverCan(room, 'me', 'manageMessages', channel), false);
+  assert.equal(serverCan(room, 'me', 'moderate'), false);
+  assert.equal(serverCan(room, 'me', 'view', channel), true);
+});
+
 test('member direct messages obey each shared space privacy choice', () => {
   const data = new Map(),
     storage = { getItem: (k) => data.get(k) || null, setItem: (k, v) => data.set(k, v) };

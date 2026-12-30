@@ -21,6 +21,13 @@ export function localChannelGrants(room, channel, known, self) {
   return grants;
 }
 
+export function defaultInviteRights(room, channel) {
+  // Evaluate the channel's normal rules for a fresh member with no roles or exceptions.
+  const guest = 'invite:unassigned';
+  const rights = localChannelGrants({ ...room, members: [guest] }, channel, new Map([[guest, { actor: guest }]]));
+  return rights[guest] ?? null;
+}
+
 // Keep the signed ACL where the owner hasn't changed the local settings.
 // In particular, starting up with an older cache is never a new grant.
 export function publishableMembers(self, desired, baseline, grant, invited, known) {

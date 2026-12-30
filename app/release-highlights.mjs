@@ -2,6 +2,10 @@ import { msg } from './locale-format.mjs';
 
 // Keep published entries so people who skip a release can read its highlights.
 export const releaseHighlights = {
+  '1.0.18': [
+    msg('Üyeler artık arkadaşlarını davet edebilir. Yöneticiler davetleri sınırlayabilir ve diğer üyelere yöneticilik verebilir.'),
+    msg('Yayın sesini paylaşım penceresinde veya görüşme sırasında hoparlör düğmesinden açıp kapatabilirsin.'),
+  ],
   '1.0.17': [
     msg('Ayrılmış fırça panelini küçülttüğünde, panel üst çubuktaki düğmeyle aynı boyutta bir kareye dönüşür.'),
   ],

@@ -11,6 +11,7 @@ const kinds = new Set(['group', 'text', 'announcement', 'voice', 'stage', 'video
 const PERMANENT = Number.MAX_SAFE_INTEGER;
 const ARCHIVE_LIMIT = 128;
 const { RoomProofs, cleanAnchors, stableAnchors, writerId } = require('./peer-room-proofs.cjs');
+const { SpaceGovernance } = require('./peer-space-governance.cjs');
 const { cleanAppearanceFields, cleanSpaceAppearance, newestAppearance } = require('./app/space-icon.mjs');
 function check(ok) {
   if (!ok) throw Error(msg('Geçersiz alan üyeliği veya izin belgesi.'));
@@ -149,6 +150,7 @@ class RoomStore {
       'PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=3000; PRAGMA max_page_count=65536; CREATE TABLE IF NOT EXISTS rooms(scope TEXT PRIMARY KEY,doc TEXT NOT NULL,accepted INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS deliveries(peer TEXT,scope TEXT,doc TEXT NOT NULL,PRIMARY KEY(peer,scope));'
     );
     this.proofs = new RoomProofs(this);
+    this.governance = new SpaceGovernance(this, roomId);
     this.participation = new Participation(this);
     this.participation.restoreChoices();
     // Keep the latest owner-signed policies alongside the identity as well as in
@@ -173,6 +175,7 @@ class RoomStore {
         this.rememberMemberHead(key, row);
       }
     }
+    this.governance.restore();
   }
   rememberMemberHead(key, doc) {
     this.ledger.db
@@ -258,6 +261,10 @@ class RoomStore {
     this.ledger.db
       .prepare('INSERT OR REPLACE INTO owner_hints VALUES(?,?,?,?)')
       .run(self, key, doc.policy.rev, JSON.stringify(doc));
+    if (doc.policy.type !== 'group') {
+      const room = roomId(self, doc.policy.source);
+      if (!this.governance.snapshot(room)) this.governance.hold(room);
+    }
     this.db.prepare('DELETE FROM deliveries WHERE scope=?').run(key);
     this.reload();
     return true;
@@ -340,18 +347,24 @@ class RoomStore {
   receiveProof(row, page, blocked) {
     return this.proofs.receive(row, page, blocked);
   }
-  publish({
-    source,
-    channel,
-    type,
-    title,
-    name,
-    members,
-    appearance,
-    deleted,
-    confirmRecovery,
-    expectedRevision,
-  }) {
+  publish(
+    {
+      source,
+      channel,
+      type,
+      title,
+      name,
+      members,
+      appearance,
+      deleted,
+      confirmRecovery,
+      expectedRevision,
+      inviteRights,
+      invitePaused,
+      inviteBans,
+    },
+    delegatedGrant = false
+  ) {
     check(uuid.test(source) && Array.isArray(members));
     const owner = this.ledger.id,
       now = Date.now();
@@ -391,13 +404,30 @@ class RoomStore {
     if (expectedRevision !== undefined) check(expectedRevision === (prior?.rev || 0));
     if (hint) check(confirmRecovery === true && p.members.length === 1 && p.members[0][0] === owner);
     if (current?.deleted) return;
-    if (
+    const same =
       current &&
       prior.until > now + 86400000 &&
       JSON.stringify({ ...prior, rev: 1, until: 0, archive: undefined, anchors: undefined }) ===
-        JSON.stringify({ ...p, until: 0 })
-    )
+        JSON.stringify({ ...p, until: 0 });
+    const room = roomId(owner, source);
+    if (p.type !== 'group' && this.governance.held(room)) {
+      if (same) return;
+      throw Error(msg('Sunucu izinleri değişti.'));
+    }
+    if (p.type !== 'group' && !delegatedGrant) {
+      const governance = this.governance.snapshot(room);
+      if (governance && !governance.admins.includes(owner)) {
+        if (same) return;
+        throw Error(msg('Sunucu izinleri değişti.'));
+      }
+    }
+    if (same) {
+      if (p.type !== 'group') {
+        this.governance.configure(key, p, inviteRights, invitePaused, inviteBans);
+        if (!this.governance.snapshot(room)) this.governance.refreshMembers(room);
+      }
       return;
+    }
     if (!prior) check(this.rows.size < 2048);
     p.rev = hint ? Math.max(Date.now(), prior.rev + 1) : (prior?.rev || 0) + 1;
     check(Number.isSafeInteger(p.rev));
@@ -419,8 +449,10 @@ class RoomStore {
     // Include former members so that withdrawing access also wakes delivery.
     const recipients = new Set([...(prior?.members || []), ...p.members].map(([id]) => id));
     recipients.delete(owner);
-    this.db.exec('BEGIN IMMEDIATE');
+    this.db.exec('SAVEPOINT publish_room');
     try {
+      if (p.type !== 'group' && !hint)
+        this.governance.configure(key, p, inviteRights, invitePaused, inviteBans);
       this.save(doc, true);
       const withdrawn = new Map();
       for (const id of recipients)
@@ -449,14 +481,41 @@ class RoomStore {
         }
         this.enqueue(id, key, forwards.length ? { ...doc, forward: forwards.slice(-64) } : doc);
       }
-      this.db.exec('COMMIT');
+      this.db.exec('RELEASE publish_room');
     } catch (error) {
-      this.db.exec('ROLLBACK');
+      this.db.exec('ROLLBACK TO publish_room; RELEASE publish_room');
       throw error;
     }
     this.checkpoint(key, doc);
     this.reload();
+    if (p.type !== 'group' && !delegatedGrant) this.governance.refreshMembers(room);
     return recipients;
+  }
+  grantDefaultChannels(channels, recipient) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const { row, rights } of channels) {
+        const p = row.policy;
+        if (!present(p, recipient))
+          this.publish(
+            {
+              source: p.source,
+              channel: p.channel,
+              type: p.type,
+              title: p.title,
+              name: p.name,
+              members: [...p.members, [recipient, rights]],
+              expectedRevision: p.rev,
+            },
+            true
+          );
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      this.reload();
+      throw error;
+    }
   }
   accept(id) {
     this.choose(id, true);
@@ -531,6 +590,10 @@ class RoomStore {
     );
     const granted = rows.filter((r) => r.policy.until > Date.now() && present(r.policy, self));
     check(granted.length);
+    const owner = granted[0].policy.owner;
+    if (join) check(!this.governance.blocked(owner));
+    if (join && !this.ledger.trusted(owner) && this.governance.hasIntroduction(id, owner))
+      check(this.governance.canUseIntroduction(id, owner));
     const existing = this.participation.get(id, self);
     const state = join
       ? 'joined'
@@ -569,7 +632,24 @@ class RoomStore {
       .all(this.ledger.id)
       .map((row) => row.peer);
   }
-  receive(peer, doc) {
+  receiveSponsored(inviter, doc, cert) {
+    const p = signedPolicy(doc),
+      self = this.ledger.id;
+    check(
+      p.type !== 'group' &&
+        !p.deleted &&
+        !p.revoked &&
+        p.owner !== self &&
+        present(p, self) &&
+        present(p, inviter) &&
+        inviter !== self
+    );
+    this.governance.verifySponsor(inviter, p, cert);
+    const changed = this.receive(inviter, { policy: p, signature: doc.signature }, cert);
+    this.governance.rememberSponsor(cert);
+    return changed;
+  }
+  receive(peer, doc, sponsorship = null) {
     const p = signedPolicy(doc),
       self = this.ledger.id,
       key = scope(p),
@@ -579,7 +659,7 @@ class RoomStore {
     if (p.owner === self) {
       check(
         peer !== self &&
-          this.ledger.trusted(peer) &&
+          (this.ledger.trusted(peer) || this.governance.hasIntroduction(roomId(p.owner, p.source), peer)) &&
           !p.revoked &&
           present(p, peer) &&
           p.members.some(([id, rights]) => id === self && rights === 63)
@@ -623,8 +703,16 @@ class RoomStore {
     const head = this.memberHead(key);
     if (head && p.rev < head.rev) return false;
     if (head && p.rev === head.rev) check(doc.signature === head.signature);
-    if (direct) check(this.ledger.trusted(peer) || (p.revoked === self && prior));
-    else {
+    if (direct)
+      check(
+        this.ledger.trusted(peer) ||
+          this.governance.hasIntroduction(roomId(p.owner, p.source), peer) ||
+          (p.revoked === self && prior)
+      );
+    else if (sponsorship) {
+      this.governance.verifySponsor(peer, p, sponsorship);
+      check(present(p, self) && present(p, peer) && !p.revoked && !p.deleted && p.type !== 'group');
+    } else {
       const matchedHead =
         !prior &&
         head?.signature === doc.signature &&
@@ -845,6 +933,11 @@ class Participation {
     )
       return false;
     this.putStmt.run(n.room, peer, owner, n.state, n.seq, n.sig, 0);
+    if (this.store.governance.rows(n.room).length)
+      this.store.governance.refreshMembers(
+        n.room,
+        n.state !== 'joined' || (old && old.seq + 1 < n.seq) ? peer : undefined
+      );
     return true;
   }
   statuses(room) {

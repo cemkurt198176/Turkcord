@@ -11,7 +11,7 @@ const TIMEOUT = 20000;
 const unavailable = () => Error('Signal session unavailable');
 
 function privatePacket(kind, body) {
-  return kind === 'history' || kind === 'session-ready' || (kind === 'signal' && ['file','board'].includes(body?.data?.kind)) ||
+  return kind === 'history' || kind === 'space-governance' || kind === 'session-ready' || (kind === 'signal' && ['file','board'].includes(body?.data?.kind)) ||
     (kind === 'ledger' && body?.note !== undefined) ||
     (kind === 'friend-sync' && Array.isArray(body?.proof) && body.proof.some(row => row?.note !== undefined));
 }

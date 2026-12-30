@@ -19,13 +19,14 @@ Turkcord includes English, German, French, Spanish, Italian, Brazilian Portugues
 ## Friends, invitations and calls
 
 - To invite someone to a space, open **Invite to Server** and search your friends by name. Turkcord filters out people who already have access or a pending invitation. The invitation arrives in a direct message. If delivery fails, you can retry it or copy the invitation link.
+- By default, every member can invite friends. In **Space Settings → Invitations**, an admin can limit invitations to admins. In **Members**, admins can appoint or remove an admin, including the creator. At least one admin must remain. Delegated invitations and role changes wait for the creator’s device to confirm them. Existing members can continue chatting while the creator is offline.
 - For a group without a space, open **Friends → New Group Message** or the **+** beside **Direct Messages**. Select at least two friends. Invitees accept under **Friends → Pending**. Start a voice or video call from the conversation header.
 - In a space, join a voice channel. A green name indicates microphone activity. A shared video's audio lights its own tile independently.
 - Select **Watch stream** to watch a stream. Right-click it and select **Stop watching** to stop its video and audio in all your views. Each new broadcast needs a fresh click. Both sides need v1.04 or later for on-demand delivery.
 - In **Voice & Video**, enable **Floating window shortcut** and choose a function key or a combination with Ctrl or Alt. The shortcut works during calls while Turkcord is minimized. Closing the main floating window ends any whiteboard you are hosting.
 - Right-click a camera or share in the floating viewer to hide it locally. Right-click a free part of the viewer and choose **Restore** for the feed to restore.
 
-On Windows build 20348 or later, the share picker has a sound switch above the previews. Choose **Applications** to share sound from the selected application and its child processes. Windows or tabs that use the same process can share an audio stream. Choose the whole display for PC playback across monitors with Turkcord's own audio excluded. During a broadcast, right-click your share to turn its sound on or off. Your microphone has a separate mute control.
+On Windows build 20348 or later, the share picker has a sound switch above the previews. Choose **Applications** to share sound from the selected application and its child processes. Windows or tabs that use the same process can share an audio stream. Choose the whole display for PC playback across monitors with Turkcord's own audio excluded. During a broadcast, use the speaker button beside screen sharing to turn share sound on or off. New profiles start with sound enabled. Existing profiles keep their saved setting. Your microphone has a separate mute control.
 
 ## Floating windows and the whiteboard
 

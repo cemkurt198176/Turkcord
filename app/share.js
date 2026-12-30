@@ -136,6 +136,7 @@ export function chooseDisplayStream(room = null) {
     sound.setAttribute('aria-describedby', soundHint.id);
     sound.onchange = () => {
       controls.select('streamAudio', sound.checked);
+      updateSoundTitle();
       status.textContent = '';
     };
     soundCopy.append(soundTitle, soundHint);
@@ -164,11 +165,6 @@ export function chooseDisplayStream(room = null) {
     async function pick(item) {
       if (busy) return;
       cancelButtonSound();
-      if (sound.checked && !item.systemAudio) {
-        status.textContent = t('Bu kaynağı yalnızca görüntüyle paylaşmak için ses paylaşımını kapat.');
-        sound.focus();
-        return;
-      }
       busy = true;
       grid.inert = true;
       tabs.inert = true;
@@ -185,7 +181,7 @@ export function chooseDisplayStream(room = null) {
           stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
           await applyScreenQuality(stream.getVideoTracks()[0], controls.values, room || {});
         } else {
-          const streamAudio = sound.checked;
+          const streamAudio = sound.checked && item.systemAudio === true;
           const token = await window.desktop.selectSource(item.id, streamAudio);
           stream = await startScreenShare(
             { ...controls.values, streamAudio }, room || {}, token, item.systemAudio === true
@@ -216,9 +212,13 @@ export function chooseDisplayStream(room = null) {
         controls.root.inert = false;
       }
     }
+    function updateSoundTitle() {
+      soundTitle.textContent = sound.disabled ? t('Sesi paylaş') : sound.checked ? t('Ses paylaşımı açık') : t('Ses paylaşımı kapalı');
+    }
     function showSoundOption(items) {
       sound.disabled = kind === 'device' || !items.some((item) => item.systemAudio);
       sound.checked = !sound.disabled && controls.values.streamAudio;
+      updateSoundTitle();
       if (kind === 'device') {
         soundHint.textContent = t('Kamera ve video cihazlarından yalnızca görüntü paylaşılır.');
       } else if (items.length && sound.disabled) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.18 — 2026-12-30
+
+- Space members can invite their friends by default. In Space Settings, admins can restrict invitations, appoint another admin, or step down. The last admin must appoint a successor first. Offline requests are queued and checked against the current permissions when the creator’s device reconnects.
+- On supported Windows systems, new profiles share application or display audio by default. Existing sound preferences carry over. The picker shows whether sound is on, and the speaker button beside screen sharing lets you change it mid-call. Capture can recover from a temporary Windows audio-device reset while retaining the original source.
+
 ## v1.17 — 2026-12-29
 
 - Collapsing the detached brush panel leaves a single square the size of the floating toolbar button. Click to reopen it, or drag it back to the toolbar or right-click to dock it.

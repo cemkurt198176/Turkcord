@@ -25,12 +25,17 @@ struct CloseNativeHandle {
 };
 using Handle = std::unique_ptr<void, CloseNativeHandle>;
 
+struct AudioError : std::runtime_error {
+    HRESULT code;
+    AudioError(HRESULT result, const char* message) : std::runtime_error(message), code(result) {}
+};
+
 void check(HRESULT result, const char* operation) {
     if (FAILED(result)) {
         char message[192];
         std::snprintf(message, sizeof(message), "%s failed (0x%08lX)", operation,
                       static_cast<unsigned long>(result));
-        throw std::runtime_error(message);
+        throw AudioError(result, message);
     }
 }
 
@@ -199,8 +204,9 @@ void capture(const Source& source) {
     std::vector<BYTE> packet;
     while (source.live()) {
         const DWORD wait = WaitForSingleObject(samplesReady.get(), 250);
-        if (wait == WAIT_TIMEOUT) continue;
-        if (wait != WAIT_OBJECT_0) throw std::runtime_error("Capture event wait failed");
+        // Invalidated audio clients can stop signaling the event. A nonblocking
+        // read distinguishes a quiet source from a lost capture device.
+        if (wait != WAIT_TIMEOUT && wait != WAIT_OBJECT_0) throw std::runtime_error("Capture event wait failed");
         while (source.live()) {
             BYTE* data = nullptr;
             UINT32 frames = 0;
@@ -241,7 +247,19 @@ int main(int argc, char** argv) {
         }
         auto source = selectSource(window, decimal<DWORD>(argv[argc - 1]));
         check(CoInitializeEx(nullptr, COINIT_MULTITHREADED), "Initialize COM");
-        capture(source);
+        // Preserve the exact window/process handles across an audio-device reset.
+        // Never widen the grant or resolve the window to a different process.
+        for (unsigned attempt = 0; source.live(); ++attempt) {
+            try {
+                capture(source);
+                break;
+            } catch (const AudioError& error) {
+                if (attempt >= 3 || (error.code != AUDCLNT_E_DEVICE_INVALIDATED &&
+                    error.code != AUDCLNT_E_RESOURCES_INVALIDATED && error.code != AUDCLNT_E_SERVICE_NOT_RUNNING))
+                    throw;
+                Sleep(250u << attempt);
+            }
+        }
         CoUninitialize();
         return 0;
     } catch (const std::exception& e) {

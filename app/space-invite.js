@@ -9,6 +9,7 @@ import { listServers } from './state.js';
 import { copyFriendCode } from './peer-settings.js';
 import { emblemImage } from './brand.js';
 import { eligibleInviteSpaces, inviteRoster, currentInviteGrant, matchesInvite } from './invite-roster.mjs';
+import { changeSpaceAccess, spaceAccess } from './space-governance.js';
 
 function inviteDialog(title, icon, variant) {
   const dialog = modal(title);
@@ -161,7 +162,18 @@ export async function sharePersonalInvite(source, member, recipient, service = g
   try {
     const roster = inviteRoster(readState(service), peerState(), source);
     if (!roster.contacts.some((c) => c.actor === member && c.id === recipient))
-      throw Error(roster.reason || t('Bu arkadaş artık davet edilemiyor.'));
+      throw Error(roster.reason ? t(roster.reason) : t('Bu arkadaş artık davet edilemiyor.'));
+    const space = readState(service).serverInfo[source];
+    if (space?.joinedByGrant || !spaceAccess(space).admin) {
+      const result = await changeSpaceAccess(space, 'invite', recipient, source);
+      if (layer.isConnected) {
+        status.textContent = result.status === 'queued'
+          ? t('Davet sıraya alındı. Sunucu sahibi bağlandığında arkadaşına gönderilecek.')
+          : t('Davet sohbete eklendi. Arkadaşın bağlantı kurduğunda katılabilir.');
+        confirmAction(status);
+      }
+      return;
+    }
     await publishSpace(source, [member]);
     await send();
   } catch (e) {
@@ -272,7 +284,7 @@ function picker({ source, actor, endpoint, service }) {
         id: c.id,
         name: c.profile?.name || state.people[c.actor]?.name || c.name || c.id.slice(0, 12),
       }));
-      reason = roster.reason;
+      reason = roster.reason ? t(roster.reason) : '';
       noFriends = roster.noFriends;
     }
     choices.sort((a, b) => a.name.localeCompare(b.name, getLanguage()));

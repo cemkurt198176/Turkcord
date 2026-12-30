@@ -48,6 +48,81 @@ function connect(a, b) {
   deliver(b, a);
 }
 
+test('a member can sponsor a friend without an owner friendship, with a pending signed grant and one clickable DM', async t => {
+  const owner = node(t,'Owner'), inviter = node(t,'Member'), guest = node(t,'Guest');
+  connect(owner,inviter);
+  connect(inviter,guest);
+  const oid = owner.ledger.id, iid = inviter.ledger.id, gid = guest.ledger.id;
+  const source = randomUUID(), id = roomId(oid,source), scope = 'server/'+id+'/general';
+  const policy = {source, type:'text',name:'General', title:'Space', members:[[oid,63],[iid,1]], invitePaused:false, inviteBans:[]};
+  owner.rooms.publish({...policy,channel:'general',inviteRights:1});
+  owner.rooms.publish({...policy,channel:'private',inviteRights:null});
+  for (const doc of owner.rooms.queue(iid)) inviter.rooms.receive(oid,doc);
+  inviter.rooms.accept(id);
+  for (const choice of inviter.rooms.participation.queue(oid)) owner.rooms.participation.receive(iid,choice);
+  const peers = new Map([owner,inviter,guest].map(p=>[p.ledger.id,p]));
+  const {privatePacket} = require('../native/signal/routes.cjs');
+  const sponsored = [];
+  for (const from of peers.values()) {
+    from.send = async (target,kind,body) => {
+      assert.equal(kind,'space-governance');
+      assert.equal(privatePacket(kind,body),true);
+      if (body.grant) sponsored.push(body);
+      await peers.get(target).receivePacket(from.ledger.id,{v:1,kind,body});
+    };
+  }
+  const queued = await inviter.command('spaceGovernance',{id,operation:'invite',target:gid});
+  assert.equal(queued.status,'queued');
+  assert.deepEqual(inviter.history.project(directScope(iid,gid)),[]);
+  assert.equal(owner.rooms.rows.get(scope).policy.members.some(([who])=>who===gid),false);
+  for (const request of inviter.rooms.governance.queue(oid)) await inviter.send(oid,'space-governance',{request});
+  assert.equal(inviter.rooms.governance.queue(oid).length,0);
+  const card = inviter.history.project(directScope(iid,gid));
+  assert.equal(card.length,1);
+  assert.equal(card[0].text,spaceLink(id));
+  for (const doc of owner.rooms.queue(iid)) inviter.rooms.receive(oid,doc);
+  await assert.rejects(guest.command('joinRoom',spaceLink(id)));
+  await inviter.sendSponsoredInvites(gid);
+  await inviter.sendSponsoredInvites(gid);
+  assert.equal(sponsored.length,1,'confirmed grants do not resend until a newer policy or invite');
+  assert.equal(inviter.history.project(directScope(iid,gid)).length,1);
+  assert.equal(guest.rooms.rows.get(scope).accepted,false);
+  assert.equal(guest.rooms.rows.size,1,'the private channel is not disclosed');
+  assert.equal(guest.rights(guest.scopeInfo(scope),gid),null);
+  assert.equal(guest.ledger.trusted(oid),false);
+  assert.throws(()=>guest.rooms.receiveSponsored(iid,sponsored[0].grant,{...sponsored[0].certificate,choice:19}));
+  assert.equal((await guest.command('joinRoom',spaceLink(id))).joinedRoomId,id);
+  assert.equal(guest.rights(guest.scopeInfo(scope),gid),1);
+  assert.equal(guest.common(oid).some(info=>info.peer),false,'joining a room never grants a direct chat with its owner');
+  for (const choice of guest.rooms.participation.queue(oid)) owner.rooms.participation.receive(gid,choice);
+  assert.equal(owner.rooms.participation.get(id,gid).state,'joined');
+  guest.rooms.leave(id);
+  assert.throws(()=>guest.rooms.receiveSponsored(iid,sponsored[0].grant,sponsored[0].certificate));
+  await assert.rejects(guest.command('joinRoom',spaceLink(id)));
+  await assert.rejects(guest.command('joinRoom',id));
+  assert.equal(guest.rights(guest.scopeInfo(scope),gid),null);
+});
+
+test('a founder who stepped down can still invite a friend under the everyone policy', async t => {
+  const owner = node(t,'Founder'), admin = node(t,'Admin'), guest = node(t,'Guest');
+  connect(owner,admin);
+  connect(owner,guest);
+  const host = owner.ledger.id, peer = admin.ledger.id, target = guest.ledger.id;
+  const source = randomUUID(), id = roomId(host,source);
+  owner.rooms.publish({source,channel:'text',name:'General',title:'Space',type:'text',
+    members:[[host,63],[peer,3]],inviteRights:3,invitePaused:false,inviteBans:[]});
+  for (const grant of owner.rooms.queue(peer)) admin.rooms.receive(host,grant);
+  admin.rooms.accept(id);
+  for (const choice of admin.rooms.participation.queue(host)) owner.rooms.participation.receive(peer,choice);
+  await owner.command('spaceGovernance',{id,operation:'promote',target:peer});
+  await owner.command('spaceGovernance',{id,operation:'demote',target:host});
+  assert.equal(owner.rooms.governance.describe(owner.spaceRow(id)).canManage,false);
+  assert.equal((await owner.command('spaceGovernance',{id,operation:'invite',target})).status,'applied');
+  await owner.sendSponsoredInvites(target);
+  assert.deepEqual(owner.history.project(directScope(host,target)).map(row => row.text),[spaceLink(id)]);
+  assert.equal(owner.rooms.queue(target).length,1);
+});
+
 test('a reconnect repairs an acknowledged friendship on either side before direct history access', async (t) => {
   for (const restoreRequester of [true, false]) {
     const a = node(t, 'Ada'), b = node(t, 'Kemal');

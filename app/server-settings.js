@@ -15,6 +15,8 @@ import {
 import { getProfile, listServers, saveServers } from './state.js';
 import { emblemImage } from './brand.js';
 import { readSpaceIcon } from './space-icon.mjs';
+import { spaceAccess, changeSpaceAccess } from './space-governance.js';
+import { canManageSpace } from './space-commands.js';
 import {
   memberRoles,
   serverPermissions,
@@ -140,7 +142,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
   const service = getSocialService();
   if (!service.read().serverInfo[serverId]) service.server(serverId);
   const room = service.read().serverInfo[serverId];
-  if (room.joinedByGrant && room.owner !== 'me') return;
+  if (!spaceAccess(room).admin) return;
   const oldFocus = document.activeElement,
     layer = node('div', 'st-overlay sgs-layer'),
     box = node('div', 'st-modal sgs-full');
@@ -176,7 +178,8 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     roleId = '',
     selectedMember = '';
   let timer = 0,
-    confirmCard = null;
+    confirmCard = null,
+    displayedAccess = '';
   const previewUrls = new Set();
   let previewAudio = null;
   function clearPreviews() {
@@ -197,6 +200,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     clearTimeout(timer);
     openServer = null;
     window.removeEventListener('turkcord-language-change', languageChanged);
+    window.removeEventListener('social-change', governanceChanged);
     layer.remove();
     window.dispatchEvent(new Event('settings-visibility-change'));
     siblings.forEach((n) => (n.inert = false));
@@ -265,7 +269,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
   function update(fn) {
     service.change((s) => {
       const room = s.serverInfo[serverId];
-      if (!room || (room.joinedByGrant && room.owner !== 'me')) throw Error(t('Bu sunucuyu yönetme iznin yok.'));
+      if (!canManageSpace(room)) throw Error(t('Bu sunucuyu yönetme iznin yok.'));
       return fn(room, s);
     });
     window.dispatchEvent(new Event('social-change'));
@@ -285,6 +289,31 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     parent.append(r);
     return r;
   }
+  const pendingAccessChanges = new Set();
+  async function applyAccess(control, action, value) {
+    const key = action === 'inviteMode' ? action : value;
+    if (pendingAccessChanges.has(key)) return;
+    pendingAccessChanges.add(key);
+    control.disabled = true;
+    let message, failed = false;
+    try {
+      const current = service.read().serverInfo[serverId];
+      if (!current || !spaceAccess(current).admin) throw Error(t('Bu sunucuyu yönetme iznin yok.'));
+      const result = await changeSpaceAccess(current, action, value, serverId);
+      message = result.status === 'queued'
+        ? t('Değişiklik sıraya alındı. Sunucu sahibi bağlandığında işlenecek.')
+        : t('Değişiklikler kaydedildi.');
+    } catch (error) {
+      message = error.message;
+      failed = true;
+    } finally {
+      pendingAccessChanges.delete(key);
+    }
+    if (layer.isConnected) {
+      refresh();
+      notify(message, failed);
+    }
+  }
   function refresh(keep = true) {
     const y = keep ? scroll.scrollTop : 0,
       fromNav = links.contains(document.activeElement),
@@ -294,17 +323,21 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
       s = service.read(),
       srv = s.serverInfo[serverId],
       meta = listServers().find((g) => g.id === serverId);
-    if (!srv || !meta) {
+    const access = spaceAccess(srv);
+    if (!srv || !meta || !access.admin) {
       close();
       return;
     }
     clearPreviews();
+    displayedAccess = JSON.stringify(access);
+    const allowedPages = canManageSpace(srv) ? pages : pages.filter(([id]) => id === 'members' || id === 'invites');
+    if (!allowedPages.some(([id]) => id === page)) page = 'members';
     guildTitle.textContent = guildTitle.title = meta.name;
     notify('');
     body.replaceChildren();
     const prev = links.scrollTop;
     links.replaceChildren();
-    for (const [id, name] of pages) {
+    for (const [id, name] of allowedPages) {
       if (groups[id]) links.append(node('div', 'st-grouplabel', t(groups[id])));
       const item = button(
         t(name),
@@ -427,6 +460,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
             throw Error(t('Görsel okunamadı.'));
           }
         }
+        if (!canManageSpace(service.read().serverInfo[serverId])) throw Error(t('Bu sunucuyu yönetme iznin yok.'));
         saveServers(listServers().map((g) => (g.id === serverId ? { ...g, ...fields } : g)));
         update((server) => {
           server.bio = desc.value.trim();
@@ -541,15 +575,44 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
   }
   function members(s, srv) {
     const sec = group(t('Üyeler'));
-    if (!srv.members.length) {
+    const access = spaceAccess(srv);
+    const peers = new Map(access.members.map(member => [member.id, member]));
+    const self = access.self || peerState()?.id;
+    const ownerOptions = canManageSpace(srv);
+    const adminControls = (member) => {
+      const action = member.admin ? 'demote' : 'promote';
+      const lastAdmin = member.admin && access.admins.length <= 1;
+      const title = !member.admin ? t('Yönetici yap')
+        : member.id === self ? t('Yöneticiliği bırak') : t('Yöneticiliği kaldır');
+      const control = button(title, () => applyAccess(control, action, member.id));
+      const queued = access.pending.some(entry => entry.status === 'queued' && entry.target === member.id &&
+        (entry.operation === 'promote' || entry.operation === 'demote'));
+      control.dataset.governance = action;
+      control.dataset.member = member.id;
+      control.disabled = queued || lastAdmin || !member.joined || pendingAccessChanges.has(member.id);
+      if (queued) {
+        control.textContent = t('Bekliyor');
+        control.title = t('Değişiklik sıraya alındı. Sunucu sahibi bağlandığında işlenecek.');
+      } else if (lastAdmin) control.title = t('Yöneticiliği bırakmadan önce başka bir üyeyi yönetici yap.');
+      return [node('span', 'st-value', member.admin ? t('Yönetici') : t('Üye')), control];
+    };
+    if (!srv.members.length && !peers.size) {
       sec.append(node('p', 'st-help', t('Bu sunucuda başka üye bulunmuyor.')));
       return;
     }
     for (const id of srv.members) {
       const p = id === 'me' ? getProfile() : s.people[id];
       if (!p) continue;
+      const endpoint = id === 'me' ? self : p.endpoint;
+      const member = peers.get(endpoint);
+      if (member) peers.delete(endpoint);
+      const governance = member?.joined ? adminControls(member) : [];
       if (id === (srv.owner || 'me')) {
-        line(sec, p.name, node('span', 'st-value', t('Sunucu sahibi')));
+        line(sec, p.name, node('span', 'st-value', t('Sunucu sahibi')), ...governance);
+        continue;
+      }
+      if (!ownerOptions) {
+        if (member?.joined) line(sec, p.name, ...governance);
         continue;
       }
       const picker = node('details'),
@@ -581,6 +644,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
       line(
         sec,
         p.name,
+        ...governance,
         picker,
         button(t('İzinleri Gör'), () => {
           selectedMember = id;
@@ -589,6 +653,10 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
         })
       );
     }
+    for (const member of peers.values())
+      if (member.joined) line(sec, member.name || member.id, ...adminControls(member));
+    if (access.admins.length === 1 && access.admins[0] === self)
+      sec.append(node('p', 'st-help', t('Yöneticiliği bırakmadan önce başka bir üyeyi yönetici yap.')));
   }
   function moderation(s, srv) {
     const setup = group(t('Güvenlik Kurulumu'));
@@ -888,15 +956,28 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
   function invites(s, srv) {
     const sec = group(t('Davetler')),
       f = node('form', 'sgs-form');
-    line(
-      sec,
-      t('Davetler'),
-      button(srv.invitesPaused ? t('Davetleri Sürdür') : t('Davetleri Duraklat'), () => {
-        update((server) => (server.invitesPaused = !server.invitesPaused));
-        refresh();
-      })
-    );
-    if (peerState() && !hasDirectoryAdapter()) {
+    const network = !hasDirectoryAdapter() && (peerState()?.id || srv.spaceGovernance);
+    const access = spaceAccess(srv);
+    if (network) {
+      const who = select([['everyone', t('Tüm üyeler')], ['admins', t('Yalnızca yöneticiler')]], access.mode);
+      const queued = access.pending.some(entry => entry.status === 'queued' && entry.operation === 'invitePolicy');
+      who.dataset.governance = 'inviteMode';
+      who.disabled = queued || pendingAccessChanges.has('inviteMode');
+      who.onchange = () => applyAccess(who, 'inviteMode', who.value);
+      sec.append(label(t('Kimler davet gönderebilir?'), who));
+      if (queued) sec.append(node('p', 'st-help', t('Değişiklik sıraya alındı. Sunucu sahibi bağlandığında işlenecek.')));
+    }
+    if (canManageSpace(srv)) {
+      line(
+        sec,
+        t('Davetler'),
+        button(srv.invitesPaused ? t('Davetleri Sürdür') : t('Davetleri Duraklat'), () => {
+          update((server) => (server.invitesPaused = !server.invitesPaused));
+          refresh();
+        })
+      );
+    }
+    if (network) {
       const create = button(
         t('Davet Oluştur'),
         () => {
@@ -905,7 +986,7 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
         },
         'st-btn st-primary'
       );
-      create.disabled = !!srv.invitesPaused;
+      create.disabled = !access.canInvite || !!srv.invitesPaused;
       sec.append(
         create,
         node(
@@ -1196,6 +1277,14 @@ export function openServerSettings(serverId, { section = 'overview', onClose } =
     if (!srv.audit?.length) g.append(node('p', 'st-help', t('Henüz bir yönetim işlemi yok.')));
   }
   const languageChanged = () => refresh();
+  function governanceChanged() {
+    if (!layer.isConnected) return;
+    const currentRoom = service.read().serverInfo[serverId];
+    const access = spaceAccess(currentRoom);
+    if (!access.admin) return close();
+    if ((page === 'members' || page === 'invites') && JSON.stringify(access) !== displayedAccess) refresh();
+  }
+  window.addEventListener('social-change', governanceChanged);
   window.addEventListener('turkcord-language-change', languageChanged);
   openServer = close;
   document.addEventListener('keydown', keys, true);

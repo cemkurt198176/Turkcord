@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reconcileOwnedSpaces, localChannelGrants, publishableMembers } from '../app/owned-spaces.mjs';
+import { reconcileOwnedSpaces, localChannelGrants, publishableMembers, defaultInviteRights } from '../app/owned-spaces.mjs';
 import { serverCan } from '../app/server-policy.js';
 
 const known = new Map([
@@ -54,4 +54,16 @@ test('a stale owner cache cannot publish new access on login or restore revoked 
 test('a remote guest without a cached owner actor cannot inherit local ownership', () => {
   assert.equal(serverCan({joinedByGrant:true,embeddedRoom:true,members:['me'],roles:[],
     channels:[{id:'c',peerRights:0}]},'me','manageChannels','c'),false);
+});
+
+test('delegated invites use the default channel rights and cannot reveal a private parent or thread', () => {
+  const open = { id: 'general' }, parent = { id: 'closed', private: true };
+  const thread = { id: 'topic', parent: 'closed' };
+  const room = { owner: 'me', members: ['me'], channels: [open, parent, thread], roles: [] };
+  assert.ok(Number.isInteger(defaultInviteRights(room, open)));
+  assert.equal(defaultInviteRights(room, parent), null);
+  assert.equal(defaultInviteRights(room, thread), null);
+  room.everyone = { view: true, send: false, react: false, manageMessages: false, manageChannels: false,
+    connect: false, speak: false, stream: false };
+  assert.equal(defaultInviteRights(room, open), 0);
 });

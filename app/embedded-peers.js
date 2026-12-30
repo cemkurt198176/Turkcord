@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import { getProfile, listServers, read } from './state.js';
-import { reconcileOwnedSpaces, localChannelGrants, publishableMembers } from './owned-spaces.mjs';
+import { reconcileOwnedSpaces, localChannelGrants, publishableMembers, defaultInviteRights } from './owned-spaces.mjs';
+import { projectSpaceAccess } from './space-governance.js';
 import { getPreferences } from './settings-store.js';
 import { inviteRoster } from './invite-roster.mjs';
 import { newestAppearance, replicatedAppearance } from './space-icon.mjs';
@@ -84,6 +85,13 @@ function project(value) {
     [...appearances],
   ];
   const known = new Map([...value.people, ...value.contacts].map((c) => [c.id, c]));
+  const governanceRows = new Map();
+  for (const row of value.rooms) {
+    if (row.type === 'group' || !row.accepted || row.deleted || row.recoveryPending) continue;
+    const key = row.owner === value.id ? row.source : row.id;
+    if (!governanceRows.has(key)) governanceRows.set(key, []);
+    governanceRows.get(key).push(row);
+  }
   const contacts = new Set(value.contacts.map(c => c.id));
   const existed = service.stored();
   const catalog = read('servers', []);
@@ -181,6 +189,13 @@ function project(value) {
       s.serverInfo[id] = { ...s.embeddedPrefs?.[id], ...personalSpaceSettings(s.serverInfo[id]), ...room };
       (s.membershipVersions ??= {})[id] = 1;
     }
+    for (const [id, rows] of governanceRows) {
+      const room = s.serverInfo[id];
+      if (!room) continue;
+      const access = projectSpaceAccess(rows, value, known);
+      if (access) room.spaceGovernance = access;
+      else delete room.spaceGovernance;
+    }
     for (const dm of s.conversations)
       if (
         dm.embeddedRoom &&
@@ -192,7 +207,11 @@ function project(value) {
   });
   if (repairedIndex) service.storage.setItem('turkcord.v1.servers', JSON.stringify(catalog));
   lastProjection = data;
-  const roomsKey = JSON.stringify([guestRoomsKey, ownerRoomsKey]);
+  const permissionsKey = [...governanceRows].map(([id, rows]) => {
+    const policy = rows.find(row => row.governance)?.governance;
+    return [id, policy?.canManage, policy?.canInvite];
+  });
+  const roomsKey = JSON.stringify([guestRoomsKey, ownerRoomsKey, permissionsKey]);
   window.dispatchEvent(new Event('social-change'));
   if (lastRooms !== roomsKey) {
     lastRooms = roomsKey;
@@ -232,6 +251,7 @@ async function refresh() {
   })().finally(() => (refreshing = null));
   return refreshing;
 }
+export { refresh as refreshSpaceAccess };
 export async function relation(person, state) {
   const c =
     snapshot?.contacts.find((c) => c.actor === person) || snapshot?.people.find((c) => c.actor === person);
@@ -285,14 +305,14 @@ async function publishCurrentSpace(source, additional) {
   const state = service.stored(),
     current = state.serverInfo[source],
     name = meta?.name || current?.title;
-  if (!name || !current || current.joinedByGrant) return;
+  if (!name || !current || current.joinedByGrant || current.spaceGovernance?.admin === false) return;
   const pending = new Map();
   if (additional.length) {
     // This write may have waited behind another invite or a policy update.
     const roster = inviteRoster(state, snapshot, source);
     for (const actor of additional) {
       const friend = roster.contacts.find((c) => c.actor === actor);
-      if (!friend) throw Error(roster.reason || t('Bu arkadaş artık davet edilemiyor.'));
+      if (!friend) throw Error(roster.reason ? t(roster.reason) : t('Bu arkadaş artık davet edilemiyor.'));
       pending.set(friend.id, actor);
     }
     // Stage only in the detached snapshot until the peer accepts a grant.
@@ -314,6 +334,9 @@ async function publishCurrentSpace(source, additional) {
       name: ch.name,
       title: name,
       members,
+      inviteRights: defaultInviteRights(current, ch),
+      invitePaused: Boolean(current.invitesPaused),
+      inviteBans: (current.bans || []).map(actor => state.people[actor]?.endpoint || actor).filter(id => /^[a-f0-9]{64}$/.test(id)),
       appearance,
       expectedRevision: prior?.rev || 0,
     });

@@ -23,6 +23,7 @@ import { categoryOf, categoriesOf, updateCategory } from './space-categories.js'
 import { spaceCommands, canManageSpace, visibleChannels, markSpacesRead } from './space-commands.js';
 import { memberRoles, assignRole, recordAudit, moderateMember } from './server-policy.js';
 import { openFriendInvitePicker, openSpaceInvitePicker, showLocalInvite } from './space-invite.js';
+import { spaceAccess } from './space-governance.js';
 import { eligibleInviteSpaces, invitePermission } from './invite-roster.mjs';
 
 import {
@@ -391,7 +392,7 @@ export function mountSocial({
                     key = 'server/' + serverId + '/' + c.id,
                     connected = localCallScope() === key;
                   const participants = voiceTypes.has(c.type) ? channelVoiceMembers(s, key) : [];
-                  return `<div class="sh-channel-wrap ${selected ? 'is-active' : ''}"><button class="sh-channel ${muted(server.mutedChannels?.[c.id]) ? 'is-muted' : ''} ${selected ? 'selected' : ''} ${c.parent ? 'is-thread' : ''}" ${click('channel', keyAttr(c.id))}>${icon(channelIcons[c.type])}<span>${x(c.name)}</span>${connected ? '<small class="sh-connected">●</small>' : ''}</button><div class="sh-channel-tools">${canManageSpace(server) ? ib('invite', t('Davet Et'), 'userplus', keyAttr(c.id)) + ib('channel-settings', t('Kanalı Düzenle'), 'settings', keyAttr(c.id)) : ''}</div></div>${participants.map((peer) => voiceMemberRow(s, key, peer)).join('')}${connected ? jamRow : ''}`;
+                  return `<div class="sh-channel-wrap ${selected ? 'is-active' : ''}"><button class="sh-channel ${muted(server.mutedChannels?.[c.id]) ? 'is-muted' : ''} ${selected ? 'selected' : ''} ${c.parent ? 'is-thread' : ''}" ${click('channel', keyAttr(c.id))}>${icon(channelIcons[c.type])}<span>${x(c.name)}</span>${connected ? '<small class="sh-connected">●</small>' : ''}</button><div class="sh-channel-tools">${spaceAccess(server).canInvite ? ib('invite', t('Davet Et'), 'userplus', keyAttr(c.id)) : ''}${canManageSpace(server) ? ib('channel-settings', t('Kanalı Düzenle'), 'settings', keyAttr(c.id)) : ''}</div></div>${participants.map((peer) => voiceMemberRow(s, key, peer)).join('')}${connected ? jamRow : ''}`;
                 })
                 .join(''))
         );
@@ -411,7 +412,7 @@ export function mountSocial({
             `<button class="sh-dm ${c.id === route.conversationId ? 'selected' : ''} ${muted(c.muted) ? 'is-muted' : ''}" ${click('dm', keyAttr(c.id))}>${c.archived ? icon('book', 32) : avatar(getPerson(s, c.people[0]), 36, c.people.length === 1)}<span>${x(convName(s, c))}${pendingRequest(c) ? `<small>${t('Arkadaşlık isteği')}</small>` : c.people.length > 1 ? `<small>${tp('{count} Üye', c.people.length + 1)}</small>` : ''}</span></button>`
         )
         .join('')}</div>`;
-    return `<div class="sh-side-head sh-server-head">${btn('server-menu', `${x(serverName())}${icon('down', 16)}`, '', 'sh-server-name')}${canManageSpace(info(s)) ? ib('invite', t('Davet Et'), 'userplus') : ''}</div><div class="sh-side-scroll">
+    return `<div class="sh-side-head sh-server-head">${btn('server-menu', `${x(serverName())}${icon('down', 16)}`, '', 'sh-server-name')}${spaceAccess(info(s)).canInvite ? ib('invite', t('Davet Et'), 'userplus') : ''}</div><div class="sh-side-scroll">
       <button class="sh-nav" ${click('events')}>${icon('event')}${t('Etkinlikler')}</button><hr>
       ${channelGroups(s)}</div>`;
   }
@@ -683,14 +684,13 @@ export function mountSocial({
     if (!home || !dm || dm.group || !invite) return '';
     const snapshot = peerState(),
       outgoing = m.author === 'me';
-    const owner = outgoing ? snapshot?.id : s.people[m.author]?.endpoint,
-      recipient = outgoing ? s.people[dm.people[0]]?.endpoint : snapshot?.id;
+    const recipient = outgoing ? s.people[dm.people[0]]?.endpoint : snapshot?.id;
     const rows = (snapshot?.rooms || []).filter(
-      (r) => r.id === invite.id && r.owner === owner && r.type !== 'group'
+      (r) => r.id === invite.id && r.type !== 'group'
     );
     const grants = rows.filter((r) => r.until > Date.now() && r.members.some(([id]) => id === recipient));
     const joined = !outgoing && grants.some((r) => r.accepted),
-      revoked = Boolean(rows.length && !grants.length);
+      revoked = Boolean(rows.length && !grants.length && (!outgoing || rows[0].owner === snapshot?.id));
     const title = grants[0]?.title || rows.find((r) => r.title)?.title || t('Sunucu Daveti');
     const usable = !revoked && s.relations[dm.people[0]] === 'friend';
     const description = revoked
@@ -702,7 +702,7 @@ export function mountSocial({
           : grants.length
             ? t('Bu sunucuya katılmaya davetlisin.')
             : t('İmzalı erişim henüz ulaşmamış olabilir.');
-    const ownSpace = outgoing ? rows[0]?.source : null;
+    const ownSpace = outgoing && rows[0] ? (rows[0].owner === snapshot?.id ? rows[0].source : invite.id) : null;
     const action = outgoing
       ? ownSpace
         ? btn('open-server', `${t('Sunucuya Git')} ` + icon('right', 16), keyAttr(ownSpace), 'sh-primary')
@@ -1409,16 +1409,16 @@ export function mountSocial({
         [
           'category',
           'new-channel',
-          'server-settings',
           'channel-settings',
           'channel-delete',
           'channel-clone',
           'edit-category',
-          'invite',
           'new-thread',
         ].includes(a)
       )
         throw Error(t('Bu alanı yönetme iznin yok.'));
+      if (a === 'server-settings' && !spaceAccess(items).admin) throw Error(t('Bu alanı yönetme iznin yok.'));
+      if (a === 'invite' && !spaceAccess(items).canInvite) throw Error(t('Bu sunucuda davet gönderme yetkin yok.'));
       switch (a) {
         case 'dismiss':
           dismissPopup();
@@ -1919,7 +1919,7 @@ export function mountSocial({
         case 'invite': {
           dismissPopup();
           const snapshot = peerState();
-          if (snapshot && (!hasDirectoryAdapter() || snapshot.contacts.some((c) => c.state === 'friend'))) {
+          if (snapshot && (items?.joinedByGrant || !hasDirectoryAdapter() || snapshot.contacts.some((c) => c.state === 'friend'))) {
             openSpaceInvitePicker(serverId, service);
             return;
           }
@@ -2854,9 +2854,9 @@ export function mountSocial({
       ['mute-duration', t('Susturma Süresi')],
       ['notify', t('Bildirim Ayarları')],
     ];
+    if (spaceAccess(room).canInvite) choices.push(['invite', t('Davet Oluştur')]);
     if (canManageSpace(room))
       choices.push(
-        ['invite', t('Davet Oluştur')],
         ['channel-settings', t('Kanalı Düzenle')],
         ['channel-clone', t('Kanalı Kopyala')],
         ['channel-delete', t('Kanalı Sil')]

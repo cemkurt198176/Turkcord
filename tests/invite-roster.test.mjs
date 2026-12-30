@@ -1,3 +1,4 @@
+import { projectSpaceAccess } from '../app/space-governance.js';
 import { t as translate } from '../app/i18n.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -212,4 +213,19 @@ test('queued peer writes recheck eligibility and only commit membership after a 
   service.change((s) => (s.serverInfo.a.invitesPaused = true));
   await assert.rejects(paused, /duraklatıldı/);
   assert.equal(published, 1);
+});
+
+test('joined members can invite only eligible friends under the latest signed policy', () => {
+  const { local, snapshot, peers } = fixture();
+  local.joinedByGrant = true;
+  const row = { accepted: true, owner: 'creator', id: 'a', members: [['key-bora', 0]],
+    governance: { revision: 3, admins: ['creator'], joined: ['creator', snapshot.id],
+      canManage: false, canInvite: true, invitePolicy: 'everyone',
+      pending: [{ operation: 'invite', target: 'key-ada', status: 'queued' }] } };
+  const stale = { ...row, governance: { ...row.governance, revision: 2, canInvite: false } };
+  local.spaceGovernance = projectSpaceAccess([stale, row], snapshot, new Map());
+  assert.deepEqual(peers(), ['can']);
+  row.governance = { ...row.governance, revision: 4, canInvite: false, invitePolicy: 'admins' };
+  local.spaceGovernance = projectSpaceAccess([row, stale], snapshot, new Map());
+  assert.deepEqual(peers(), []);
 });

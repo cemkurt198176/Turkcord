@@ -1259,11 +1259,19 @@ function game() {
     )
   );
 }
+function shareSoundButton() {
+  const enabled = Boolean(call.shared?.getAudioTracks().length);
+  const button = action(shareSoundLabel(), enabled ? 'volume-2' : 'volume-x', toggleShareSound, enabled ? 'on' : '');
+  button.dataset.shareSound = '';
+  button.setAttribute('aria-pressed', String(enabled));
+  return button;
+}
 function smallControls() {
   const c = el('div', 'call-mini-controls');
   c.append(
     action(t('Kamera'), 'video', toggleCamera, call.camera ? 'on' : ''),
     action(t('Ekran Paylaş'), 'monitor-up', toggleShare, call.shared ? 'on' : ''),
+    ...(supportsLiveShareSound(call.shared) ? [shareSoundButton()] : []),
     action(t('Aktivite Seç'), 'sparkles', activity),
     action(t('Ses Paneli'), 'audio-lines', (e) => board(e.currentTarget))
   );
@@ -1360,6 +1368,7 @@ export function showCall(header, content, settings, navigate = callNavigate) {
   other.append(
     ...(call.info?.serverId ? [action('WolfJam', 'music-2', showJam)] : []),
     action(t('Ekran Paylaş'), 'monitor-up', toggleShare, call.shared ? 'on' : ''),
+    ...(supportsLiveShareSound(call.shared) ? [shareSoundButton()] : []),
     action(t('Aktivite Seç'), 'sparkles', activity),
     action(t('Ses Paneli'), 'audio-lines', (e) => board(e.currentTarget)),
     action(t('Daha Fazla'), 'ellipsis', (e) => {

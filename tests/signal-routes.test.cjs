@@ -130,6 +130,78 @@ test('only admitted room members receive Signal-encrypted space history',async t
   await assert.rejects(owner.send(member.ledger.id,'history',body));
 });
 
+test('space role updates and member invitations synchronize across independent encrypted peers on reconnect', async t => {
+  const {nodes:[owner, inviter, guest], offline, wires} = await fixture(t,['Host','Admin','Guest']);
+  const host = owner.ledger.id, sponsor = inviter.ledger.id, target = guest.ledger.id;
+  await connect(owner, inviter, 'first friendship');
+  await connect(inviter, guest, 'second friendship');
+  const source = randomUUID(), id = roomId(host,source);
+  const config = {source, name:'General', title:'Space', type:'text', members:[[host,63],[sponsor,3]],
+    invitePaused:false, inviteBans:[]};
+  owner.rooms.publish({...config, channel:'general', inviteRights:3});
+  owner.rooms.publish({...config, channel:'locked', inviteRights:null});
+  await owner.pump(sponsor);
+  const {spaceLink} = await import('../app/peer-links.mjs');
+  await inviter.command('joinRoom',spaceLink(id));
+  await inviter.pump(host);
+  assert.equal((await owner.command('spaceGovernance',{id,operation:'promote',target:sponsor})).status,'applied');
+  const oldOwnerCheckpoint = owner.rooms.governance.snapshot(id);
+  await owner.pump(sponsor);
+  const scope = 'server/' + id + '/general';
+  const access = peer => peer.rooms.governance.describe(peer.rooms.rows.get(scope));
+  assert.equal(access(inviter).canManage,true);
+  offline.add(host);
+  const invite = await inviter.command('spaceGovernance',{id,operation:'invite',target});
+  assert.equal(invite.status,'queued');
+  await assert.rejects(inviter.pump(host));
+  assert.equal(access(inviter).pending.find(row => row.id === invite.id).status,'queued');
+  assert.equal(guest.rooms.rows.size,0);
+  const chat = directScope(sponsor,target);
+  assert.equal(guest.history.project(chat).length,0);
+  offline.delete(host);
+  offline.add(target);
+  await inviter.pump(host);
+  await owner.pump(sponsor);
+  assert.deepEqual(inviter.history.project(chat).map(row => row.text),[spaceLink(id)]);
+  offline.add(host);
+  offline.delete(target);
+  await inviter.pump(target);
+  assert.equal(guest.rooms.rows.size,1);
+  assert.equal(guest.rooms.rows.get(scope).accepted,false);
+  assert.deepEqual(guest.history.project(chat).map(row => row.text),[spaceLink(id)]);
+  await guest.command('joinRoom',spaceLink(id));
+  await inviter.pump(target);
+  assert.equal(guest.history.project(chat).length,1);
+  assert.equal(guest.ledger.trusted(host),false);
+  offline.delete(host);
+  await guest.pump(host);
+  assert.equal(owner.rooms.participation.get(id,target).state,'joined');
+  await inviter.pump(host);
+  assert.equal((await inviter.command('spaceGovernance',{id,operation:'demote',target:host})).status,'queued');
+  await inviter.pump(host);
+  assert.equal(access(owner).canManage,false);
+  assert.equal(access(inviter).canManage,true);
+  assert.equal((await inviter.command('spaceGovernance',{id,operation:'invitePolicy',value:'admins'})).status,'queued');
+  await inviter.pump(host);
+  await owner.pump(target);
+  assert.equal(access(inviter).invitePolicy,'admins');
+  assert.equal(access(guest).canInvite,false);
+  assert.equal(access(owner).canInvite,false);
+  assert.equal(wires.some(({packet}) => packet.kind === 'space-governance'),false);
+  assert.equal(wires.some(({packet}) => JSON.stringify(packet).includes(invite.id)),false);
+  assert.equal(wires.some(({packet}) => packet.kind === 'signal-content'),true);
+  // Restore both local governance databases to the same older owner-signed
+  // checkpoint. The member's newer signed version must freeze old privileges.
+  for (const db of [owner.ledger.db, owner.rooms.db])
+    db.prepare('DELETE FROM space_governance_floor WHERE room=?').run(id);
+  owner.rooms.governance.save(oldOwnerCheckpoint);
+  assert.equal(access(owner).canManage,true);
+  await inviter.pump(host);
+  assert.equal(access(owner).recoveryPending,true);
+  assert.equal(access(owner).canManage,false);
+  assert.equal(access(owner).canInvite,false);
+});
+
 test('RTC files arrive intact, music controls are encrypted, and calls still use their original path',async t=>{
   const { SignalChannel } = await import('../app/signal-channel.mjs');
   const { attachFileChannel } = await import('../app/attachment-channel.js');

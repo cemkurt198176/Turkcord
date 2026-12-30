@@ -1,11 +1,11 @@
 import { getLanguage } from './i18n.js';
 import { serverCan } from './server-policy.js';
+import { spaceAccess } from './space-governance.js';
 
 export function invitePermission(room) {
   if (!room) return 'Bu sunucu artık kullanılamıyor.';
-  if (room.joinedByGrant || (room.owner && room.owner !== 'me'))
-    return 'Yalnızca sunucu sahibi davet gönderebilir.';
   if (room.invitesPaused) return 'Bu sunucuda davetler duraklatıldı.';
+  if (!spaceAccess(room).canInvite) return 'Bu sunucuda davet gönderme yetkin yok.';
   return '';
 }
 
@@ -27,7 +27,8 @@ function isFriend(state, snapshot, contact) {
 function liveGrants(snapshot, source) {
   const now = Date.now();
   return snapshot.rooms.filter(
-    (r) => r.owner === snapshot.id && r.source === source && r.type !== 'group' && r.until > now
+    (r) => (r.owner === snapshot.id ? r.source === source : r.id === source && r.accepted) &&
+      r.type !== 'group' && !r.deleted && !r.recoveryPending && r.until > now
   );
 }
 
@@ -60,6 +61,9 @@ export function inviteRoster(state, snapshot, source, candidates = snapshot?.con
     return { contacts: [], reason: 'Davet göndermek için önce bir arkadaş ekle.', noFriends: true };
 
   const excluded = identities(state, room.members);
+  for (const { id } of spaceAccess(room).members) excluded.add(id);
+  for (const entry of spaceAccess(room).pending)
+    if (entry.operation === 'invite' && entry.status === 'queued') excluded.add(entry.target);
   const banned = identities(state, room.bans || []);
   for (const grant of liveGrants(snapshot, source))
     for (const [endpoint] of grant.members) excluded.add(endpoint);
@@ -67,7 +71,7 @@ export function inviteRoster(state, snapshot, source, candidates = snapshot?.con
   let restricted = false;
   const contacts = friends.filter(({ actor, id }) => {
     if (excluded.has(actor) || excluded.has(id)) return false;
-    if (banned.has(actor) || banned.has(id) || !canViewChannel(room, actor)) {
+    if (banned.has(actor) || banned.has(id) || (!room.joinedByGrant && !canViewChannel(room, actor))) {
       restricted = true;
       return false;
     }

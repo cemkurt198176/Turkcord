@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import { read, write } from './state.js';
 import { serverCan } from './server-policy.js';
+import { spaceAccess } from './space-governance.js';
 import { muted } from './chat-interactions.js';
 
 export function visibleChannels(room) {
@@ -8,15 +9,16 @@ export function visibleChannels(room) {
 }
 
 export function canManageSpace(room) {
-  return Boolean(room && (!room.joinedByGrant || room.owner === 'me'));
+  return Boolean(room && (!room.joinedByGrant || room.owner === 'me') && spaceAccess(room).admin);
 }
 
 export function spaceCommands(room) {
   const commands = [];
+  const access = spaceAccess(room);
+  if (access.canInvite) commands.push(['invite', t('Kişileri Davet Et')]);
+  if (access.admin) commands.push(['server-settings', t('Sunucu Ayarları')]);
   if (canManageSpace(room))
     commands.push(
-      ['invite', t('Kişileri Davet Et')],
-      ['server-settings', t('Sunucu Ayarları')],
       ['new-channel', t('Kanal Oluştur')],
       ['category', t('Kategori Oluştur')],
       ['events', t('Etkinlik Oluştur')]

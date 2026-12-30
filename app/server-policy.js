@@ -18,6 +18,8 @@ export function memberRoles(server, actor) {
   return server.roles.filter((role) => ids.has(role.id));
 }
 export function serverCan(server, actor, permission, channelId, now = Date.now()) {
+  if (actor === 'me' && !server?.joinedByGrant && server?.spaceGovernance?.admin === false &&
+      ['manageMessages', 'manageChannels', 'moderate'].includes(permission)) return false;
   const allowed = localServerCan(server, actor, permission, channelId, now);
   if (!channelId || actor === 'me' || !server?.members.includes(actor) || server.bans?.includes(actor)) return allowed;
   const discrepancy = server.channels.find(ch => ch.id === channelId)?.signedExceptions?.[actor];

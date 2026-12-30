@@ -16,7 +16,8 @@ function openAudioCapture(source, owner = process.pid) {
   });
   let bytes = Buffer.alloc(0), waiting, closed = false, accept, reject;
   const ready = new Promise((resolve, fail) => { accept = resolve; reject = fail; });
-  const timer = setTimeout(() => close(), 6000);
+  // The native helper allows Windows ten seconds to activate a capture session.
+  const timer = setTimeout(close, 15000);
   const lines = readline.createInterface({ input: child.stderr });
   lines.on('line', (line) => {
     if (line === 'READY' && !closed) {

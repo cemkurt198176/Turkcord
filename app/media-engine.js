@@ -53,7 +53,7 @@ export const defaultMediaPreferences = Object.freeze({
   cameraHeight: 480,
   streamHeight: 720,
   streamFps: 30,
-  streamAudio: false,
+  streamAudio: true,
   streamContent: 'detail',
   ...Object.fromEntries(mediaEvents.map(([id]) => [soundKey(id), true])),
   soundMessage: true,
@@ -451,7 +451,9 @@ export async function setShareSoundEnabled(stream, enabled) {
   };
   control.closeSound = close;
   try {
-    context = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+    // Capture is routed exclusively to WebRTC. Keep this graph alive if the
+    // sharer switches or disconnects their local playback device.
+    context = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive', sinkId: { type: 'none' } });
     await context.resume();
     if (closed) throw Error();
     gain = context.createGain();
